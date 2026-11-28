@@ -23,9 +23,9 @@ Written 18 Nov 2026 at the end of the planning session. Read this, then the plan
 - **Still open (Jake's):** folder names for his Claude Projects.
 - **Review:** Jake does a feel check on a preview link at the end of each phase. Nothing merges to `main` without his yes.
 
-## Phase 1 status (18 Nov, evening)
+## Phase 1 status (merged 28 Nov)
 
-Built, reviewed, CI green; waiting on Jake's feel check. Nothing is on `main` yet.
+Built and reviewed 18 Nov, CI green. Jake said yes on 28 Nov and `phase1/all` was fast-forwarded into `main`. Still open: the W0 phone test ("vault it" from Jake's phone, see `docs/WIRE_SPIKE.md` on `w0/wire-spike`); only Jake can press Connect.
 
 | Branch | What |
 | --- | --- |
@@ -34,7 +34,7 @@ Built, reviewed, CI green; waiting on Jake's feel check. Nothing is on `main` ye
 | `g3-lock` | token file + bearer on every route, Host check, 5 MiB cap, live site opt-in (`--origin`), 428 without `base`, inbox by id only |
 | `g6-ci` | GitHub Actions on every push (checks · e2e + a11y + two writers · perf), real-agent two-writer tests, axe baseline, 1,000-item speed harness |
 | `g4-law` | LANGUAGE, PRODUCT, DESIGN, AGENTS, .cursorrules, README rewritten tree-first; new `docs/VOICE.md`, `docs/ACTIONS.md` (70 actions, parseable) |
-| `phase1/all` | all four merged; the branch to feel-check and, on Jake's yes, to merge to `main` |
+| `phase1/all` | all four merged; now on `main` |
 | `w0/wire-spike` | not for merge. Deployed on its own Vercel project `vault-wire-spike` (no Vercel login) at https://vault-wire-spike.vercel.app, MCP at `/api/mcp`; write-up `docs/WIRE_SPIKE.md` on that branch |
 
 Open after Phase 1: keypress-to-paint is 2–3× over budget on FIND, tick and lane move (perf harness, soft for now); audit 6 (snapshots trimmed silently) is an `it.fails` test; `hostile import` e2e can time out on a 2-vCPU box under parallel load (green in CI); the spike's passphrase brake and stateless code/refresh replay must not be copied into Phase 3 (see WIRE_SPIKE §6, §8); dev on Vite's default :5173 shares an origin (and the bridge token) with any other Vite project.
