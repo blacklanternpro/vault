@@ -24,14 +24,14 @@ If you need a string that isn't here, write it by these rules and add its row in
 | Place | What goes there | Face |
 | --- | --- | --- |
 | prompt line | at its right end: the last thing that happened; shell output; exit code; what Enter will do | mono, white on the line; exit code quiet |
-| row | inline marks and columns (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
+| row | inline marks and meta (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
 | lane head / rail slot | counts (`4 of 3`, `today 3`) | mono |
 | notice | sticky, data-related, needs an answer (`not saved…`, `restore mine`) | sans, ink |
-| sheet | `?`, `man`, weekly review, snapshots | heading mono, body sans |
+| sheet | settings, snapshots, wire, time, review, report, and man | heading mono, body sans |
 | confirm | the one question (`rm -r`) | mono |
-| menu | `vault.json · 184 KB`, labels | sans; values mono |
+| menu | labels, each with its first key | mono |
 
-The prompt line keeps one message at a time; a newer one replaces it. A message carrying `undo` stays until the next action or 8 s, whichever is later *(call: G4)*. A notice about data stays until answered.
+The prompt line keeps one message at a time; a newer one replaces it. A message carrying `undo` stays until the next action or 8 s, whichever is later *(call: G4)*. A notice about data stays until answered; at the home it is the offer mark on the prompt line.
 
 ---
 
@@ -41,7 +41,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- |
 | empty | `_` | an empty lane, folder count, Tonight slot, search with nothing | lane, row, slot |
 | deleted | `gone. undo` | a task, subtask, empty folder, note, draft or batch is deleted | prompt line, after the echo |
-| overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | `ls -l` due column, card meta |
+| overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | row meta, card meta |
 | active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | prompt line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
 | rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes besides the marked top rows (one marked folder reads as the same delete unmarked) | the one confirm; answers `y` `n` |
@@ -65,8 +65,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| saved | `saved 21:14` | after every save to this browser | at /classic/ until slice 2; then the prompt line's right end | `saved · 2s ago` (`Saved.tsx`) |
-| saving | `saving` | a write is in flight longer than 300 ms | at /classic/ until slice 2; then the prompt line's right end | — |
+| saved | `saved 21:14` | after every save to this browser | the prompt line's right end | `saved · 2s ago` (`Saved.tsx`) |
+| saving | `saving` | a write is in flight longer than 300 ms | the prompt line's right end | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
 | size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
 | snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
@@ -164,7 +164,6 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | bad-lane | `which lane? pending, rnd, active, done, dusted` · `which lane? done, dusted` | `st` with no or bad lane; `mv PATH d` (a prefix of two lanes that names no row) | prompt output | same |
 | create-row | `+ touch r1i/NETWORK MAP` | palette words match nothing | palette's only row | — |
 | search-count | `4 rows` | palette words match | palette, right | `N tasks` |
-| pipe-empty | `grep zz | done · 0 rows. nothing changed` | a pipe source matched nothing | prompt line | — |
 | man | see §5 | `man VERB`, `?` | sheet | `Keyboard shortcuts` sheet |
 
 ### 3.4 Arrivals: pushes, drafts, inbox, receipts
@@ -274,7 +273,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | grey | `untouched 15d` | two weeks (tooltip only) | row hover, review, stuck lines | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
-| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | due column, card chip | `Fri 7 Nov` / `11.20` |
+| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | row meta, card chip | `Fri 7 Nov` / `11.20` |
 
 ---
 
@@ -283,7 +282,6 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | Thing | Label | Was |
 | --- | --- | --- |
 | the swap | no label and no toggle: click the tucked side, or `v` (`pivot` on the prompt line) | `tree ⇄ board` (proto) |
-| columns | `ls -l` | `ls -l` |
 | show dust | `ls -a` | `ls -a` |
 | paste | `paste a tree` | `paste a tree` |
 | new folder ghost | `+ new folder` | `new project` |
@@ -295,7 +293,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| slice-2 verbs | lower-case: `export`, `import`, `snapshots`, `review`, `night`, `wire`; at /classic/'s ⋯ menu until slice 2, then on the prompt line (`man` is `?` in the spine) | `Export to file…`, `Night mode`, `Local agent bridge`, … |
+| settings list | `export` · `import` · `snapshots` · `wire` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
@@ -426,7 +424,7 @@ KEYS
 
 EXAMPLES
     mv r1i/net hero/
-    grep hero | mv dusted
+    mv nav a
 
 SEE ALSO
     rm, st, ls

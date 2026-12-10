@@ -2,9 +2,9 @@
 
 **VAULT** (`VAULT_`) — BAD FORM's ledger: one person's work that Jake and every Claude write to. Three columns: a 52px icon spine, the directory (a mono unix `tree`) and the card board (three live lanes and a done chute). It opens with the board open and the directory tucked; clicking the tucked side swaps them. Find, palette and prompt are one line along the bottom. Every action has a mouse path, a key and a command. Local-first; the Wire (Vercel Blob + a remote MCP connector, "vault it") is an optional switch, coming in Phase 3.
 
-The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md); the build plan is [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md).
+The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](docs/superpowers/plans/2026-12-10-slice-2.md) (slice 2).
 
-**Status:** Phase 2, slice 1: the new home at `/` (`src/home`). The old five-lane board stays at `/classic/` until Jake says kill it. Live: https://vault-lilac-six.vercel.app.
+**Status:** Phase 2: the new home at `/` (`src/home`). Slice 1 is on `main`; slice 2 (the sheet and the cog, export/import, snapshots, the wire switch, marks, yank/put, paste a tree, the session clock, time, the weekly review, the report paste) is built on `fix/sweep` and waits for Jake's feel check. The old five-lane board stays at `/classic/` until Jake says kill it. Live: https://vault-lilac-six.vercel.app.
 
 ## Run it
 
@@ -37,7 +37,7 @@ npm --prefix agent test    # vault-agent
 
 ```
 src/model/   the graph: pure operations, store, shell grammar, brief, report, bridge client — with tests
-src/home/    the new home at /: spine, directory, board, prompt line, task card
+src/home/    the new home at /: spine, directory, board, prompt line, task card, the sheet
 src/shell/   the retiring five-lane board, at /classic/
 agent/       vault-agent: file store, HTTP bridge on :7331, MCP stdio server, CLI
 e2e/         Playwright browser tests

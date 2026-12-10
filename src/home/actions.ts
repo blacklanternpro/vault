@@ -1498,15 +1498,11 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
+/** Table ids (P1/P2) that wait: filing a captured line, and proposals (`take`, `drop`, Phase 3). */
 export const LATER: readonly string[] = [
   'file-line',
   'take',
   'drop',
-  'ls-l',
-  'pipe',
-  'tail-f',
-  'theme',
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */

@@ -15,7 +15,7 @@ Rewritten 18 Nov 2026 for the tree-first home, then brought in line on 10 Dec wi
 Before you add a feature, a colour, a font, a panel, a motion, a word, a key:
 
 1. **Storable.** Can it live in the model (`src/model`, one JSON document) without loss?
-2. **Undoable.** Can one Ctrl+Z take it back — and does a batch or a pipe undo as one step?
+2. **Undoable.** Can one Ctrl+Z take it back — and does a batch undo as one step?
 3. **On the light field.** Does it live on the field: one ink ramp, the five signal colours (§3.1), hairlines, the radii of §3.3 — and nowhere else?
 4. **Three ways in.** Does it have a mouse path, a key and a command, and a row in `docs/ACTIONS.md`?
 5. **In budget.** Keypress to paint under 50 ms; the swap at 60 fps on a 1,000-item board.
@@ -30,7 +30,7 @@ Fail any one: cut it. Don't argue for it.
 
 1. The program lives on a **light field**: cool near-white ground, white panels, hairline rules, a dark spine and prompt line, uppercase plaques on names. The category standard played straight, at the craft level of Linear, Things and Height.
 2. **Two sides of one set of rows.** The directory and the card board sit side by side beside a thin icon spine. One is open and the other is tucked; **it opens with the board open**, and clicking the tucked side swaps them. There is no toggle anywhere (`v` is only the key for the same swap).
-3. **Unix is the grammar, not the costume.** `ls -l`, `mv`, `rm -r`, pipes, `tail -f`, `man` are used because they are exact and short. No green-on-black, no phosphor, no CRT, no terminal skin. The field stays light.
+3. **Unix is the grammar, not the costume.** `ls`, `cd`, `mv`, `rm -r`, `man` are used because they are exact and short. No green-on-black, no phosphor, no CRT, no terminal skin. The field stays light.
 4. **The lack of costume is the position.** Character comes from three places a costume can't reach: who wrote it (§4), raw seams (§6), and the voice, rationed (§8).
 5. **Desktop first** (~1440). The new home does not restack below 900px in slice 1 (the phone is its own build). Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
 6. Playing the standard straight is not permission to be careless: geometry measured, contrast held, type sized by ink width, motion that explains what moved. A quiet field shows every loose value.
@@ -99,7 +99,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 1. **Three radii, on cards and what sits in them** *(this replaces "one radius")*: 12px on a card, 10px on a slim card or slot, 6px on small chrome (kbd, buttons, the count pill). Circles only where a thing is a dot. Values in `DESIGN.md` §5.
 2. **Hairlines separate.** 1px `edge` on a card; `line` for the directory's stems. Not a heavy border.
 3. **Only cards carry soft depth** *(this replaces "nothing at rest casts a shadow")*. A card has a small lift; a hovered card lifts more; the done chute and slot are sunken (inset). The spine, the directory and the prompt line are flat: no shadow, ever. A dragged row is still reverse video.
-4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, the tucked board's free slot. Nothing else is dashed.
+4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, the tucked board's free slot. The one other dash is a marked card's grey outline (slice 2's call 4). Nothing else is dashed.
 5. No gradients, glass, blur, grain, scan lines, texture, watermarks.
 
 ---
@@ -125,7 +125,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 ### 5.2 The spine
 
-1. A dark strip, icons only: the `_` mark (top of the vault), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet and the way to `/classic/`. Trail, day/night and settings come in Phase 4.
+1. A dark strip, icons only: the `_` mark (top of the vault; a small dot on it while a clock runs, and a click goes to that task), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet, the settings cog (a short list: export, import, snapshots, wire) and the way to `/classic/`. Trail and day/night come in Phase 4.
 2. No numbers, no labels, no toggle. Every button has a full accessible name (`docs/VOICE.md` §4).
 
 ### 5.3 The directory
@@ -133,13 +133,13 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 1. **All mono**, hard thin lines, branching sideways like a printed `tree`: `~/`, folders, tasks, subtasks, each level in its own column.
 2. The path from `~/` to the cursor is drawn heavier. The cursor is a plain reverse-video block ending in `_`.
 3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `← claude`. Marks: `^` urgent, `!` late.
-4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds captured lines now; drafts and proposals come with later phases.
+4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds captured lines and drafts (a pasted tree, dashed until filed); proposals come in Phase 3.
 5. **`.dusted/`** is hidden until the spine's dusted button (`a`) shows it. DUSTED is not a lane.
 6. **Tucked**, it keeps folders and task names only; subtasks fold away. It still edits: rename, add, delete and drag all work in the narrow strip. A click on a folder name focuses the board; a click anywhere else on the strip opens the directory.
 7. It is a full editor: add, rename, move, reorder, status, due, delete, all by mouse, key or command (`docs/ACTIONS.md`). A new or renamed row is a text field in place.
 
-**The directory may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, the cursor and `_`, a hover strip (`+ x`), `← claude`, `^` and `!` marks, `.dusted/`, a drop outline during a drag.
-**The directory may not show:** cards, boxes around filed rows, plaques on folders, status colour on a plate, progress bars, avatars. (`ls -l` columns wait for slice 2; `/classic/` has them.)
+**The directory may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, the cursor and `_`, a hover strip (`+ x`), `← claude`, `^` and `!` marks, `.dusted/`, a drop outline during a drag, a marked row's grey bar and dotted ring, the running clock's dot and time.
+**The directory may not show:** cards, boxes around filed rows, plaques on folders, status colour on a plate, progress bars, avatars.
 
 ### 5.4 The board
 
@@ -151,7 +151,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 6. **Focus on a project:** click a folder name or `cd r1i`; the board shows only that project, the prompt reads `~/r1i $`; `cd ~` clears. There are no project toggles.
 7. The task card (420px) slides in from the right **over the board**, from either side; the lanes never reshuffle.
 
-**The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`.
+**The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`, a marked card's dashed grey ring, the running clock's dot and time.
 **The board may not show:** stems, `[ ]` ticks, DONE or DUSTED as lanes, status colour on a card, progress bars.
 
 ### 5.5 Shared by both sides
@@ -166,7 +166,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 ## 6. Raw seams: the marks
 
-Show real state where other apps show reassurance: `saved 21:14`, `3 unpushed`, `vault.json · 184 KB` in the menu, exit codes in the shell.
+Show real state where other apps show reassurance: `saved 21:14`, `3 unpushed`, `vault.json · 184 KB` in the settings sheet, exit codes in the shell.
 
 ### 6.1 The ASCII set (the icons)
 
@@ -178,7 +178,7 @@ Icons give way to the characters the tree already speaks. Set in mono, in the co
 | `x` | remove: delete, close, cut a draft line | hover strip, drawer close, draft lines |
 | `→` | goes to: move, filed to, receipts | hover strip, messages, receipts |
 | `_` | empty, cursor, the signature | empty lanes and folders, the caret, `VAULT_` |
-| `!` | due is today or past | before a late due when columns are off; the `!date` sigil |
+| `!` | due is today or past | before a due on a row (`!fri`); the `!date` sigil |
 | `░` | rot: untouched four weeks | the row's left edge (Phase 4) |
 | `^` | urgent | after the title; the `^urgent` sigil *(call: G4 — the plan's set is `+ x → _ ! ░`; `^` is added so the screen, the keys and the capture grammar use one sigil each)* |
 
@@ -221,16 +221,16 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 | **Board** | The same keys on the same rows; `h`/`l` cross lanes instead of folding |
 | **Task card** (the drawer) | The same keys on the focused line of the card (a subtask is a row anywhere), or on the card's task when focus is on its head |
 | **Text field** (rename, new row, task-card fields, the prompt line) | Only the field's own keys. Enter commits. Esc leaves (§7.3). Ctrl+Z is the field's own undo |
-| **Menu or sheet** (right-click menu, `m` picker, `?`, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes |
-| **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Slice 2: Ctrl+V pastes a tree into `inbox/` as a draft (undoable); it works at `/classic/` meanwhile |
-| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Esc. Slice 2: Ctrl+S export, Ctrl+O import (at `/classic/` meanwhile) |
+| **Menu or sheet** (right-click menu, `m` picker, `?`, the one sheet, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes (`x` closes a sheet too) |
+| **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Ctrl+V pastes a tree into `inbox/` as a draft (undoable) |
+| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Esc, Ctrl+S export, Ctrl+O import |
 
 A single key that changes data acts **only** when the tree, the board or the drawer has focus — never while typing, never from a key pressed elsewhere on the page. (This replaces "no global single-key shortcut changes data".)
 
 ### 7.3 Why nothing is scary
 
-1. **Esc backs out one level**: confirm or menu → text field (keeping what you typed; an empty new row is dropped) → drawer → marks → find/filter → cursor.
-2. **Ctrl+Z undoes anything**, and a batch, a pipe, a paste or a filed draft is one step.
+1. **Esc backs out one level**: confirm or menu → text field (keeping what you typed; an empty new row is dropped) → drawer or sheet → marks → find/filter → cursor.
+2. **Ctrl+Z undoes anything**, and a batch, a paste or a filed draft is one step.
 3. **Only one thing asks "are you sure"**: `rm -r` on a folder with things in it — `this takes 14 things with it. sure?` (`y` / `n`, focus starts on `n`). Deleting a task, a subtask, an empty folder or a marked batch never asks; it says `gone. undo`.
 4. Every write prints what it did, in mono, on the prompt line. A key you didn't mean is visible and one Ctrl+Z away.
 
@@ -272,7 +272,7 @@ The `_` is the one mark to remember. Used everywhere, never decorated:
 1. Motion says **what moved**, and nothing else. No entrance animations, no parallax, no attention loops.
 2. **The swap** takes 0.6s (`cubic-bezier(.22,.8,.2,1)`): the tucked side widens while subtasks unfold out of each task, and the other side slides into its tucked form. It is interruptible and stays inside the speed budget.
 3. **Done falls into the chute**; the counter bumps once.
-4. **The one new motion:** when a push from Claude lands, its rows type into the directory top to bottom, once, like `tail -f` (Phase 3).
+4. **The one new motion:** when a push from Claude lands, its rows type into the directory top to bottom, once (Phase 3).
 5. Under `prefers-reduced-motion`, the swap and every transition and animation are instant, and the caret doesn't blink.
 
 ---
@@ -314,6 +314,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 - CRDT; a database (the Wire is one file)
 - AI inside the app. VAULT is a dumb, fast ledger; Claude lives outside and writes in
 - A typed codebook you must learn to sit down. Commands are a way in, never the only way in
+- Pipes on the prompt line (`a | b`, sources and sinks), `ls -l` columns, `tail -f` (the live write strip). Dropped for good in slice 2 (10 Dec); marks are set by keys, the mouse and `mark PATH` only
 - Demo fluff: `BUY MILK`, lorem, fake dashboards
 
 **Surface**
@@ -343,7 +344,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 
 Steal mechanics and craft, not costumes.
 
-**Take:** Linear (lane board, right drawer, hairline density, restraint) · Things 3 (first click selects, the tick as the whole signal, how little chrome a list needs) · Height (one graph through two lenses) · ranger / nnn (the cursor, marks, `h j k l`, a block behind the live name) · unix itself (`ls -l`, `mv`, pipes, `tail -f`, `man` — the words, played straight) · vim (keys as a grammar, `y`/`p`, `:`) · iA Writer (entering a task is writing).
+**Take:** Linear (lane board, right drawer, hairline density, restraint) · Things 3 (first click selects, the tick as the whole signal, how little chrome a list needs) · Height (one graph through two lenses) · ranger / nnn (the cursor, marks, `h j k l`, a block behind the live name) · unix itself (`ls`, `mv`, `rm -r`, `man` — the words, played straight) · vim (keys as a grammar, `y`/`p`, `:`) · iA Writer (entering a task is writing).
 **Leave:** assignees, teams, cycles, estimates, triage theatre; any terminal or studio costume; template chrome; a month as home.
 
 ---

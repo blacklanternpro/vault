@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { HOME_VERBS } from '../model/shell'
 import { ACTIONS, LATER } from './actions'
 import text from '../../docs/ACTIONS.md?raw'
+import voice from '../../docs/VOICE.md?raw'
+import handoff from '../../docs/HANDOFF.md?raw'
 
 /*
  * docs/ACTIONS.md holds exactly one markdown table with a fixed header; this
@@ -96,5 +98,18 @@ describe('docs/ACTIONS.md', () => {
       const verb = command.split(/\s+/)[0]
       expect(HOME_VERBS as readonly string[], `${a.id}: ${command}`).toContain(verb)
     }
+  })
+
+  it('(e) pipes, ls -l and tail -f are dropped: no row, no mention; slice 2 is no longer to come', () => {
+    const docs = [['ACTIONS', text], ['VOICE', voice], ['HANDOFF', handoff]] as const
+    for (const id of ['pipe', 'tail-f', 'ls-l']) expect(byId.has(id), id).toBe(false)
+    for (const [name, doc] of docs) expect(doc, name).not.toMatch(/tail -f|ls -l|\bpipes?\b/i)
+    for (const [name, doc] of docs.slice(0, 2)) expect(doc, name).not.toMatch(/until slice 2|slice 2 adds/i)
+  })
+
+  it('(f) slice 2 is built: its actions are in the registry, and LATER holds only what waits', () => {
+    expect([...LATER]).toEqual(['file-line', 'take', 'drop'])
+    const built = new Set(ACTIONS.map((a) => a.id))
+    for (const id of ['settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'mark', 'batch', 'yank', 'put', 'jump-inbox', 'paste-tree', 'file-draft', 'discard-draft', 'export-tree', 'clock', 'timesheet', 'review', 'report']) expect(built, id).toContain(id)
   })
 })
