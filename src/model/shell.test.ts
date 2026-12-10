@@ -495,10 +495,33 @@ describe('lines that name no row: the registry action to run', () => {
     expect(home('restore').text).toBe('restore N — or restore mine')
     expect(home('restore')).toMatchObject({ ok: false, code: 1 })
     expect(home('snapshots all')).toMatchObject({ ok: false, code: 1, text: 'snapshots takes no words' })
-    for (const l of ['restore mine', 'restore the old hero', 'restore 2 3', 'restore 1.5', 'restore -1']) {
+    for (const l of ['restore mine now', 'restore the old hero', 'restore 2 3', 'restore 1.5', 'restore -1']) {
       expect(home(l), l).toMatchObject({ ok: false, code: 1, text: 'restore N — or restore mine' })
       expect(home(l).call, l).toBeUndefined()
     }
+  })
+  it('wire opens the sheet or takes one of on, off, status; restore mine answers the offer; anything else is refused', () => {
+    expect(home('wire').call).toEqual({ verb: 'do', action: 'wire' })
+    expect(home('wire off').call).toEqual({ verb: 'do', action: 'wire', text: 'off' })
+    expect(home('wire on').call).toEqual({ verb: 'do', action: 'wire', text: 'on' })
+    expect(home('wire STATUS').call).toEqual({ verb: 'do', action: 'wire', text: 'status' })
+    expect(home('wire sideways').text).toBe('wire on — or wire off, wire status')
+    for (const l of ['wire sideways', 'wire on off', 'wire frames']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1, text: 'wire on — or wire off, wire status' })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('restore mine').call).toEqual({ verb: 'do', action: 'restore-mine' })
+    expect(home('restore Mine').call).toEqual({ verb: 'do', action: 'restore-mine' })
+    expect(home('restore 2').call).toEqual({ verb: 'do', action: 'snapshots', text: '2' })
+    expect(runShell('wire on', top()).code).toBe(127)
+  })
+  it('wire has its help line, after the home lines, so the old board’s help does not change', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'wire on            sync with the PC helper · wire off · wire status'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('snapshots          list them · restore N puts the Nth back'))
+    expect(go('man wire').text).toBe(line)
+    expect(HELP).not.toMatch(/^wire /m)
   })
   it('the old board never learns them', () => {
     expect(runShell('snapshots', top()).code).toBe(127)

@@ -98,6 +98,14 @@ const SCREENS: Screen[] = [
       await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'snapshots')
     },
   },
+  {
+    name: 'wire sheet open',
+    open: async (page) => {
+      await page.keyboard.press('w')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'wire')
+      await expect(page.getByRole('switch', { name: 'Sync with the PC helper' })).toBeFocused()
+    },
+  },
 ]
 
 async function ready(page: Page) {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { exportText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
-import { ACTIONS, fileBytes } from './actions'
+import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
 import { typed } from './keys'
 import type { SheetView } from './state'
 import { useVault, type Vault } from './useVault'
@@ -53,6 +53,7 @@ function exportSize(doc: Doc): string {
 const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
   'export-file': (v) => `vault.json · ${exportSize(v.doc)}`,
   snapshots: (v) => String(v.snaps().length),
+  wire: (v) => (v.wire.on ? 'on' : 'off'),
 }
 
 const typing = (el: EventTarget | null) =>
@@ -142,11 +143,29 @@ function Snapshots() {
   )
 }
 
+/**
+ * The PC helper's bridge: how it answers, whether a token is saved (never the
+ * token), and the one switch, which runs `wire on` or `wire off`.
+ */
+function Wire() {
+  const { wire, run } = useVault()
+  return (
+    <SheetFrame kind="wire" name={SHEET_NAME.wire} title="wire">
+      <p className="sh-line">{wireLine(wire)}</p>
+      <p className="sh-line sh-quiet">{tokenLine(wire)}</p>
+      <button type="button" role="switch" aria-checked={wire.on} aria-label="Sync with the PC helper" className="sh-row" data-row="1" data-testid="sheet-switch" onClick={() => run('wire', { text: wire.on ? 'off' : 'on' })}>
+        <span className="sh-label">{wire.on ? 'on' : 'off'}</span>
+      </button>
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
   settings: Settings,
   snapshots: Snapshots,
+  wire: Wire,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

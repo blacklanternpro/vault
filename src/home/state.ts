@@ -44,6 +44,12 @@ export type Ui = {
   say: Say | null
   /** The slide-in sheet, where the task card slides in; never open with it. */
   sheet: SheetView | null
+  /**
+   * An offer that must not be lost (the bridge's `restore mine`, its `redo`):
+   * its own mark on the prompt line. A `say` never touches it; it stays until
+   * it is answered or the board changes.
+   */
+  offer: Say | null
 }
 
 export const INITIAL_UI: Ui = {
@@ -61,6 +67,7 @@ export const INITIAL_UI: Ui = {
   confirm: null,
   say: null,
   sheet: null,
+  offer: null,
 }
 
 export type UiEvent =
@@ -78,13 +85,15 @@ export type UiEvent =
   | { type: 'picker'; id: number | null }
   | { type: 'confirm'; confirm: Ui['confirm'] }
   | { type: 'say'; say: Say | null }
+  /** Puts up the standing offer, or (null) takes it down. */
+  | { type: 'offer'; say: Say | null }
   /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
   /**
    * The board was replaced (an import, a snapshot restore): whatever pointed
    * into the old one goes (cursor, task card, folder, field, picker, confirm,
-   * menu, sheet) and the keys go back to the open side. Later tasks add what
-   * else it drops.
+   * menu, sheet, the offer made on it) and the keys go back to the open side.
+   * Later tasks add what else it drops.
    */
   | { type: 'reset' }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
@@ -126,11 +135,13 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return { ...ui, confirm: e.confirm }
     case 'say':
       return { ...ui, say: e.say }
+    case 'offer':
+      return { ...ui, offer: e.say }
     case 'sheet':
       // Nothing stays open beneath it with its keys blocked.
       return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
     case 'reset':
-      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, zone: ui.face }
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, zone: ui.face }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':

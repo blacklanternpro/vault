@@ -42,6 +42,9 @@
 .sh-value { margin-left: auto; color: var(--quiet); }
 .sh-row:hover .sh-value, .sh-row:focus .sh-value { color: #aeb3bc; }
 .sh-empty { margin: 0; padding: 0 8px; font: 13px/30px var(--mono); color: var(--quiet); }
+/* A line of a sheet that says something (the wire's state, its token line), not a row to pick. */
+.sh-line { margin: 0; padding: 0 8px; font: 13px/30px var(--mono); overflow-wrap: anywhere; }
+.sh-quiet { color: var(--quiet); }
 
 /* The cog is white while the settings sheet is open, as find is while the prompt line has focus. */
 .home:has([data-sheet='settings']) [data-to='settings'] { color: #ffffff; }

@@ -245,4 +245,17 @@ describe('a line that names no row runs its registry action', () => {
     expect(hint(':import contacts', doc)).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
     expect(hint(':import', doc)).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
   })
+  it('wire on and restore mine ask for something (the switch, the offer): not "nothing changed."', () => {
+    const wired: Ctx = { ...ctx(), wire: { on: false, status: 'off', url: 'http://localhost:7331', token: false } }
+    expect(performCall({ verb: 'do', action: 'wire', text: 'on' }, wired)).toEqual({ wire: 'on' })
+    const offer = { text: "took vault-agent's copy (rev 41)", code: 0 as const, act: { label: 'restore mine', run: () => {} } }
+    expect(performCall({ verb: 'do', action: 'restore-mine' }, { ...ctx(), ui: { ...INITIAL_UI, offer } })).toEqual({ offer: 'take' })
+    expect(performCall({ verb: 'do', action: 'restore-mine' }, ctx())).toEqual({ say: { text: 'nothing to restore.', code: 1 } })
+  })
+  it('a search for wireframes stays a search; wire sideways is refused into the filter', () => {
+    const doc = updateNode(seedDoc(), 8, { title: 'wire sideways' })
+    expect(hint('wire sideways', doc)).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(hint(':wire sideways', doc)).toEqual({ kind: 'command', ok: false, hint: 'wire on — or wire off, wire status' })
+    expect(hint('restore mine')).toEqual({ kind: 'command', ok: false, hint: 'nothing to restore.' })
+  })
 })

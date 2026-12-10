@@ -65,6 +65,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
 | size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
 | snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
+| wire-switch-state | `on` · `off` | always | the settings sheet, beside wire; the wire sheet's switch, drawn | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
 | done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the done chute; the tucked board's done slot | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
@@ -185,19 +186,25 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line | `Agent bridge connected` |
-| bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line | `Agent bridge isn't answering; working locally` |
+| bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line; the wire sheet's state line | `Agent bridge connected` |
+| bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line; the wire sheet's state line | `Agent bridge isn't answering; working locally` |
+| bridge-off | `bridge off · local only` | the bridge is switched off (`wire off`, the switch) | prompt line; the wire sheet's state line | — |
+| bridge-connecting | `bridge connecting · localhost:7331` | switched on, not answered yet | the wire sheet's state line; `wire status` | — |
+| token-state | `token saved` · `no token. run vault-agent token (or serve) for the link` | whether a token is saved, never the token | the wire sheet, under the state line; `wire status` | — |
+| wire-status | `bridge on · localhost:7331 · token saved` (the state line, then the token line) | `wire status` | prompt line | — |
+| usage-wire | `wire on — or wire off, wire status` | `wire` with words it does not take | prompt output | — |
+| nothing-to-restore | `nothing to restore.` | `restore mine` or `M` with no `restore mine` standing on the prompt line | prompt line | — |
 | token-saved | `bridge token saved` · `bridge token saved. turn the bridge on in the menu to connect` | the app read `#bridge-token=` from the link | prompt line | — |
 | token-missing | `bridge refused: no token. run vault-agent token (or serve) for the link` | 401 with no stored token | notice | — |
 | token-wrong | `bridge refused: wrong token. run vault-agent token (or serve) for the link` | 401 with a stored token | notice | — |
 | agent-old | `bridge refused: vault-agent is older than this page. restart it from the latest code` | `/health` names an older board format, or none | notice | — |
 | token-server | `missing or wrong bridge token. Run vault-agent token on this PC and open the link it prints …` | the helper's own 401 body (for scripts and curl, not the app) | HTTP response | — |
-| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice | `An agent changed the board first; took their version` |
-| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice | — |
-| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice | — |
-| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice | — |
+| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
+| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
 | restored-mine | `restored yours (21:12). theirs is in snapshots` | `restore mine` | prompt line | — |
-| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice | — |
+| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
 | stale-refused | `write refused: rev 41 is newer. merging` | a 409 from a versioned write | prompt line, transient | — |
 
 The app strings say `token (or serve)` because both `vault-agent token` and `vault-agent serve` print the link that hands the app its token. *(The app's current text names only `serve`; G1/G3 should align it to the strings above.)*
@@ -303,6 +310,8 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
 | the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`), each once its action is in | same |
 | a sheet with an empty list | `_` | same |
+| the wire sheet | drawn title `wire` (mono); the state line (§3.5 `bridge-off` …), the token line (`token-state`: whether one is saved, never the token), and one switch: drawn `on` · `off`, name `Sync with the PC helper` (a switch; `aria-checked` carries the state) | same |
+| the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |
 | right-click menu rows | the ACTIONS.md verb column (`rename`, `delete`, `move` …), the first key on the right | same |
 | move picker | `Move to` (the list too) | same |
 | move picker input | `Move NAV RESTRUCTURE to` (the real title) | same |

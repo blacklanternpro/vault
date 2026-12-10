@@ -19,7 +19,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -373,6 +373,7 @@ export const HOME_HELP = [
   'import             read a board file; yours goes to snapshots first',
   'settings           export, import, snapshots, wire',
   'snapshots          list them · restore N puts the Nth back',
+  'wire on            sync with the PC helper · wire off · wire status',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -549,9 +550,17 @@ function exec(line: string, ctx: ShellContext): Out {
       if (args.length) return fail(`${word} takes no words`)
       return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word })
     case 'restore':
-      // One whole number, else refused: `restore the old hero` stays a search. (`restore mine` is Task 4's.)
+      // `restore mine` answers the bridge's offer; else one whole number, else refused: `restore the old hero` stays a search.
+      if (args.length === 1 && args[0].toLowerCase() === 'mine') return calls({ verb: 'do', action: 'restore-mine' })
       if (args.length === 1 && /^\d+$/.test(args[0])) return calls({ verb: 'do', action: 'snapshots', text: args[0] })
       return fail('restore N — or restore mine')
+    case 'wire': {
+      // Bare, the sheet; else exactly one of on, off, status. Anything more is refused, so `wire frames` stays a search.
+      if (!args.length) return calls({ verb: 'do', action: 'wire' })
+      const how = args[0].toLowerCase()
+      if (args.length === 1 && (how === 'on' || how === 'off' || how === 'status')) return calls({ verb: 'do', action: 'wire', text: how })
+      return fail('wire on — or wire off, wire status')
+    }
     case 'clear':
       return { ok: true, text: '', clear: true }
     case 'pwd':

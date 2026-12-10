@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { removeNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
-import { INITIAL_UI, reduce, type Ui, type UiEvent } from './state'
+import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
 
 /* Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, brand 9, … archive 20. */
 
@@ -24,7 +24,25 @@ describe('INITIAL_UI', () => {
       confirm: null,
       say: null,
       sheet: null,
+      offer: null,
     })
+  })
+})
+
+describe('the offer', () => {
+  const offer: Say = { text: "took vault-agent's copy (rev 41). yours is in snapshots", code: 0, act: { label: 'restore mine', run: () => {} } }
+  it('an offer outlives the next message; only an offer event clears it', () => {
+    const ui = run(INITIAL_UI, { type: 'offer', say: offer }, { type: 'say', say: { text: 'rm X · gone. undo', code: 0 } })
+    expect(ui.offer).toBe(offer)
+    expect(ui.say).toEqual({ text: 'rm X · gone. undo', code: 0 })
+    expect(reduce(ui, { type: 'offer', say: null }).offer).toBeNull()
+    expect(reduce(ui, { type: 'offer', say: null }).say).toBe(ui.say)
+  })
+  it('escape and a sheet leave it; a swap (reset) drops it with the board it was offered on', () => {
+    const ui = run(INITIAL_UI, { type: 'offer', say: offer }, { type: 'line', text: 'hero' })
+    expect(run(ui, { type: 'escape' }, { type: 'escape' }).offer).toBe(offer)
+    expect(reduce(ui, { type: 'sheet', sheet: { kind: 'wire' } }).offer).toBe(offer)
+    expect(reduce(ui, { type: 'reset' }).offer).toBeNull()
   })
 })
 

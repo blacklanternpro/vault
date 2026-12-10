@@ -37,6 +37,7 @@ import { findLink, pathOf, withoutLink } from '../model/shell'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
+import type { BridgeStatus } from '../shell/useBridge'
 import { keyName, matches, type KeyLike } from './keys'
 import type { Edit, Say, Ui, UiEvent } from './state'
 
@@ -60,7 +61,7 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
  *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
- *     `swap`) are `apply`'s to carry out (src/home/useVault.ts).
+ *     `swap`, `wire`, `offer`) are `apply`'s to carry out (src/home/useVault.ts).
  */
 
 /** `name`: a file's name, with `text` its contents (import-file). */
@@ -72,7 +73,12 @@ export type Ctx = {
   now: number
   /** The saved snapshots, newest first; read only when an action asks. */
   snaps?: () => readonly Backup[]
+  /** The PC helper's bridge: switched on or not, how it answers, where, and whether a token is saved. */
+  wire?: WireState
 }
+
+/** The bridge as the wire sheet tells it. `token` says only whether one is saved: the token itself is never shown. */
+export type WireState = { on: boolean; status: BridgeStatus; url: string; token: boolean }
 export type Outcome = {
   doc?: Doc
   ui?: UiEvent[]
@@ -86,6 +92,10 @@ export type Outcome = {
   pick?: 'import'
   /** `doc` replaces the board: the outgoing one is snapshotted first, the swap is one undo step, then the ui resets. */
   swap?: true
+  /** Switch the PC helper's bridge on or off (its settings, never the board). */
+  wire?: 'on' | 'off'
+  /** Answer the standing offer: run its action. */
+  offer?: 'take'
 }
 
 export type ActionDef = {
@@ -93,7 +103,8 @@ export type ActionDef = {
   id: string
   /** As ACTIONS.md writes them. */
   keys: readonly string[]
-  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all'
+  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. */
+  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice'
   /** The verb column, for the menu. */
   label: string
   /** Does it apply to this row? `key` is the key pressed, when a key is what asks. */
@@ -696,6 +707,57 @@ function snapshots(ctx: Ctx, t: Target): Outcome {
   return { doc: pick.doc, swap: true, say: ok(`restored the ${snapStamp(pick.at)} snapshot · undo puts the newer one back`) }
 }
 
+/** The host and port, as the bridge prints them (`localhost:7331`). */
+function wireHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
+/** The bridge's state, one line. VOICE `bridge-off`, `bridge-connecting`, `bridge-on`, `bridge-offline`. */
+export function wireLine(w: WireState): string {
+  switch (w.status) {
+    case 'off':
+      return 'bridge off · local only'
+    case 'connecting':
+      return `bridge connecting · ${wireHost(w.url)}`
+    case 'online':
+      return `bridge on · ${wireHost(w.url)}`
+    case 'offline':
+      return 'bridge offline · working locally'
+  }
+}
+
+/** Whether a token is saved, never the token. VOICE `token-state`. */
+export const tokenLine = (w: WireState): string => (w.token ? 'token saved' : 'no token. run vault-agent token (or serve) for the link')
+
+const WIRE_OFF: WireState = { on: false, status: 'off', url: '', token: false }
+
+/**
+ * Bare, the wire sheet (the switch is in it, never a bare toggle); `on` and
+ * `off` flip the switch; `status` says the line and the token line. VOICE
+ * `bridge-off`, `no-change`, `usage-wire`.
+ */
+function wire(ctx: Ctx, t: Target): Outcome {
+  const w = ctx.wire ?? WIRE_OFF
+  const how = t.text?.trim().toLowerCase()
+  if (!how) return { ui: [{ type: 'sheet', sheet: { kind: 'wire' } }] }
+  if (how === 'status') return { say: ok(`${wireLine(w)} · ${tokenLine(w)}`) }
+  if (how !== 'on' && how !== 'off') return refuse('wire on — or wire off, wire status')
+  if ((how === 'on') === w.on) return { say: ok('nothing changed.') }
+  return how === 'on' ? { wire: 'on' } : { wire: 'off', say: ok('bridge off · local only') }
+}
+
+/** The offer standing on the prompt line is the bridge's `restore mine`. */
+const offersMine = (ctx: Ctx): boolean => ctx.ui.offer?.act?.label === 'restore mine'
+
+/** Answers the standing `restore mine`; with none, nothing to restore. VOICE `nothing-to-restore`. */
+function restoreMine(ctx: Ctx): Outcome {
+  return offersMine(ctx) ? { offer: 'take' } : refuse('nothing to restore.')
+}
+
 function cowork(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   const card = node && cardOf(ctx.doc, node.id)
@@ -844,6 +906,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
+  { id: 'wire', keys: ['w'], focus: 'any', label: 'wire', when: always, run: wire },
+  { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
@@ -868,11 +932,10 @@ export const LATER: readonly string[] = [
   'pipe',
   'tail-f',
   'theme',
-  'restore-mine',
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
@@ -886,6 +949,7 @@ function fits(focus: ActionDef['focus'], ui: Ui): boolean {
   // A text field, the prompt line, a menu, the sheet, the picker or the confirm takes every other key.
   if (ui.edit != null || ui.zone === 'prompt' || ui.menu != null || ui.sheet != null || ui.picker != null || ui.confirm != null) return false
   if (focus === 'any') return true
+  if (focus === 'notice') return ui.offer != null
   if (focus === 'field') return ui.zone === 'tree' || ui.zone === 'board' || ui.zone === 'drawer'
   return ui.zone === focus
 }

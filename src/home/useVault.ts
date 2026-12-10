@@ -7,7 +7,7 @@ import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { isoToday } from '../shell/time'
-import { perform, type Ctx, type Outcome, type Target } from './actions'
+import { perform, type Ctx, type Outcome, type Target, type WireState } from './actions'
 import { performCall, previewCall } from './commands'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
@@ -45,6 +45,8 @@ export type Vault = {
    * message replaces.
    */
   held: { text: string; act: { label: string; run: () => void } } | null
+  /** The PC helper's bridge as the wire sheet tells it (whether a token is saved, never the token). */
+  wire: WireState
 }
 
 export const VaultContext = createContext<Vault | null>(null)
@@ -236,9 +238,9 @@ export function useVaultSession(): Vault {
 
   /* ------------------------------------------------------------ the bridge */
 
-  /** The say the bridge put up last, so `retract` and `restore` touch only that one. */
-  const bridgeSay = useRef<Say | null>(null)
-  useBridge({
+  /** What the say was when the bridge's offer went up: if nothing has been said since, the offer's words stand when it goes. */
+  const sayAtOffer = useRef<Say | null>(null)
+  const bridge = useBridge({
     doc,
     live: history.ref,
     // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
@@ -263,25 +265,35 @@ export function useVaultSession(): Vault {
         } else if (moved.has(e.id)) send({ type: 'edit', edit: { ...e, id: moved.get(e.id)! } })
       }
     },
+    // Yours is back: the offer is answered.
     restore: (d) => {
       history.commit(d)
-      if (uiRef.current.say === bridgeSay.current) send({ type: 'say', say: null })
+      send({ type: 'offer', say: null })
     },
     redo: () => history.redo(),
-    notify: (text, action) => {
+    // A notice with an action (`restore mine`, `redo`) is an offer: its own mark, which the next message does not replace.
+    notify: (text, action, notice) => {
       const say: Say = { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) }
-      bridgeSay.current = say
-      send({ type: 'say', say })
+      if (action && notice) {
+        sayAtOffer.current = uiRef.current.say
+        send({ type: 'offer', say })
+      } else send({ type: 'say', say })
     },
-    // The board moved on: the words stand, the action goes.
+    // The board moved on: the offer goes; its words stand as an ordinary say, unless something newer was said since.
     retract: () => {
-      const say = uiRef.current.say
-      if (!say || say !== bridgeSay.current || !say.act) return
-      const kept: Say = { text: say.text, code: say.code }
-      bridgeSay.current = kept
-      send({ type: 'say', say: kept })
+      const offer = uiRef.current.offer
+      if (!offer) return
+      send({ type: 'offer', say: null })
+      if (uiRef.current.say === sayAtOffer.current) send({ type: 'say', say: { text: offer.text, code: offer.code } })
     },
   })
+  const { settings, setSettings, status } = bridge
+  const wire = useMemo<WireState>(() => ({ on: settings.enabled, status, url: settings.url, token: Boolean(settings.token) }), [settings.enabled, settings.url, settings.token, status])
+  /** The latest wire and bridge settings, for key handlers and `apply` ahead of the render. */
+  const wireRef = useRef(wire)
+  wireRef.current = wire
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
 
   /* ------------------------------------------------------------- settle */
 
@@ -291,7 +303,7 @@ export function useVaultSession(): Vault {
   /* ------------------------------------------------------------ applying */
 
   const { commit, undo, redo, replace } = history
-  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps }), [history.ref, today])
+  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current }), [history.ref, today])
 
   /** Puts a doc on the undo stack; true when it changed anything. */
   const put = useCallback(
@@ -306,7 +318,7 @@ export function useVaultSession(): Vault {
   /**
    * A doc that replaces the board (an import, a snapshot restore): the
    * outgoing board goes to snapshots first, the swap is one undo step, and
-   * whatever pointed into the old board is dropped.
+   * whatever pointed into the old board is dropped (the offer made on it too).
    */
   const swap = useCallback(
     (next: Doc | undefined): boolean => {
@@ -362,6 +374,8 @@ export function useVaultSession(): Vault {
       if (out.history) back(out.history)
       const changed = out.swap ? swap(out.doc) : put(out.doc)
       out.ui?.forEach(send)
+      if (out.wire) setSettings({ ...settingsRef.current, enabled: out.wire === 'on' })
+      if (out.offer) uiRef.current.offer?.act?.run()
       if (out.file) downloadText(out.file.name, out.file.text, 'application/json')
       if (out.pick) pickFile(out.pick)
       if (out.copy != null) {
@@ -372,7 +386,7 @@ export function useVaultSession(): Vault {
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [back, copyThenSay, history.ref, put, sayWithUndo, send, swap],
+    [back, copyThenSay, history.ref, put, sayWithUndo, send, setSettings, swap],
   )
 
   const run = useCallback((id: string, target?: Target) => apply(perform(id, ctx(), target)), [apply, ctx])
@@ -419,16 +433,16 @@ export function useVaultSession(): Vault {
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
   const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
-  // Read from the latest ui and doc: the line, the folder and the board are all it depends on.
-  const { line, cwd } = ui
-  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd }, today, now: Date.now(), snaps }), [readOf, doc, line, cwd, today])
+  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`) and the wire (`wire on`) are all it depends on.
+  const { line, cwd, offer } = ui
+  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, today, wire])
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
   // VOICE `held-save`.
   const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
 
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire],
   )
 }

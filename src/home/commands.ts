@@ -83,10 +83,11 @@ const closesField = (e: UiEvent) => e.type === 'edit' && e.edit === null
 
 /**
  * The outcome does nothing at all: no change, nothing said, nothing opened or
- * asked for (a sheet, a file). Closing a field is not doing something.
+ * asked for (a sheet, a file, the bridge's switch, the offer's answer).
+ * Closing a field is not doing something.
  */
 function empty(out: Outcome): boolean {
-  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history
+  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history || out.wire || out.offer
   return !out.doc && !out.say && !asks && (out.ui ?? []).every(closesField)
 }
 

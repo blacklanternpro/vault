@@ -6,8 +6,8 @@ import { byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/
 import { seedDoc } from '../model/seed'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
-import { ACTIONS, LATER, actionForKey, menuFor, perform, type Ctx } from './actions'
-import { INITIAL_UI, type Ui } from './state'
+import { ACTIONS, LATER, actionForKey, menuFor, perform, wireLine, type Ctx, type WireState } from './actions'
+import { INITIAL_UI, type Say, type Ui } from './state'
 
 /*
  * Seed ids: homepage 1, SITE REDESIGN 2 (active; subtasks 3–7, 3 and 4 done),
@@ -587,6 +587,56 @@ describe('snapshots', () => {
   it('S opens it from anywhere but a text field; it is not a row action', () => {
     expect(actionForKey(key('S', { shiftKey: true }), ctx())?.id).toBe('snapshots')
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('snapshots')
+  })
+})
+
+describe('the wire', () => {
+  const wired = (w: Partial<WireState> = {}): Ctx => ({ ...ctx(), wire: { on: false, status: 'off', url: 'http://localhost:7331', token: false, ...w } })
+  const status = (w: Partial<WireState>) => perform('wire', wired(w), { text: 'status' }).say!.text
+  it('bare, it opens the wire sheet; w is its key from anywhere but a text field; it is no row action', () => {
+    expect(perform('wire', wired()).ui).toEqual([{ type: 'sheet', sheet: { kind: 'wire' } }])
+    expect(actionForKey(key('w'), ctx())?.id).toBe('wire')
+    expect(actionForKey(key('w'), ctx(seedDoc(), { cursor: 8, open: 8, zone: 'drawer' }))?.id).toBe('wire')
+    expect(actionForKey(key('w'), ctx(seedDoc(), { zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key('w'), ctx(seedDoc(), { sheet: { kind: 'settings' } }))).toBeUndefined()
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('wire')
+  })
+  it('on and off flip the switch, never the board; what is already so changes nothing', () => {
+    expect(perform('wire', wired(), { text: 'on' })).toEqual({ wire: 'on' })
+    expect(perform('wire', wired({ on: true, status: 'online' }), { text: 'on' })).toEqual({ say: { text: 'nothing changed.', code: 0 } })
+    expect(perform('wire', wired({ on: true, status: 'online' }), { text: 'off' })).toEqual({ wire: 'off', say: { text: 'bridge off · local only', code: 0 } })
+    expect(perform('wire', wired(), { text: 'off' })).toEqual({ say: { text: 'nothing changed.', code: 0 } })
+    expect(perform('wire', wired({ on: true, status: 'offline' }), { text: 'off' }).wire).toBe('off')
+    expect(perform('wire', wired(), { text: 'sideways' })).toEqual({ say: { text: 'wire on — or wire off, wire status', code: 1 } })
+  })
+  it('status says the bridge and whether a token is saved, never the token', () => {
+    expect(status({})).toBe('bridge off · local only · no token. run vault-agent token (or serve) for the link')
+    expect(status({ on: true, status: 'online', token: true })).toBe('bridge on · localhost:7331 · token saved')
+    expect(status({ on: true, status: 'connecting', url: 'http://127.0.0.1:41234', token: true })).toBe('bridge connecting · 127.0.0.1:41234 · token saved')
+    expect(status({ on: true, status: 'offline' })).toBe('bridge offline · working locally · no token. run vault-agent token (or serve) for the link')
+    expect(wireLine({ on: false, status: 'off', url: 'http://localhost:7331', token: true })).toBe('bridge off · local only')
+  })
+})
+
+describe('restore mine', () => {
+  const offer: Say = { text: "took vault-agent's copy (rev 41). yours is in snapshots", code: 0, act: { label: 'restore mine', run: () => {} } }
+  it('M answers only a standing offer of restore mine', () => {
+    expect(actionForKey(key('M', { shiftKey: true }), ctx())).toBeUndefined() // M answers only a standing offer
+    expect(actionForKey(key('M', { shiftKey: true }), ctx(seedDoc(), { offer }))?.id).toBe('restore-mine')
+    expect(actionForKey(key('M', { shiftKey: true }), ctx(seedDoc(), { offer, cursor: 8, zone: 'tree' }))?.id).toBe('restore-mine')
+    // Something else holds the keys: a field, the prompt line, the sheet.
+    expect(actionForKey(key('M', { shiftKey: true }), ctx(seedDoc(), { offer, zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key('M', { shiftKey: true }), ctx(seedDoc(), { offer, sheet: { kind: 'wire' } }))).toBeUndefined()
+    // Another offer (`redo` after undoing the helper's change) is not restore mine.
+    const redo: Say = { text: "undid vault-agent's change", code: 0, act: { label: 'redo', run: () => {} } }
+    expect(actionForKey(key('M', { shiftKey: true }), ctx(seedDoc(), { offer: redo }))?.id).not.toBe('restore-mine')
+    expect(menuFor(ctx(seedDoc(), { offer }), 8).map((a) => a.id)).not.toContain('restore-mine')
+  })
+  it('takes the standing offer, or says there is nothing to restore', () => {
+    expect(perform('restore-mine', ctx(seedDoc(), { offer }))).toEqual({ offer: 'take' })
+    expect(perform('restore-mine', ctx())).toEqual({ say: { text: 'nothing to restore.', code: 1 } })
+    const redo: Say = { text: "undid vault-agent's change", code: 0, act: { label: 'redo', run: () => {} } }
+    expect(perform('restore-mine', ctx(seedDoc(), { offer: redo }))).toEqual({ say: { text: 'nothing to restore.', code: 1 } })
   })
 })
 

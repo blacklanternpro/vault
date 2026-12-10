@@ -10,6 +10,9 @@ import './prompt.css'
  * filters both sides (the directory and the board read `ui.line` themselves);
  * a command runs on Enter. The right end says what Enter will do before you
  * press it, and once the line is empty again, what happened, with its undo.
+ * Left of that, two marks no message replaces: a held save, and the bridge's
+ * offer (`restore mine`, `redo`), which stays until answered or the board
+ * changes.
  */
 
 /** The lines run this session, oldest first (never saved). */
@@ -165,6 +168,16 @@ export function Prompt() {
           <button type="button" className="pr-act" onClick={held.act.run}>
             {held.act.label}
           </button>
+        </span>
+      )}
+      {ui.offer && (
+        <span className="pr-held pr-offer" data-testid="offer" data-tone={ui.offer.code !== 0 ? 'wr' : undefined} role="status" title={ui.offer.text}>
+          <span className="pr-held-text">{ui.offer.text}</span>
+          {ui.offer.act && (
+            <button type="button" className="pr-act" onClick={ui.offer.act.run}>
+              {ui.offer.act.label}
+            </button>
+          )}
         </span>
       )}
       {hint ? (
