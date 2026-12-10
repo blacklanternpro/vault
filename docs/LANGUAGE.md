@@ -125,7 +125,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 ### 5.2 The spine
 
-1. A dark strip, icons only: the `_` mark (top of the vault; a small dot on it while a clock runs, and a click goes to that task), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet, the settings cog (a short list: export, import, snapshots, wire) and the way to `/classic/`. Trail and day/night come in Phase 4.
+1. A dark strip, icons only: the `_` mark (top of the vault; a small dot on it while a clock runs, and a click goes to that task), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet, the settings cog (a short list: export, import, snapshots, wire, time, review) and the way to `/classic/`. Trail and day/night come in Phase 4.
 2. No numbers, no labels, no toggle. Every button has a full accessible name (`docs/VOICE.md` §4).
 
 ### 5.3 The directory

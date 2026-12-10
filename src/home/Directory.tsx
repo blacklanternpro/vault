@@ -301,11 +301,41 @@ const draftDrop = (run: Acts['run'], parent: number | null) => ({
 const PREVIEW = 8
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
+type DraftLine = Draft['lines'][number]
+type Stem = { line: DraftLine; at: number; kids: Stem[] }
+
+/** A draft's lines as a tree: each line under the nearest line above it at a lower level. */
+function stemsOf(lines: readonly DraftLine[]): Stem[] {
+  const top: Stem[] = []
+  const open: Array<{ level: number; kids: Stem[] }> = [{ level: -1, kids: top }]
+  lines.forEach((line, at) => {
+    while (open[open.length - 1].level >= line.level) open.pop()
+    const stem: Stem = { line, at, kids: [] }
+    open[open.length - 1].kids.push(stem)
+    open.push({ level: line.level, kids: stem.kids })
+  })
+  return top
+}
+
+/** A draft's lines on the directory's stems, dashed (`┆ ├╌╌ └╌╌`): not filed yet. */
+function DraftStems({ stems }: { stems: Stem[] }) {
+  return stems.map((s, i) => (
+    <div key={s.at} className={'dr-c dr-pc' + (i === stems.length - 1 ? ' l' : '')}>
+      <div className="dr-pl">
+        {s.line.done === undefined ? '' : s.line.done ? '[x] ' : '[ ] '}
+        {s.line.text}
+      </div>
+      {s.kids.length > 0 && <DraftStems stems={s.kids} />}
+    </div>
+  ))
+}
+
 /**
  * A draft waiting in inbox/: its head (the name, what it holds, a hover `x`;
  * dragged onto a folder or `+ new folder` it files there; reverse video while
- * the keys are on it), then its first lines, quiet, with their ticks. Drawn by
- * the Directory itself on every pass, so it follows the draft and `ui.draft`.
+ * the keys are on it), then its first lines, quiet, with their ticks, on
+ * dashed stems until it is filed. Drawn by the Directory itself on every
+ * pass, so it follows the draft and `ui.draft`.
  */
 function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: boolean; acts: Acts }) {
   const { run, send } = acts
@@ -344,13 +374,8 @@ function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: bool
         </span>
       </span>
       <div className="dr-pv">
-        {draft.lines.slice(0, PREVIEW).map((l, i) => (
-          <div key={i} style={{ paddingLeft: `${l.level * 2}ch` }}>
-            {l.done === undefined ? '' : l.done ? '[x] ' : '[ ] '}
-            {l.text}
-          </div>
-        ))}
-        {more > 0 && <div>… {more} more</div>}
+        <DraftStems stems={stemsOf(draft.lines.slice(0, PREVIEW))} />
+        {more > 0 && <div className="dr-pl dr-pm">… {more} more</div>}
       </div>
     </div>
   )

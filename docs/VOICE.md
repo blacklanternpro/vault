@@ -294,7 +294,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| settings list | `export` · `import` · `snapshots` · `wire` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
+| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
@@ -327,7 +327,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
 | the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
-| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`), each once its action is in | same |
+| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`, `time`, `review`), each once its action is in | same |
 | a sheet with an empty list | `_` | same |
 | the wire sheet | drawn title `wire` (mono); the state line (§3.5 `bridge-off` …), the token line (`token-state`: whether one is saved, never the token), and one switch: drawn `on` · `off`, name `Sync with the PC helper` (a switch; `aria-checked` carries the state) | same |
 | the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |

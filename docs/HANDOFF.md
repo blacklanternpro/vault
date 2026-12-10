@@ -9,7 +9,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 **Where it is.** Slice 1 (`phase2/home`) is merged into `main` (10 Dec). Slice 2 is built on **`fix/sweep`**, on top of the sweep `0c474ca` (a page refuses an out-of-date helper; helper finishes count in `done today`; a late `copied.` stays quiet): commits `7d3ecc0` (the plan) to this one. The build did not push it; once pushed, its preview is `vault-git-fix-sweep-jake1987king-1642s-projects.vercel.app`. Nothing merges to `main` without Jake's yes.
 
 **What slice 2 built** (the old board's extras, now at the home):
-- **The sheet and the cog.** One 420px sheet slides in where the task card does (one or the other, never both); the cog at the foot of the spine (`,`, `settings`) opens it on export, import, snapshots, wire.
+- **The sheet and the cog.** One 420px sheet slides in where the task card does (one or the other, never both); the cog at the foot of the spine (`,`, `settings`) opens it on export, import, snapshots, wire, time, review (the cog is time's and review's mouse path).
 - **Export and import.** `Ctrl+S` / `export` writes `vault-YYYY-MM-DD-HHMM.json`; `Ctrl+O` / `import` reads one, yours snapshotted first, one undo puts it back.
 - **Snapshots.** `S` / `snapshots` lists them newest first; Enter on a row or `restore N` puts one back as one undo step, the board it replaced snapshotted first.
 - **The wire sheet and switch.** `w` opens it; `wire on`, `wire off`, `wire status`. The bridge's `restore mine` (`M`) and `redo` stay on the prompt line until answered.
@@ -28,7 +28,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 **Calls slice 2 made that Jake can reverse at the feel check.**
 - **Drafts live as notes** (id `draft-…`, the draft as tree text), so the save file, the helper and `/classic/` carry them like any note; at `/classic/` a draft shows as a note.
 - **Marks clear after a batch.**
-- **The cog's list** is export, import, snapshots, wire: a short list, never a settings app.
+- **The cog's list** is export, import, snapshots, wire, time, review: a short list, never a settings app. Time and review joined it in the final pass, so every action has a mouse path.
 - **`p` on a folder puts inside it** (on a task or line, after it).
 - **Filed rows keep their names as typed** and land at once; they do not "type in" (that motion is for Claude's pushes, Phase 3).
 - **The spine's `_` goes to the running clock** while one runs, instead of the top of the vault.
@@ -39,15 +39,11 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **For Jake, known and not fixed here.**
 - The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/shell/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
-- `e2e/home/journey.e2e.ts`'s `!fri` check fails on any Friday (the test is date-dependent; seen failing on Friday 11 Dec). To be fixed in the final pass.
 - The look pass (11 Dec): see "Feel-check notes" below.
 
-**Feel-check notes** (the look pass on the built preview, 11 Dec, at 1440×900 and 1280×720; seen, not fixed here, for the chief to route).
-- The report sheet's plan uses the browser's own checkboxes, in Chromium's blue: not one of the five colours, and not the `[x]` / `[ ]` tick the directory and the task card draw (`src/home/Sheet.tsx`'s report view, `src/home/sheet.css` `.sh-plan-row`).
+**Feel-check notes** (the look pass on the built preview, 11 Dec, at 1440×900 and 1280×720; seen, not fixed here, for the chief to route). Fixed in the final pass, so gone from this list: the report plan's ticks (now the home's `[x]` / `[ ]` in ink, still real checkboxes), the review cutting a task's name (its quiet meta gives way first), and the draft's missing stems (dashed until filed).
 - The running clock's dot on the cursor's dark card (and the dark slim card) is `active` on `#17191e`, 2.39:1, under the 3:1 mark floor; it nearly disappears beside the white time (`src/home/board.css` `.bk-dark .clock`).
 - Tucked, the running task's directory line cuts its name to four letters (`NETW…`, `NET…` under the cursor) to make room for the time (`src/home/directory.css`, `[data-face='board'] .dr-row[data-clock]`, 118px).
-- The review sheet cuts a rotting task's name to two letters (`LE…`): its meta (`estate-os · left to rot since 1 Nov`) and `dust` take the row (`src/home/sheet.css` `.sh-pair`, `.sh-label`, `.sh-value`).
-- A draft in `inbox/` draws its lines as indented quiet text with no stems; `LANGUAGE.md` §3.3 and §6.2 say a draft is dashed (`┆ ├╌╌ └╌╌`) until filed (`src/home/directory.css` `.dr-pv`, the draft preview in `Directory.tsx`).
 - The wire sheet's token line wraps at 420px (`… (or serve) for` / `the link`) and its second line sits at the 30px row height, so it reads as a line of its own (`src/home/sheet.css` `.sh-line`).
 - Not drift, for the feel: the sheet sits over the board's right side (at 1280×720 it hides the whole active lane and the edge of r&d), where the task card makes the lanes room; and the report sheet, opened from the task card, keeps the board scrolled, so the pending lane is cut at the directory's edge.
 

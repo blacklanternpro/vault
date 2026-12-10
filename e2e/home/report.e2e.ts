@@ -69,7 +69,12 @@ test('Esc: in the text area it leaves the field and keeps the text; on a tick it
   await expect(input).toHaveValue('- [x] motion pass\n- [ ] QA pass')
 
   const ticks = page.getByTestId('report-plan').getByRole('checkbox')
+  // The ticks are the home's own `[x]` and `[ ]`, in ink, and still real checkboxes: never the browser's blue box (blue is Claude's).
+  await page.mouse.move(700, 4)
+  const drawn = (i: number) => ticks.nth(i).evaluate((el) => ({ tick: getComputedStyle(el, '::before').content, color: getComputedStyle(el).color, look: getComputedStyle(el).appearance }))
+  expect(await drawn(0)).toEqual({ tick: '"[x]"', color: 'rgb(22, 24, 29)', look: 'none' })
   await ticks.nth(0).uncheck()
+  expect((await drawn(0)).tick).toBe('"[ ]"')
   await ticks.nth(1).uncheck()
   await expect(page.getByRole('button', { name: 'apply' })).toBeDisabled()
   await ticks.nth(1).check()

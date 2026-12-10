@@ -39,7 +39,9 @@
 }
 .home .sh-row:hover, .home .sh-row:focus { background: var(--ink); color: #ffffff; outline: none; }
 .sh-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sh-value { margin-left: auto; color: var(--quiet); }
+/* In a row the name gets the room: the quiet value beside it gives way (shrinks and is cut); the name is cut only when it is wider than the row itself. */
+.sh-row .sh-label { flex: none; max-width: 100%; }
+.sh-value { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
 .sh-row:hover .sh-value, .sh-row:focus .sh-value { color: #aeb3bc; }
 .sh-empty { margin: 0; padding: 0 8px; font: 13px/30px var(--mono); color: var(--quiet); }
 /* A line of a sheet that says something (the wire's state, its token line), not a row to pick. */
@@ -70,6 +72,11 @@
 .sh-plan { margin: 0; padding: 0; list-style: none; }
 .sh-plan-row { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border-radius: 4px; font: 13px var(--mono); }
 .sh-plan-row:hover, .sh-plan-row:focus-within { background: var(--ink); color: #ffffff; }
+/* A tick is the home's own `[x]` / `[ ]` in the row's ink (white under the keys), still a real checkbox: never the browser's blue box, blue being Claude's. */
+.home .sh-plan-row input { appearance: none; flex: none; width: 3ch; height: 30px; margin: 0; font: inherit; color: inherit; line-height: 30px; cursor: pointer; }
+.sh-plan-row input::before { content: '[ ]'; }
+.sh-plan-row input:checked::before { content: '[x]'; }
+.home .sh-plan-row input:focus-visible { outline: none; }
 .home .sh-apply { height: 30px; margin: 12px 0 0 8px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 4px; background: none; font: 13px var(--mono); }
 .home .sh-apply:hover:not(:disabled), .home .sh-apply:focus-visible { background: var(--ink); color: #ffffff; }
 .home .sh-apply:disabled { border-color: var(--edge); color: var(--quiet); }

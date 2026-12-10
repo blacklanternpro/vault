@@ -49,6 +49,14 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
   await expect(head(page)).toContainText('2 tasks · 4 lines · drag onto a folder')
   await expect(head(page)).toContainText('untitled/')
   await expect(dir(page)).toContainText('[x] book venue')
+  // Dashed until filed: every line hangs off a dashed stem, in the stems' grey.
+  const stems = await dir(page).locator('.dr-dh .dr-pv .dr-pc').evaluateAll((els) =>
+    els.map((el) => {
+      const [tick, stem] = [getComputedStyle(el, '::before'), getComputedStyle(el, '::after')]
+      return `${tick.borderTopStyle} ${stem.borderLeftStyle} ${tick.borderTopColor}`
+    }),
+  )
+  expect(stems).toEqual(Array(4).fill('dashed dashed rgb(123, 128, 138)'))
   // The inbox icon carries a dot while a draft waits, and its name says so.
   await expect(page.locator('.spine-dot')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Go to the inbox, drafts waiting', exact: true })).toBeVisible()

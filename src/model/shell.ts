@@ -390,7 +390,7 @@ export const HOME_HELP = [
   'close · pivot · undo · redo',
   'export             write the board to a file · export --tree [path] copies it as a tree',
   'import             read a board file; yours goes to snapshots first',
-  'settings           export, import, snapshots, wire',
+  'settings           export, import, snapshots, wire, time, review',
   'snapshots          list them · restore N puts the Nth back',
   'wire on            sync with the PC helper · wire off · wire status',
   'mark path          mark or unmark a row; an action on a marked row acts on them all',

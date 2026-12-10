@@ -42,7 +42,7 @@ const SHEET_NAME: Record<Kind, string> = {
 
 /** The settings list, in this order. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the list sits beside the sheet that draws it
-export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'wire']
+export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'wire', 'timesheet', 'review']
 
 /** The size of the file `export` would write for this board, worked out once per board. */
 const sizes = new WeakMap<Doc, string>()
@@ -141,7 +141,7 @@ export function SheetEmpty() {
   return <p className="sh-empty">_</p>
 }
 
-/** The short list: export, import, snapshots, wire. A list, never a settings app. */
+/** The short list: export, import, snapshots, wire, time, review (the cog is their mouse path). A list, never a settings app. */
 function Settings() {
   const vault = useVault()
   const defs = SETTINGS.flatMap((id) => ACTIONS.filter((a) => a.id === id))

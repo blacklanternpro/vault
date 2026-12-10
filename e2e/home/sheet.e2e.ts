@@ -49,6 +49,23 @@ test('the cog opens the sheet where the task card slides in', async ({ page }) =
   await expect(cog).toBeFocused()
 })
 
+test('the cog’s short list: export, import, snapshots, wire, time, review; time and review open their own sheets', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await page.getByTestId('cog').click()
+  await expect(sheet(page).locator('[data-row]')).toHaveText([/^export/, /^import/, /^snapshots/, /^wire/, /^time$/, /^review$/])
+  await sheet(page).getByTestId('sheet-timesheet').click()
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'time')
+  await page.getByTestId('cog').click()
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'settings')
+  // By keys too: j walks the list to its last row, and Enter picks it.
+  await expect(sheet(page).getByTestId('sheet-export-file')).toBeFocused()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('j')
+  await expect(sheet(page).getByTestId('sheet-review')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'review')
+})
+
 test('one at a time, and instant under reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

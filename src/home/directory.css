@@ -314,12 +314,15 @@
 
 [data-face='board'] .dr-foot { padding-left: 20px; }
 
-/* A draft in inbox/: its head is a line (the x shows on hover or focus); its first lines sit quietly under it. */
+/* A draft in inbox/: its head is a line (the x shows on hover or focus); its first lines sit quietly under it, on the stems, dashed until filed. */
 .dr-dh .dr-handles { opacity: 0; }
 .dr-dh:hover .dr-handles,
 .dr-dh:focus-within .dr-handles { opacity: 1; }
-.dr-pv { padding-left: 2ch; color: var(--quiet); }
-.dr-pv > div { overflow: hidden; text-overflow: ellipsis; }
+.dr-pv { padding-left: 1ch; color: var(--quiet); }
+.dr-pc::before { border-top-style: dashed; }
+.dr-pc::after { border-left-style: dashed; }
+.dr-pl { overflow: hidden; text-overflow: ellipsis; }
+.dr-pm { padding-left: 20px; }
 [data-face='board'] .dr-pv { display: none; }
 
 /* ----------------------------------------------------- drag and drop */

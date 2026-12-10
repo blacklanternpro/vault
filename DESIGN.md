@@ -147,7 +147,7 @@ Faces (self-hosted through Fontsource, variable weights): **JetBrains Mono Varia
 
 | Role | Face | Size / line | Notes |
 | --- | --- | --- | --- |
-| directory (all of it) | mono | 13 / 26 | names weight 500, folders 700; stems 1.25px `line` |
+| directory (all of it) | mono | 13 / 26 | names weight 500, folders 700; stems 1.25px `line` (a draft's lines in `inbox/`: the same stems, dashed, until filed) |
 | prompt line, hints, counts | mono | 12.5 / 12 | |
 | card name (Jake) | plaque | 16.5 / 1.1 | caps, .02em |
 | card name (Claude) | mono | 14 | lower-case, in `claude` |

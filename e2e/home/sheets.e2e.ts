@@ -118,6 +118,25 @@ test('dust on a stuck line shelves the task and the line goes; a mis-dust is one
   expect((await nodeOf(page, 14))?.status).toBe(was)
 })
 
+test('a rotting line keeps its task’s name: the quiet meta is cut first', async ({ page, context }) => {
+  const doc = sample()
+  doc.nodes.find((n) => n.id === 24)!.touched = Date.now() - 40 * DAY
+  await plant(context, doc)
+  await page.goto('/')
+  await exec(page, 'review')
+  const line = sheet(page).getByTestId('sheet-review-24')
+  await expect(line).toContainText('LEDGER IMPORT')
+  // Cut: drawn narrower than its text runs (to the sub-pixel: an ellipsis shows for a fraction of a pixel too).
+  const cut = (part: string) =>
+    line.locator(part).evaluate((el) => {
+      const pen = document.createElement('canvas').getContext('2d')!
+      pen.font = getComputedStyle(el).font
+      return el.getBoundingClientRect().width + 0.01 < pen.measureText(el.textContent ?? '').width
+    })
+  expect(await cut('.sh-label')).toBe(false)
+  expect(await cut('.sh-value')).toBe(true)
+})
+
 test('a Sunday offers the review once, and `open` opens it', async ({ page, context }) => {
   await context.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }))
   await plant(context, sample())
