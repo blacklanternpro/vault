@@ -104,6 +104,16 @@ describe('merge: two writers', () => {
     expect(node(r.doc, 2).body).toBeUndefined()
   })
 
+  it('start and prompt set on different sides both survive; two different starts clash on start', () => {
+    const b = board()
+    const r = merge(b, updateNode(b, 2, { start: '2026-12-11' }), updateNode(b, 2, { prompt: 'kick off' }))
+    expect(node(r.doc, 2)).toMatchObject({ start: '2026-12-11', prompt: 'kick off' })
+    expect(r.conflicts).toEqual([])
+    const c = merge(b, updateNode(b, 2, { start: '2026-12-11' }), updateNode(b, 2, { start: '2026-12-12' }))
+    expect(node(c.doc, 2).start).toBe('2026-12-11')
+    expect(c.conflicts).toEqual([{ on: 'node', id: 2, field: 'start', kept: 'mine' }])
+  })
+
   it('subtasks ticked on both sides all stay ticked', () => {
     const b = board()
     const m = setStatus(b, 4, 'done')

@@ -193,6 +193,13 @@ describe('vault_report', () => {
   })
 })
 
+describe('rows added through the tools', () => {
+  it('are marked as written by claude', () => {
+    const sub = h.addSubtask({ id: 2, title: 'a brand new line' })
+    expect(byId(doc(), sub.data.subtask.id)?.by).toBe('claude')
+  })
+})
+
 describe('vault_create_task', () => {
   it('creates a card in a project with status, next and due', () => {
     const r = h.createTask({ project: 'Brand', title: 'PRESS KIT', status: 'active', next: 'Collect logos', due: '2026-11-20' })
@@ -201,6 +208,7 @@ describe('vault_create_task', () => {
     const trail = trailOf(doc(), 23).map((e) => `${e.kind}: ${e.text}`)
     expect(trail).toEqual(['due: agent: due 2026-11-20', 'created: agent: created "PRESS KIT" in brand'])
     expect(h.listTasks({ project: 9 }).data.tasks.map((t) => t.id)).toEqual([10, 11, 23])
+    expect(byId(doc(), 23)?.by).toBe('claude')
     expect(h.createTask({ project: 1, title: 'PLAIN' }).data).toMatchObject({ status: 'pending', next: null, due: null })
   })
 

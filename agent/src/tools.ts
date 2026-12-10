@@ -231,7 +231,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
       const task = resolveTask(doc, args.id)
       const twin = linesOf(doc, task.id).find((l) => normalizeText(l.node.title) === normalizeText(title))
       if (twin) throw new AgentError(`${label(task)} already has "${twin.node.title}" (#${twin.node.id}${twin.node.status === 'done' ? ', ticked' : ''})`)
-      const added = addNode(doc, { parent: task.id, title, status: args.done ? 'done' : 'pending' })
+      const added = addNode(doc, { parent: task.id, title, status: args.done ? 'done' : 'pending', by: 'claude' })
       let next = note(added.doc, 'created', `added subtask "${title}"${args.done ? ' (done)' : ''}`, task.id, at)
       next = touch(next, task.id, at)
       const progress = progressOf(next, task.id)
@@ -338,7 +338,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
           skipped.push({ line, reason: `"${done.hit.title}" (#${done.hit.id}) was already ticked` })
           continue
         }
-        const made = addNode(next, { parent: task.id, title: line, status: 'done' })
+        const made = addNode(next, { parent: task.id, title: line, status: 'done', by: 'claude' })
         next = note(made.doc, 'created', `added subtask "${line}" (done)`, task.id, at)
         added.push({ id: made.id, title: line, done: true })
       }
@@ -353,7 +353,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
           skipped.push({ line, reason: `already listed (${twin.ambiguous.map(label).join(' or ')})` })
           continue
         }
-        const made = addNode(next, { parent: task.id, title: line, status: 'pending' })
+        const made = addNode(next, { parent: task.id, title: line, status: 'pending', by: 'claude' })
         next = note(made.doc, 'created', `added subtask "${line}"`, task.id, at)
         added.push({ id: made.id, title: line, done: false })
       }
@@ -390,7 +390,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     const at = clock()
     const { result } = store.update((doc) => {
       const project = resolveProject(doc, args.project)
-      const made = addNode(doc, { parent: project.id, title, status: lane })
+      const made = addNode(doc, { parent: project.id, title, status: lane, by: 'claude' })
       let next = made.doc
       const patch: { next?: string; due?: string } = {}
       if (args.next?.trim()) patch.next = args.next.trim()

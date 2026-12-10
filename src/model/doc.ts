@@ -1,4 +1,4 @@
-import { isEventKind, isLane, MAX_EVENTS, type Doc, type Event, type EventKind, type Lane, type Link, type Node, type Note, type Status } from './types'
+import { isEventKind, isLane, MAX_EVENTS, MAX_PROMPT, type Doc, type Event, type EventKind, type Lane, type Link, type Node, type Note, type Status } from './types'
 
 /*
  * Every operation here is pure: it takes a Doc and returns a new one, leaving
@@ -258,6 +258,10 @@ export type NewNode = {
   status?: Status
   body?: string
   urgent?: boolean
+  due?: string
+  next?: string
+  start?: string
+  by?: 'claude'
   /** Insert before this sibling; null or missing appends. */
   before?: number | null
 }
@@ -269,6 +273,10 @@ export function addNode(doc: Doc, spec: NewNode): { doc: Doc; id: number } {
   const node: Node = { id, title: spec.title, status: spec.status ?? (spec.parent == null ? 'none' : 'pending'), parent: spec.parent }
   if (spec.body?.trim()) node.body = spec.body
   if (spec.urgent) node.urgent = true
+  if (isIsoDate(spec.due)) node.due = spec.due
+  if (spec.next?.trim()) node.next = spec.next
+  if (isIsoDate(spec.start)) node.start = spec.start
+  if (spec.by === 'claude') node.by = 'claude'
   next.nodes.push(node)
   if (spec.before != null) placeBefore(next, id, spec.before)
   return { doc: freeze(normalize(next)), id }
@@ -281,6 +289,10 @@ export type NodePatch = {
   /** ISO YYYY-MM-DD; empty string clears. */
   due?: string
   next?: string
+  /** ISO YYYY-MM-DD; empty string clears. */
+  start?: string
+  /** At most MAX_PROMPT characters kept; empty string clears. */
+  prompt?: string
   leftOff?: string
   links?: Link[]
   tonight?: boolean
@@ -294,7 +306,7 @@ export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
   const node = byId(next, id)
   if (!node) return doc
   if (patch.title !== undefined) node.title = patch.title
-  const text = (key: 'body' | 'next' | 'leftOff' | 'due', value: string | undefined) => {
+  const text = (key: 'body' | 'next' | 'leftOff' | 'due' | 'start' | 'prompt', value: string | undefined) => {
     if (value === undefined) return
     if (value.trim()) node[key] = value
     else delete node[key]
@@ -303,6 +315,8 @@ export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
   text('next', patch.next)
   text('leftOff', patch.leftOff)
   if (patch.due !== undefined) text('due', isIsoDate(patch.due) ? patch.due : '')
+  if (patch.start !== undefined) text('start', isIsoDate(patch.start) ? patch.start : '')
+  if (patch.prompt !== undefined) text('prompt', patch.prompt.slice(0, MAX_PROMPT))
   const flag = (key: 'urgent' | 'tonight', value: boolean | undefined) => {
     if (value === undefined) return
     if (value) node[key] = true
@@ -321,6 +335,19 @@ export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
     else delete node.spent
   }
   return freeze(next)
+}
+
+/** Jake has touched a row Claude wrote: it is his now. Returns the same Doc when there is no mark to remove. */
+export function claim(doc: Doc, id: number): Doc {
+  if (byId(doc, id)?.by === undefined) return doc
+  const next = clone(doc)
+  delete byId(next, id)!.by
+  return freeze(next)
+}
+
+/** A row with a start date later than today is not on the board yet (ISO dates compare as text). */
+export function isWaiting(node: Node, today: string): boolean {
+  return node.start !== undefined && node.start > today
 }
 
 export function isIsoDate(value: unknown): value is string {
@@ -612,6 +639,9 @@ export function sanitizeDoc(raw: unknown): Doc {
     if (n.loose === true) node.loose = true
     if (isIsoDate(n.due)) node.due = n.due
     if (typeof n.next === 'string' && n.next.trim()) node.next = n.next
+    if (isIsoDate(n.start)) node.start = n.start
+    if (typeof n.prompt === 'string' && n.prompt.trim()) node.prompt = n.prompt.slice(0, MAX_PROMPT)
+    if (n.by === 'claude') node.by = 'claude'
     if (typeof n.leftOff === 'string' && n.leftOff.trim()) node.leftOff = n.leftOff
     if (Array.isArray(n.links)) {
       const links: Link[] = []

@@ -32,6 +32,12 @@ export type Node = {
   loose?: boolean
   /** Due date, ISO YYYY-MM-DD. */
   due?: string
+  /** Not shown on the board before this day, ISO YYYY-MM-DD. */
+  start?: string
+  /** The finished kickoff prompt, at most MAX_PROMPT characters. */
+  prompt?: string
+  /** Claude wrote this row and Jake has not touched it. */
+  by?: 'claude'
   /** The one next action, shown on the card face. */
   next?: string
   /** Where you got to when you last left this task. */
@@ -79,6 +85,8 @@ export type Doc = {
 }
 
 export const MAX_EVENTS = 2000
+/** The longest saved prompt a row keeps. */
+export const MAX_PROMPT = 20_000
 
 export function isEventKind(value: unknown): value is EventKind {
   return typeof value === 'string' && (EVENT_KINDS as readonly string[]).includes(value)
