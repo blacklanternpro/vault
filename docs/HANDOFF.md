@@ -12,6 +12,10 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **What waits.** Slice 2 (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3:** proposals in `inbox/`, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail and settings icons in the spine.
 
+**Questions for Jake at the feel check.**
+- **A click on a directory row moves the cursor; it does not open the task card.** The spec says "Enter or a click on a row or card slides it in"; the build opens the card on a card click and on Enter only, because a row click that opened the card would fight double-click rename. Keep it (and the spec changes), or should a row click open the card too?
+- **Tab in the directory indents the cursor row** (when focus is in the directory and the row can go in); everywhere else Tab moves focus. Does that feel right, or should indent be `Tab` only on the cursor row's own name?
+
 **Still to prove by hand.** Jake presses `open in cowork` on one task from his Windows PC: the `claude://` link is the spec's unproven test (if it does nothing there, the brief is already on the clipboard — report what happened).
 
 **Merge steps (when Jake says yes).** After merging to `main`: **restart `vault-agent` on the PC and reload every open VAULT tab** (the home and any `/classic/` tab). A helper or a tab still running the code from before this branch keeps the old field list and strips `start`, `prompt` and `by` from every copy it writes, so a start date or a saved prompt would vanish within seconds of the next sync. The restarted helper reports `schema: 2` on `/health` (`DOC_SCHEMA` in `src/model/doc.ts`); the browser does not yet refuse a helper on an older schema, because saying so on the status line needs the shared bridge hook (`src/shell/useBridge.ts`), which this slice does not touch.
