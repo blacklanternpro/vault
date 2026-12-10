@@ -147,6 +147,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | needs-r | `SITE REDESIGN has 4 inside. rm -r takes them too` | `rm` on a row with children | prompt output | `X has 4 children; use rm -r` |
 | into-itself | `can't move SITE REDESIGN into itself` | mv into own subtree | prompt output | `cannot move X into itself` |
 | already | `NETWORK MAP is already in r1i/` | mv to where it is | prompt output | same idea |
+| no-change | `nothing changed.` | a command that asks for what is already so (`done` on a done task, `start` on an ACTIVE one, the same name again) | prompt line, prompt line hint | — |
 | usage | `usage: mv path dest/` | a verb with missing arguments | prompt output | `mv path dest/ — or …` |
 | bad-date | `!13.05: not a date. try fri, tmrw, +3d, 2026-12-05` | capture or `due` can't read a date | prompt output | — |
 | bad-lane | `which lane? pending, rnd, active, done, dusted` | `st` with no or bad lane | prompt output | same |

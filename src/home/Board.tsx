@@ -1,7 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pile, pulledFrom } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
-import { readLine } from '../model/prompt'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
 import { Card, type CardActs, type CardView } from './Card'
@@ -179,7 +178,7 @@ function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open:
 }
 
 export function Board() {
-  const { doc, ui, today, run, send, ctx } = useVault()
+  const { doc, ui, today, run, send, ctx, reading } = useVault()
   const hov = useHover()
   const lanesRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -208,14 +207,14 @@ export function Board() {
   const lastHits = useRef<Set<number> | null>(null)
   const hits = useMemo(() => {
     const line = ui.line.trim()
-    const kind = line ? readLine(ui.line, { doc, cwd }).kind : null
+    const kind = line ? reading.kind : null
     // The create line matched nothing: every card dims, as the directory empties.
     const next = kind === 'create' ? new Set<number>() : kind === 'filter' ? cardHits(doc, line) : null
     // The same cards as the last letter: the same set, so no card is drawn again.
     const was = lastHits.current
     if (next && was && next.size === was.size && [...next].every((id) => was.has(id))) return was
     return (lastHits.current = next)
-  }, [doc, ui.line, cwd])
+  }, [doc, ui.line, reading])
   // A folder hovered in the directory keeps its own cards lit.
   const lit = hov != null && byId(doc, hov)?.parent === null ? hov : null
   const dim = useMemo(() => (c: CardView) => (hits != null && !hits.has(c.id)) || (lit != null && c.project !== lit), [hits, lit])

@@ -130,6 +130,7 @@ anything else            search words
 - Plain words **search**. They never create on their own.
 - Typing filters the directory and dims the cards that don't match, with matches marked. When search words match nothing, the line offers `+ touch HERE/WORDS`, spelled out; Enter runs exactly that line and Ctrl+Z takes it back. When anything matches, filtering is the default, never the create.
 - The right end of the line always says what Enter will do before you press it; Esc clears.
+- **One write path.** The shell parses a line and resolves its paths; a line that changes the board is then done by the same registry action as its key and mouse path (`src/home/commands.ts`), so it stamps the same trail line, clears the same claude mark, gets the same ACTIVE nudge and tonight limit, and prints the same words. `done` and `undone` never toggle (the `d` key does): a command that asks for what is already so prints `nothing changed.`.
 - Three verbs take loose names (`mv <task> <lane>`, `done <task>`, `start <task>`); lanes complete from their first letter (`mv nav a`).
 - Every line ends with an exit code on the prompt line: `0` done, `1` refused, `127` not a verb (call: G4).
 

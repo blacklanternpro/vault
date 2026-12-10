@@ -7,6 +7,8 @@ import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { isoToday } from '../shell/time'
 import { perform, type Ctx, type Outcome, type Target } from './actions'
+import { performCall, previewCall } from './commands'
+import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
 
 /*
@@ -30,6 +32,10 @@ export type Vault = {
   canRedo: boolean
   /** The latest doc and ui, ahead of the render: for key and drag handlers that must not act on a stale frame. */
   ctx: () => Ctx
+  /** What the prompt line reads as (filter, create, command), worked out once per line for every side. */
+  reading: Reading
+  /** The same reading for the latest line, ahead of the render (for Enter). */
+  read: () => Reading
 }
 
 export const VaultContext = createContext<Vault | null>(null)
@@ -296,10 +302,11 @@ export function useVaultSession(): Vault {
     (line: string) => {
       const c = ctx()
       const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true })
-      // A delete goes through the home's own delete, which moves the cursor off what went.
-      if (r.remove != null) {
-        const out = perform('rm-r-folder', c, { id: r.remove, text: 'y' })
-        apply({ ...out, say: { text: r.text, code: r.code } })
+      // A line that changes the board is done by the registry, exactly as by key or mouse.
+      if (r.call) {
+        const out = performCall(r.call, c)
+        apply(out)
+        if (out.doc && r.select != null && !out.ui?.some((e) => e.type === 'cursor')) send({ type: 'cursor', id: r.select })
         return
       }
       const changed = put(r.doc)
@@ -330,8 +337,15 @@ export function useVaultSession(): Vault {
     [apply, back, ctx, history.ref, put, sayWithUndo, send],
   )
 
+  /** The prompt line's reading: a command's hint is what the registry would say. */
+  const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
+  // Read from the latest ui and doc: the line, the folder and the board are all it depends on.
+  const { line, cwd } = ui
+  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd }, today, now: Date.now() }), [readOf, doc, line, cwd, today])
+  const read = useCallback(() => readOf(ctx()), [readOf, ctx])
+
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, reading, read }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read],
   )
 }

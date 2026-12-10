@@ -1,8 +1,6 @@
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
-import { parseCapture } from './capture'
-import { NOT_A_DATE, parseDate } from './dates'
-import { addNode, byId, cardOf, childrenOf, claim, depthOf, hostOf, inSubtree, isCard, isSafeUrl, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, shiftNode, subtreeIds, tonightOf, updateNode } from './doc'
+import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
 import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 
 /*
@@ -38,7 +36,7 @@ export function isHomeVerb(word: string): word is HomeVerb {
 export type ShellContext = {
   doc: Doc
   cwd: number | null
-  /** For date words; defaults to new Date(). */
+  /** For the brief's time stamps; defaults to now. (Date words are the home's registry's to read.) */
   now?: Date
   /** The new home: its verbs and loose names. Without it the shell is the old board's. */
   home?: boolean
@@ -72,9 +70,31 @@ export type ShellResult = {
   remove?: number
   clear?: boolean
   effect?: ShellEffect
+  /** Home only: a line that changes the board, parsed and resolved, for the screen's registry to do (no `doc` comes with it). */
+  call?: ShellCall
   /** 0 done, 1 refused, 127 not a verb. */
   code: 0 | 1 | 127
 }
+
+/**
+ * Home only. The shell parses the line and resolves its rows; the change itself
+ * is the home's action registry's to make, so a command lands exactly as the
+ * same thing done by key or by mouse (touched, trail line, the claude mark,
+ * the ACTIVE nudge, tonight's limit) and says the same words.
+ */
+export type ShellCall =
+  | { verb: 'mkdir'; text: string }
+  /** `text` is the name with its capture sigils, as typed. */
+  | { verb: 'touch'; parent: number; text: string }
+  /** Into a folder or task; `dest` null makes it a folder. */
+  | { verb: 'mv'; row: number; dest: number | null }
+  /** `mv PATH .`: out one level. */
+  | { verb: 'mv-out'; row: number }
+  | { verb: 'mv-above'; row: number; above: number }
+  /** `st`, `start`, `mv PATH LANE`. */
+  | { verb: 'lane'; row: number; lane: Lane }
+  | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight'; row: number }
+  | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
 
 /* ------------------------------------------------------------------ tokens */
 
@@ -377,7 +397,6 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
 
 function exec(line: string, ctx: ShellContext): Out {
   const { doc } = ctx
-  const now = ctx.now ?? new Date()
   const cwd = ctx.cwd != null && byId(doc, ctx.cwd) ? ctx.cwd : null
   const home = ctx.home === true
   const tokens = tokenize(line.replace(home ? /^\s*[>:]\s*/ : /^\s*>\s*/, ''))
@@ -409,41 +428,32 @@ function exec(line: string, ctx: ShellContext): Out {
     if (hit.node.parent == null) return { ok: false, error: `${name(hit.node)}/ is a project; ${verb} takes a task or subtask` }
     return hit
   }
-  /** Changes one row; whoever does it has claimed it. */
-  const changed = (id: number, next: Doc): Doc => (home ? claim(next, id) : next)
+  /** Home: the change goes back as a call, for the registry to make; the row it names gets the cursor. */
+  const calls = (call: ShellCall): Out => ({ ok: true, text: '', call, ...('row' in call && call.verb !== 'rm' && { select: call.row }) })
   const toLane = (path: string, lane: Lane): Out => {
     const hit = row(path, 'st')
     if (!hit.ok) return fail(hit.error)
-    const text = home && lane === 'dusted' ? `${name(hit.node)} → .dusted/` : `${name(hit.node)} → ${LANE_LABEL[lane]}`
-    return { ok: true, text, doc: changed(hit.node.id, setStatus(doc, hit.node.id, lane)), select: hit.node.id }
+    if (home) return calls({ verb: 'lane', row: hit.node.id, lane })
+    return { ok: true, text: `${name(hit.node)} → ${LANE_LABEL[lane]}`, doc: setStatus(doc, hit.node.id, lane), select: hit.node.id }
   }
   /** `PATH TEXT` where the last argument is the text. */
   const pathAndText = (usage: string): { ok: true; path: string; text: string } | { ok: false; error: string } =>
     args.length < 2 ? { ok: false, error: usage } : { ok: true, path: args.slice(0, -1).join(' '), text: args[args.length - 1] }
-  const setField = (field: 'next' | 'leftOff' | 'body', label: string): Out => {
+  const setField = (verb: 'next' | 'leftoff' | 'body'): Out => {
     const t = pathAndText(`${word} path "TEXT"`)
     if (!t.ok) return fail(t.error)
     // A bare multi-word name with no quoted text must not write.
     if (args[args.length - 1] !== '' && row(rest, word).ok) return fail(`${word} path "TEXT" — quote the text`)
     const hit = row(t.path, word)
     if (!hit.ok) return fail(hit.error)
-    const text = t.text.trim() ? t.text : ''
-    const next = changed(hit.node.id, updateNode(doc, hit.node.id, { [field]: text }))
-    const shown = field === 'next' ? `${name(hit.node)} > ${text}` : `${name(hit.node)} ${label} ${text ? 'set' : 'cleared'}`
-    return { ok: true, text: text || field !== 'next' ? shown : `${name(hit.node)} next cleared`, doc: next, select: hit.node.id }
+    return calls({ verb, row: hit.node.id, text: t.text })
   }
-  const setDate = (field: 'due' | 'start'): Out => {
+  const setDate = (verb: 'due' | 'defer'): Out => {
     const t = pathAndText(`${word} path DATE — or ${word} path - to clear`)
     if (!t.ok) return fail(t.error)
     const hit = row(t.path, word)
     if (!hit.ok) return fail(hit.error)
-    const clear = t.text.trim() === '-'
-    const date = clear ? '' : parseDate(t.text, now)
-    if (date === null) return fail(NOT_A_DATE)
-    const next = changed(hit.node.id, updateNode(doc, hit.node.id, { [field]: date }))
-    const typed = t.text.trim().toLowerCase()
-    const text = field === 'due' ? (clear ? 'no due' : `${name(hit.node)} !${typed}`) : clear ? 'no wait' : `${name(hit.node)} waits till ${typed}`
-    return { ok: true, text, doc: next, select: hit.node.id }
+    return calls({ verb, row: hit.node.id, text: t.text })
   }
 
   switch (word) {
@@ -458,44 +468,30 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'start':
       return toLane(rest, 'active')
     case 'defer':
-      return setDate('start')
     case 'due':
-      return setDate('due')
+      return setDate(word)
     case 'next':
-      return setField('next', 'next')
     case 'leftoff':
-      return setField('leftOff', 'left off')
     case 'body':
-      return setField('body', 'body')
+      return setField(word)
     case 'link': {
       const at = args.findIndex((a) => /^[a-z][a-z0-9+.-]*:/i.test(a))
       if (at < 1) return fail('link path URL [LABEL]')
-      if (!isSafeUrl(args[at])) return fail('not a link. http or https only.')
       const hit = row(args.slice(0, at).join(' '), 'link')
       if (!hit.ok) return fail(hit.error)
-      const url = args[at].trim()
-      const label = args.slice(at + 1).join(' ').trim() || hostOf(url)
-      const next = updateNode(doc, hit.node.id, { links: [...(hit.node.links ?? []), { label, url }] })
-      return { ok: true, text: `${name(hit.node)} linked ${label}`, doc: changed(hit.node.id, next), select: hit.node.id }
+      return calls({ verb: 'link', row: hit.node.id, text: args.slice(at).join(' ') })
     }
     case 'unlink': {
       if (args.length < 2) return fail('unlink path LINK')
       const hit = row(args.slice(0, -1).join(' '), 'unlink')
       if (!hit.ok) return fail(hit.error)
-      const found = findLink(hit.node, args[args.length - 1])
-      if (!found.ok) return fail(found.error)
-      const label = hit.node.links![found.at].label
-      return { ok: true, text: `${name(hit.node)} unlinked ${label}`, doc: changed(hit.node.id, withoutLink(doc, hit.node, found.at)), select: hit.node.id }
+      return calls({ verb: 'unlink', row: hit.node.id, text: args[args.length - 1] })
     }
     case 'tonight': {
       const hit = row(rest, 'tonight')
       if (!hit.ok) return fail(hit.error)
       if (!isCard(doc, hit.node)) return fail(`${name(hit.node)} is a line inside a task; tonight takes a task`)
-      const on = !hit.node.tonight
-      const held = tonightOf(doc).length
-      if (on && held >= 3) return fail('tonight holds three. drop one first.')
-      const next = changed(hit.node.id, updateNode(doc, hit.node.id, { tonight: on }))
-      return { ok: true, text: on ? `→ tonight ${held + 1}/3` : `off tonight ${held - 1}/3`, doc: next, select: hit.node.id }
+      return calls({ verb: 'tonight', row: hit.node.id })
     }
     case 'brief': {
       // At the home a folder is refused, as cowork does; the old board's brief is unchanged.
@@ -524,8 +520,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!t.ok) return fail(t.error)
       const hit = row(t.path, 'prompt')
       if (!hit.ok) return fail(hit.error)
-      const next = changed(hit.node.id, updateNode(doc, hit.node.id, { prompt: t.text }))
-      return { ok: true, text: `${name(hit.node)} prompt ${t.text.trim() ? 'saved' : 'cleared'}`, doc: next, select: hit.node.id }
+      return calls({ verb: 'prompt', row: hit.node.id, text: t.text })
     }
     case 'fold':
     case 'unfold': {
@@ -559,8 +554,9 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'mkdir': {
       const title = rest.trim()
       if (!title) return fail('mkdir what? mkdir NAME')
+      if (home) return calls({ verb: 'mkdir', text: title })
       const made = addNode(doc, { parent: null, title })
-      return { ok: true, text: home ? `mkdir ${title}/` : `made ${title}/`, doc: made.doc, select: made.id }
+      return { ok: true, text: `made ${title}/`, doc: made.doc, select: made.id }
     }
     case 'touch': {
       // The path ends at the last `/` before the first sigil word, so a `/` in `> next` text stays text.
@@ -574,11 +570,9 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = node(where)
       if (!hit.ok) return fail(hit.error)
       if (!hit.node) return fail('touch where? touch project/NAME (or cd into a project first)')
-      const cap = home ? parseCapture(text, now) : ({ ok: true, title } as { ok: true; title: string; due?: string; urgent?: boolean; next?: string })
-      if (!cap.ok) return fail(cap.error)
-      const made = addNode(doc, { parent: hit.node.id, title: cap.title, due: cap.due, urgent: cap.urgent, next: cap.next })
-      const said = home ? `touch ${pathOf(doc, hit.node.id).replace(/^~\//, '')}/${cap.title}` : `created ${cap.title} in ${name(hit.node)}/`
-      return { ok: true, text: said, doc: made.doc, select: made.id }
+      if (home) return calls({ verb: 'touch', parent: hit.node.id, text })
+      const made = addNode(doc, { parent: hit.node.id, title })
+      return { ok: true, text: `created ${title} in ${name(hit.node)}/`, doc: made.doc, select: made.id }
     }
     case 'mv': {
       if (args.length < 2) return fail('mv path dest/ — or mv path . to outdent')
@@ -594,10 +588,7 @@ function exec(line: string, ctx: ShellContext): Out {
         const from = sibs.findIndex((n) => n.id === a.node.id)
         const to = sibs.findIndex((n) => n.id === b.node.id)
         if (to === from + 1) return { ok: true, text: `${name(a.node)} is already above ${name(b.node)}` }
-        let next = doc
-        const steps = to > from ? to - 1 - from : from - to
-        for (let i = 0; i < steps; i += 1) next = shiftNode(next, a.node.id, to > from ? 1 : -1)
-        return { ok: true, text: `mv ${name(a.node)} ↑ above ${name(b.node)}`, doc: changed(a.node.id, next), select: a.node.id }
+        return calls({ verb: 'mv-above', row: a.node.id, above: b.node.id })
       }
       const destWord = args[args.length - 1]
       const path = args.slice(0, -1).join(' ')
@@ -612,20 +603,22 @@ function exec(line: string, ctx: ShellContext): Out {
       if (destWord === '.' || destWord === '..') {
         const next = outdentNode(doc, moving.id)
         if (next === doc) return fail(`${name(moving)} is already at the top`)
+        if (home) return calls({ verb: 'mv-out', row: moving.id })
         const parent = byId(doc, moving.parent!)
         const up = parent?.parent == null ? '~' : `${name(byId(doc, parent.parent)!)}/`
-        return { ok: true, text: `${home ? 'mv' : 'moved'} ${name(moving)} → ${up}`, doc: changed(moving.id, next), select: moving.id }
+        return { ok: true, text: `moved ${name(moving)} → ${up}`, doc: next, select: moving.id }
       }
       const dest = node(destWord)
       if (!dest.ok) return fail(dest.error)
       const parentId = dest.node ? dest.node.id : null
+      if (home) return calls({ verb: 'mv', row: moving.id, dest: parentId })
       if (parentId === moving.id || (parentId != null && subtreeIds(doc, moving.id).includes(parentId))) {
         return fail(`cannot move ${name(moving)} into itself`)
       }
       if (moving.parent === parentId && !moving.loose) return fail(`${name(moving)} is already in ${dest.node ? name(dest.node) + '/' : '~'}`)
       const next = reparentNode(doc, moving.id, parentId)
       if (next === doc) return fail(`could not move ${name(moving)}`)
-      return { ok: true, text: `${home ? 'mv' : 'moved'} ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: changed(moving.id, next), select: moving.id }
+      return { ok: true, text: `moved ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: next, select: moving.id }
     }
     case 'rm': {
       const recursive = args.includes('-r') || args.includes('-rf')
@@ -637,7 +630,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (inside && !recursive) return fail(`${name(hit.node)} has ${inside} ${inside === 1 ? 'child' : 'children'}; use rm -r`)
       // Checked here so the error is the shell's; the studio's own delete does the removing, with its Undo.
       if (removeNode(doc, hit.node.id) === doc) return fail(`could not delete ${name(hit.node)}`)
-      if (home) return { ok: true, text: inside ? `rm -r ${name(hit.node)} (+${inside}) · gone. undo` : `rm ${name(hit.node)} · gone. undo`, remove: hit.node.id }
+      if (home) return calls({ verb: 'rm', row: hit.node.id })
       return { ok: true, text: `deleted ${name(hit.node)}${inside ? ` and ${inside} inside` : ''}`, remove: hit.node.id }
     }
     case 'done':
@@ -645,16 +638,9 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; done takes a task or subtask`)
-      const lane: Lane = word === 'done' ? 'done' : 'pending'
-      const next = setStatus(doc, hit.node.id, lane)
-      const said = !home
-        ? `${word} ${name(hit.node)}`
-        : !isCard(doc, hit.node)
-          ? `[${lane === 'done' ? 'x' : ' '}] ${name(hit.node)}`
-          : lane === 'done'
-            ? `done. ${name(hit.node)} ↓`
-            : `undone ${name(hit.node)} → PENDING`
-      return { ok: true, text: said, doc: changed(hit.node.id, next), select: hit.node.id }
+      if (home) return calls({ verb: word, row: hit.node.id })
+      const next = setStatus(doc, hit.node.id, word === 'done' ? 'done' : 'pending')
+      return { ok: true, text: `${word} ${name(hit.node)}`, doc: next, select: hit.node.id }
     }
     case 'st': {
       if (args.length < 2) return fail('st path lane — pending rnd active done dusted')
@@ -676,9 +662,9 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; urgent takes a task or subtask`)
+      if (home) return calls({ verb: 'urgent', row: hit.node.id })
       const on = !hit.node.urgent
-      const said = home ? `${on ? '' : 'no '}^ ${name(hit.node)}` : `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`
-      return { ok: true, text: said, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { urgent: on })), select: hit.node.id }
+      return { ok: true, text: `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`, doc: updateNode(doc, hit.node.id, { urgent: on }), select: hit.node.id }
     }
     case 'rename': {
       if (args.length < 2) return fail('rename path "NEW NAME"')
@@ -686,7 +672,8 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!title) return fail('rename to what?')
       const hit = need(args.slice(0, -1).join(' '), 'something to rename')
       if (!hit.ok) return fail(hit.error)
-      return { ok: true, text: `${home ? 'rename' : 'renamed'} ${name(hit.node)} → ${title}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { title })), select: hit.node.id }
+      if (home) return calls({ verb: 'rename', row: hit.node.id, text: title })
+      return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: updateNode(doc, hit.node.id, { title }), select: hit.node.id }
     }
     case 'open': {
       const hit = need(rest, 'a task to open')

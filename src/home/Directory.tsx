@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { dueWord } from '../model/dates'
 import { pathTo } from '../model/nest'
-import { readLine } from '../model/prompt'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
 import { draggedId, endDrag } from './drag'
@@ -232,7 +231,7 @@ const tonightDrop = (run: Acts['run'], ctx: Acts['ctx']) => ({
 })
 
 export function Directory() {
-  const { doc, ui, today, run, send, ctx } = useVault()
+  const { doc, ui, today, run, send, ctx, reading } = useVault()
   const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
 
   // Subtasks live in the folded column: a new one started while tucked opens the directory first.
@@ -246,9 +245,8 @@ export function Directory() {
   const q = useMemo(() => {
     const line = ui.line.trim()
     if (!line) return ''
-    const r = readLine(ui.line, { doc, cwd: ui.cwd, home: true })
-    return r.kind === 'filter' || r.kind === 'create' ? line : ''
-  }, [doc, ui.line, ui.cwd])
+    return reading.kind === 'filter' || reading.kind === 'create' ? line : ''
+  }, [reading, ui.line])
   const keep = useMemo(() => (q ? searchPaths(doc, q) : null), [doc, q])
   const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])

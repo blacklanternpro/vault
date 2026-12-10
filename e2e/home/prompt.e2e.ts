@@ -116,6 +116,28 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
   })
 
+  test('done hero on the prompt line counts in done today and writes the trail line, as d does', async ({ page }) => {
+    await open(page)
+    const chute = page.getByTestId('chute')
+    await expect(chute).toContainText('done today 0')
+    await type(page, 'done hero')
+    await page.keyboard.press('Enter')
+    await expect(chute).toContainText('done today 1')
+    // The claude mark goes: Jake changed it.
+    await expect(row(page, 10)).not.toHaveAttribute('data-claude', '')
+    await type(page, 'open hero')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('drawer').locator('.dw-trail')).toContainText('→ DONE')
+    await page.keyboard.press('Escape')
+    // The fourth ACTIVE by command gets the same nudge as by key.
+    await type(page, 'start ledger')
+    await page.keyboard.press('Enter')
+    await type(page, 'start phone')
+    await expect(hint(page)).toHaveText('⏎ no. finish something.')
+    await page.keyboard.press('Enter')
+    await expect(say(page)).toContainText('no. finish something.')
+  })
+
   test('words that match nothing at ~ say no match and Enter does nothing; :frobnicate is not a thing and stays to be fixed', async ({ page }) => {
     await open(page)
     const before = await count(page)
@@ -158,12 +180,13 @@ test.describe('the prompt line', () => {
     await input(page).fill('mv nav a')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('active')
-    await expect(say(page)).toContainText('NAV RESTRUCTURE → ACTIVE')
+    // The fourth ACTIVE: the nudge, as by key.
+    await expect(say(page)).toContainText('no. finish something.')
     // Ctrl+Z from the keys (not the line) takes the move back; the say naming it stays.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Control+z')
     await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('pending')
-    await expect(say(page)).toContainText('NAV RESTRUCTURE → ACTIVE')
+    await expect(say(page)).toContainText('no. finish something.')
 
     await type(page, 'undo')
     await expect(hint(page)).toHaveText('⏎ undo')

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { readLine, type Reading } from '../model/prompt'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { Reading } from '../model/prompt'
 import { completePath, pathOf } from '../model/shell'
 import { useVault } from './useVault'
 import type { Say } from './state'
@@ -38,12 +38,11 @@ function hintOf(r: Reading): { text: string; tone: Tone } | null {
 }
 
 export function Prompt() {
-  const { doc, ui, exec, send, run, ctx, canUndo, canRedo } = useVault()
+  const { doc, ui, exec, send, run, ctx, canUndo, canRedo, reading, read } = useVault()
   const field = useRef<HTMLInputElement>(null)
   const back = useRef<number | null>(null)
   const [choices, setChoices] = useState<string[] | null>(null)
 
-  const reading = useMemo(() => readLine(ui.line, { doc, cwd: ui.cwd, home: true }), [doc, ui.line, ui.cwd])
   const told =
     reading.kind === 'command' && reading.ok ? historyHint(ui.line, { undo: canUndo, redo: canRedo }) : null
   const hint = ui.confirm ? null : choices ? { text: choices.join('  '), tone: 'quiet' as Tone } : (told ?? hintOf(reading))
@@ -66,9 +65,8 @@ export function Prompt() {
 
   // Enter does only what the reading says: a filter (or nothing) keeps filtering, never writes.
   const enter = () => {
-    const { ui: now } = ctx()
-    const line = now.line
-    const r = readLine(line, { doc: ctx().doc, cwd: now.cwd, home: true })
+    const line = ctx().ui.line
+    const r = read()
     if (r.kind !== 'command' && r.kind !== 'create') return
     remember(line)
     if (r.kind === 'create') {

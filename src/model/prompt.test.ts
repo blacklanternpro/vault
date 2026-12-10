@@ -43,11 +43,15 @@ describe('readLine', () => {
     expect(r.kind).toBe('create')
     if (r.kind !== 'create') return
     const ran = runShell(r.line, { doc, cwd: 1, now: NOW, home: true })
-    expect(ran.ok).toBe(true)
-    expect(ran.doc!.nodes.find((n) => n.title === 'zzz')?.parent).toBe(1)
+    expect(ran.call).toEqual({ verb: 'touch', parent: 1, text: 'zzz' })
   })
-  it('a command says what it will print', () => {
-    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW })).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV RESTRUCTURE → ACTIVE' })
+  it('a command says what it will print: the shell\'s own words, or the preview\'s for a board change', () => {
+    expect(readLine('pwd', { doc: seedDoc(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/homepage' })
+    // Without a preview (the home passes the registry's, src/home/commands.ts) the hint echoes the line.
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW })).toEqual({ kind: 'command', ok: true, hint: '⏎ mv nav a' })
+    const preview = () => ({ ok: false, text: 'refused.' })
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview })).toEqual({ kind: 'command', ok: false, hint: 'refused.' })
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview: () => ({ ok: true, text: 'NAV → ACTIVE' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV → ACTIVE' })
   })
   it('a refused command shows the refusal', () => {
     const r = readLine('mv navx a', { doc: seedDoc(), cwd: null })

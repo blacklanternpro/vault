@@ -56,9 +56,11 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *     cursor-move (`j` `k` `↓` `↑` `g` `G` `Home` `End`), cursor-lane (`h` `l`),
  *     reorder (`↑` `↓`), shove (`Shift+H` `Shift+L`). cursor-move also takes `t.id`.
  *   - A drop that means nothing returns no doc (so no undo step).
+ *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
+ *     its row, so the keys' "tree only" rule does not hold it back.
  */
 
-export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string }
+export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; command?: true }
 export type Ctx = { doc: Doc; ui: Ui; today: string; now: number }
 export type Outcome = { doc?: Doc; ui?: UiEvent[]; say?: Say; copy?: string; open?: string; history?: 'undo' | 'redo' }
 
@@ -507,8 +509,8 @@ function move(ctx: Ctx, t: Target): Outcome {
   if (!node) return NOTHING
   if (t.parent === undefined) return { ui: [{ type: 'picker', id: node.id }] }
   const to = t.parent
-  if (to === node.id || (to != null && !byId(ctx.doc, to))) return NOTHING
-  if (to != null && inSubtree(ctx.doc, node.id, to)) return refuse(`can't move ${name(node)} into itself`)
+  if (to != null && !byId(ctx.doc, to)) return NOTHING
+  if (to != null && (to === node.id || inSubtree(ctx.doc, node.id, to))) return refuse(`can't move ${name(node)} into itself`)
   // A loose card picked back onto the task it came out of goes home: that is a dock.
   if (node.loose && node.parent === to) return dock(ctx, { id: node.id, parent: to })
   if (node.parent === to) return refuse(`${name(node)} is already in ${dest(ctx.doc, to)}`)
@@ -594,7 +596,7 @@ function indent(ctx: Ctx, t: Target): Outcome {
 }
 
 function outdent(ctx: Ctx, t: Target): Outcome {
-  if (!onTree(ctx.ui)) return TREE_ONLY
+  if (!onTree(ctx.ui) && !t.command) return TREE_ONLY
   const node = nodeOf(ctx, t)
   if (!node) return NOTHING
   const next = outdentNode(ctx.doc, node.id)
