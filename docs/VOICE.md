@@ -90,6 +90,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | delete | `rm SITE REDESIGN · gone. undo` | delete one row | prompt line | `Deleted “SITE REDESIGN” and 4 inside` + Undo |
 | delete-inside | `rm -r SITE REDESIGN (+4) · gone. undo` | a task with subtasks | prompt line | same |
 | delete-batch | `rm 6 rows · gone. undo` | marked rows | prompt line | — |
+| delete-clock | `rm SITE REDESIGN · clock off · gone. undo` (`rm -r SITE REDESIGN (+4) · …`, `rm 6 rows · …` the same way) | a delete that takes the running clock's task, or its folder: the time is booked to the task first and the clock stops; undo brings the task back with its time | prompt line | — |
 | note-delete | `rm note · gone. undo` | a line in `inbox/` | prompt line | `Note removed` + Undo |
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
@@ -255,7 +256,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt, the Cowork text or a yank's tree text the clipboard refused (Cowork still opens; the yanked rows are still held for `p`) | prompt line | — |
 | clock-on | `clock on SITE REDESIGN` | session start (`s`, `clock PATH`, the task card's `start clock`); started on another task while one runs, that one is booked first | prompt line | `Session started on X` |
 | clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop, the time booked to the task's `spent` | prompt line | `1h 02m logged to X` |
-| clock-short | `clock off` | a stop under a second, or on a task that has gone: nothing booked | prompt line | `Session stopped` |
+| clock-short | `clock off` | a stop under half a second, or on a task that has gone: nothing booked | prompt line | `Session stopped` |
 | clock-none | `no clock running.` | `clock stop` with no clock running | prompt line, prompt line hint | — |
 | clock-running | `0:42:10` beside a dot (6px, active green) | while a session runs | the running task's row and card | `Session on X, …` |
 

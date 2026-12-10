@@ -16,7 +16,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 - **Marks and batch.** `Space`, `J`/`K`, `Ctrl+A`, Ctrl/Cmd+click, Shift+click; any action on a marked row acts on every marked row as one undo step; Esc clears them.
 - **Yank and put.** `y` / `Ctrl+C` copies rows (their tree text goes to the clipboard too); `p` puts after the cursor row, `P` inside it.
 - **Paste a tree, inbox drafts, copy as tree.** `Ctrl+V` of any list makes a draft in `inbox/` (`m` files it, `x` drops it, `i` jumps there; nothing in it runs); `E` / `export --tree` copies the board as a tree.
-- **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` as one undo step.
+- **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` (rounded to the second, as `/classic/` books it) as one undo step. Deleting the task it runs on (or its folder) books the time first and stops it (`clock off`); undo brings the task back with its time.
 - **Time by folder and the weekly review.** `T` / `time nov`, `W` / `review`, in the sheet.
 - **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step.
 - Letter keys typed with Shift match by the typed character, and a verb refuses words it does not take, so a search stays a search.

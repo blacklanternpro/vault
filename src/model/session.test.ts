@@ -13,18 +13,19 @@ import { bookSession, clockFace, followSession } from './session'
 const at = (h: number, m: number) => new Date(2026, 11, 10, h, m).getTime()
 
 describe('bookSession', () => {
-  it('adds the whole seconds to spent, touches the task and leaves the line the timesheet reads', () => {
+  it('adds the seconds to spent, touches the task and leaves the line the timesheet reads', () => {
     const out = bookSession(seedDoc(), { id: 2, startedAt: at(20, 0) }, at(21, 2))
     expect(out.seconds).toBe(3720)
     expect(byId(out.doc, 2)).toMatchObject({ spent: 3720, touched: at(21, 2) })
     expect(out.doc.events[out.doc.events.length - 1]).toEqual({ at: at(21, 2), kind: 'note', node: 2, text: 'session 1h 02m' })
   })
 
-  it('adds to what was already spent; part of a second is not booked', () => {
+  it('adds to what was already spent, rounded to the nearest second as /classic/’s stop rounds it', () => {
     const once = bookSession(seedDoc(), { id: 2, startedAt: at(20, 0) }, at(20, 1)).doc
     const twice = bookSession(once, { id: 2, startedAt: at(21, 0) }, at(21, 0) + 30_900)
-    expect(byId(twice.doc, 2)!.spent).toBe(90)
-    expect(twice.seconds).toBe(30)
+    expect(byId(twice.doc, 2)!.spent).toBe(91)
+    expect(twice.seconds).toBe(31)
+    expect(bookSession(seedDoc(), { id: 2, startedAt: at(21, 0) }, at(21, 0) + 30_400).seconds).toBe(30)
   })
 
   it('across midnight and a month end: booked once, at the stop, in the month it stopped (Review Focus 4)', () => {
@@ -36,10 +37,11 @@ describe('bookSession', () => {
     expect(sessionsByProject(late.doc, nov.from, nov.to)).toEqual([])
   })
 
-  it('the same doc and 0 when the task is gone or under a second passed', () => {
+  it('the same doc and 0 when the task is gone or the time rounds to nothing (under half a second)', () => {
     const doc = seedDoc()
     expect(bookSession(doc, { id: 999, startedAt: at(20, 0) }, at(21, 0))).toEqual({ doc, seconds: 0 })
     expect(bookSession(doc, { id: 2, startedAt: at(20, 0) }, at(20, 0) + 400).doc).toBe(doc)
+    expect(bookSession(doc, { id: 2, startedAt: at(20, 0) }, at(20, 0) + 600).seconds).toBe(1)
     expect(bookSession(doc, { id: 2, startedAt: at(20, 0) }, at(19, 0))).toEqual({ doc, seconds: 0 })
   })
 })

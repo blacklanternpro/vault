@@ -12,13 +12,15 @@ import type { Doc } from './types'
 export type Session = { id: number; startedAt: number }
 
 /**
- * Adds the whole seconds to the task's `spent`, touches it, and leaves the
- * `note` line `session 1h 02m` the timesheet reads (in the month it stopped).
- * Same doc and 0 when the task is gone or under a second passed.
+ * Adds the seconds, rounded to the nearest whole one (as /classic/'s
+ * `useSession.stop` rounds them, so both book the same time for the one shared
+ * clock), to the task's `spent`, touches it, and leaves the `note` line
+ * `session 1h 02m` the timesheet reads (in the month it stopped). Same doc and
+ * 0 when the task is gone or the time rounds to nothing (under half a second).
  */
 export function bookSession(doc: Doc, s: Session, at: number): { doc: Doc; seconds: number } {
   const node = byId(doc, s.id)
-  const seconds = Math.floor((at - s.startedAt) / 1000)
+  const seconds = Math.round((at - s.startedAt) / 1000)
   if (!node || !(seconds >= 1)) return { doc, seconds: 0 }
   const spent = updateNode(doc, s.id, { spent: (node.spent ?? 0) + seconds, touched: at })
   return { doc: logEvent(spent, 'note', sessionText(seconds), s.id, at), seconds }

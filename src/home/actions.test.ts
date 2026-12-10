@@ -1171,11 +1171,11 @@ describe('the session clock', () => {
   it('running on another: books that one and starts this, in one doc', () => {
     const swapped = perform('clock', clocked({ id: 2, startedAt: NOW - 60_000 }, { cursor: 8 }))
     expect([swapped.clock, byId(swapped.doc!, 2)!.spent, swapped.say!.text]).toEqual([{ id: 8, startedAt: NOW }, 60, 'clock on NAV RESTRUCTURE'])
-    // The other under a second, or gone: nothing booked, no doc.
+    // The other under half a second, or gone: nothing booked, no doc.
     expect(perform('clock', clocked({ id: 2, startedAt: NOW - 400 }, { cursor: 8 }))).toEqual({ clock: { id: 8, startedAt: NOW }, say: { text: 'clock on NAV RESTRUCTURE', code: 0 } })
     expect(perform('clock', clocked({ id: 999, startedAt: NOW - 60_000 }, { cursor: 8 })).doc).toBeUndefined()
   })
-  it('stop stops whichever runs; with none, says so; under a second books nothing', () => {
+  it('stop stops whichever runs; with none, says so; under half a second books nothing', () => {
     expect(perform('clock', clocked({ id: 2, startedAt: NOW - 60_000 }), { text: 'stop' }).clock).toBeNull()
     expect(perform('clock', clocked(null), { text: 'stop' })).toEqual({ say: { text: 'no clock running.', code: 1 } })
     expect(perform('clock', clocked({ id: 2, startedAt: NOW - 400 }), { text: 'stop' })).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
@@ -1185,6 +1185,27 @@ describe('the session clock', () => {
   it('a folder or no row: nothing', () => {
     expect(perform('clock', clocked(null, { cursor: 1 }))).toEqual({})
     expect(perform('clock', clocked(null))).toEqual({})
+  })
+  it('deleting the clock’s task books the session onto it first and stops the clock; undo brings the task back with its time (ruling M1)', () => {
+    const hour = { id: 2, startedAt: NOW - 3_720_000 }
+    const one = perform('delete', clocked(hour, { cursor: 2 }))
+    expect([one.clock, one.say]).toEqual([null, { text: 'rm -r SITE REDESIGN (+5) · clock off · gone. undo', code: 0 }])
+    // The time lands under the delete, as the board undo comes back to: the task with its hour on it.
+    expect(byId(one.booked!, 2)).toMatchObject({ spent: 3720, touched: NOW })
+    expect(lastEvent(one.booked!)).toEqual({ at: NOW, kind: 'note', node: 2, text: 'session 1h 02m' })
+    expect(byId(one.doc!, 2)).toBeUndefined()
+    expect(one.doc!.events.filter((e) => e.text === 'session 1h 02m')).toHaveLength(1)
+    // Its folder, after the one confirm; a line inside the card, or the card's own subtask, leaves the clock alone.
+    const folder = perform('rm-r-folder', clocked(hour, { confirm: { id: 1, count: 7 } }), { id: 1, text: 'y' })
+    expect([folder.clock, byId(folder.booked!, 2)!.spent, folder.say!.text]).toEqual([null, 3720, 'rm -r homepage (+7) · clock off · gone. undo'])
+    const line = perform('delete', clocked(hour), { id: 5 })
+    expect([line.clock, line.booked, line.say!.text]).toEqual([undefined, undefined, 'rm Create wireframes · gone. undo'])
+    // Marked rows: one change, the clock's among them.
+    const marked = performBatch('delete', clocked(hour, { marks: [2, 8] }))
+    expect([marked.clock, byId(marked.booked!, 2)!.spent, byId(marked.doc!, 8), marked.say!.text]).toEqual([null, 3720, undefined, 'rm 2 rows · clock off · gone. undo'])
+    // Under half a second: nothing to book, but the clock still stops and says so.
+    const short = perform('delete', clocked({ id: 8, startedAt: NOW - 400 }), { id: 8 })
+    expect([short.clock, short.booked, short.say!.text]).toEqual([null, undefined, 'rm NAV RESTRUCTURE · clock off · gone. undo'])
   })
   it('s on a task or a line (field focus), never a folder; one clock, so never a batch', () => {
     expect(actionForKey(key('s'), clocked(null, { cursor: 8, zone: 'tree' }))?.id).toBe('clock')

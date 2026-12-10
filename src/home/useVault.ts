@@ -453,6 +453,8 @@ export function useVaultSession(): Vault {
     (out: Outcome) => {
       if (out.history) back(out.history)
       if (out.paste) readClipboard().then((text) => pasted.current(text), () => send({ type: 'say', say: NO_PASTE }))
+      // The board the change is made from, with no undo step of its own: undo of the change comes back to it.
+      if (out.booked) amend(out.booked)
       const changed = out.swap ? swap(out.doc) : put(out.doc)
       if (out.clock !== undefined) setSession(out.clock)
       out.ui?.forEach(send)
@@ -471,7 +473,7 @@ export function useVaultSession(): Vault {
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [back, copyThenSay, history.ref, put, sayWithUndo, send, setSession, setSettings, swap],
+    [amend, back, copyThenSay, history.ref, put, sayWithUndo, send, setSession, setSettings, swap],
   )
 
   /** While rows are marked, a BATCH action from a key, or aimed at a marked row, acts on every marked row. */

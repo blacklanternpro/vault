@@ -72,7 +72,7 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
  *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
- *     `swap`, `wire`, `offer`, `paste`, `clock`) are `apply`'s to carry out (src/home/useVault.ts).
+ *     `swap`, `wire`, `offer`, `paste`, `clock`, `booked`) are `apply`'s to carry out (src/home/useVault.ts).
  *   - The inbox actions name their draft (a note id) by `t.text`, the draft
  *     the keys are on (`ui.draft`) by default.
  */
@@ -115,6 +115,12 @@ export type Outcome = {
   paste?: true
   /** The session clock from here on: a session starts (or moves) it, null stops it; absent leaves it as it is. */
   clock?: Session | null
+  /**
+   * The board `doc` is made from, set first without an undo step of its own,
+   * so undo of `doc` comes back to it: a delete that takes the clock's task
+   * books the time here, and undo brings the task back with its time.
+   */
+  booked?: Doc
 }
 
 export type ActionDef = {
@@ -638,15 +644,33 @@ function shove(ctx: Ctx, t: Target): Outcome {
   return to ? setLane(to)(ctx, { id: node.id }) : NOTHING
 }
 
-/** What a delete of one row says. VOICE `delete`, `delete-inside`. */
-const rmSaid = (doc: Doc, node: Node): Say => {
+/** How a delete ends: `gone. undo`, or, when it took the clock's task, `clock off · gone. undo`. VOICE `deleted`, `delete-clock`. */
+const goneSaid = (stopped: boolean): string => (stopped ? 'clock off · gone. undo' : 'gone. undo')
+
+/** What a delete of one row says. VOICE `delete`, `delete-inside`, `delete-clock`. */
+const rmSaid = (doc: Doc, node: Node, stopped = false): Say => {
   const inside = subtreeIds(doc, node.id).length - 1
-  return ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`)
+  return ok(`${inside ? `rm -r ${name(node)} (+${inside})` : `rm ${name(node)}`} · ${goneSaid(stopped)}`)
+}
+
+/**
+ * A delete that takes the clock's task (the task itself, or its folder) books
+ * the session onto it first and stops the clock (ruling M1): real time never
+ * goes silently. The booked board lies under the delete (`booked`), so undo
+ * brings the task back with its time. Null when the clock is not on a row that goes.
+ */
+function clockGone(ctx: Ctx, gone: ReadonlySet<number>): { base: Doc; out: Pick<Outcome, 'booked' | 'clock'> } | null {
+  const running = ctx.clock
+  if (!running || !gone.has(running.id)) return null
+  const booked = bookSession(ctx.doc, running, ctx.now).doc
+  return { base: booked, out: { clock: null, ...(booked !== ctx.doc && { booked }) } }
 }
 
 function remove(ctx: Ctx, node: Node): Outcome {
-  const after = removeRows(ctx.doc, [node.id], ctx.now, deletedLine)
-  return { doc: after, say: rmSaid(ctx.doc, node), ui: cursorAfterRemove(ctx, new Set(subtreeIds(ctx.doc, node.id)), after) }
+  const gone = new Set(subtreeIds(ctx.doc, node.id))
+  const stop = clockGone(ctx, gone)
+  const after = removeRows(stop?.base ?? ctx.doc, [node.id], ctx.now, deletedLine)
+  return { doc: after, ...stop?.out, say: rmSaid(ctx.doc, node, stop != null), ui: cursorAfterRemove(ctx, gone, after) }
 }
 
 function del(ctx: Ctx, t: Target): Outcome {
@@ -897,7 +921,7 @@ function copyPrompt(ctx: Ctx, t: Target): Outcome {
 
 /* -------------------------------------------------------- the session clock */
 
-/** Stops the clock and books it; under a second, or on a task that went, nothing is booked. VOICE `clock-off`, `clock-short`. */
+/** Stops the clock and books it; under half a second, or on a task that went, nothing is booked. VOICE `clock-off`, `clock-short`. */
 function clockOff(ctx: Ctx, s: Session): Outcome {
   const booked = bookSession(ctx.doc, s, ctx.now)
   if (booked.doc === ctx.doc) return { clock: null, say: ok('clock off') }
@@ -1269,13 +1293,15 @@ function settled(def: ActionDef, ctx: Ctx, fold: Fold, close: UiEvent[]): Outcom
   return { doc: editRows(ctx.doc, fold.edits, ctx.now), say: ok(`${def.label} · ${fold.edits.length} rows`), ui: [...close, clear] }
 }
 
-/** Every top row gone, on one copy: `rm N rows · gone. undo` (one row: its own words). VOICE `delete-batch`. */
+/** Every top row gone, on one copy: `rm N rows · gone. undo` (one row: its own words); the clock's task among them books first. VOICE `delete-batch`. */
 function removeMarked(ctx: Ctx, rows: readonly number[]): Outcome {
   const here = rows.map((id) => byId(ctx.doc, id)).filter((n): n is Node => n !== undefined)
   if (!here.length) return { say: ok(NO_CHANGE) }
-  const doc = removeRows(ctx.doc, rows, ctx.now, deletedLine)
   const gone = new Set(here.flatMap((n) => subtreeIds(ctx.doc, n.id)))
-  return { doc, say: here.length === 1 ? rmSaid(ctx.doc, here[0]) : ok(`rm ${here.length} rows · gone. undo`), ui: [...cursorAfterRemove(ctx, gone, doc), { type: 'marks', ids: [] }] }
+  const stop = clockGone(ctx, gone)
+  const doc = removeRows(stop?.base ?? ctx.doc, rows, ctx.now, deletedLine)
+  const said = here.length === 1 ? rmSaid(ctx.doc, here[0], stop != null) : ok(`rm ${here.length} rows · ${goneSaid(stop != null)}`)
+  return { doc, ...stop?.out, say: said, ui: [...cursorAfterRemove(ctx, gone, doc), { type: 'marks', ids: [] }] }
 }
 
 /** Does a batch take this row? A lane key takes any row (with a place it may still move; its edit says when nothing changes); the rest, what their own `when` takes. */

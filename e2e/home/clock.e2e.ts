@@ -6,8 +6,9 @@ import { plant, sample } from '../helpers/home'
  * runs it on the row's card, a live dot and the time on its row and card and
  * a dot on the spine's `_` mark; it ticks without redrawing anything else,
  * carries on across a reload (`vault:session`, shared with /classic/), and a
- * stop books the whole seconds to the task's `spent` as one undo step. A board
- * swap (import, restore) books it to the outgoing board first and stops it.
+ * stop books the seconds (rounded, as /classic/ rounds them) to the task's
+ * `spent` as one undo step. A board swap (import, restore) books it to the
+ * outgoing board first and stops it; so does deleting the task it runs on.
  * Sample ids: r1i 1, NETWORK MAP 4, NAV RESTRUCTURE 14.
  */
 
@@ -136,5 +137,20 @@ test('an import while a clock runs and rows are marked (Review Focus 1)', async 
   await page.keyboard.press('Control+z') // yours back, with the ten minutes on it
   await expect.poll(async () => (await nodeOf(page, 4))!.spent ?? 0).toBeGreaterThanOrEqual(600)
   expect((await nodeOf(page, 4))!.title).toBe('NETWORK MAP')
+  await expect(page.getByTestId('clock')).toHaveCount(0)
+})
+
+test('deleting the running task books its time and stops the clock; one undo brings it back with the time (ruling M1)', async ({ context, page }) => {
+  await running(context, 4, 600_000)
+  await page.goto('/')
+  await expect(card(page, 4).getByTestId('clock')).toHaveCount(1)
+  await rowName(page, 4).click()
+  await page.keyboard.press('x')
+  await expect(say(page)).toHaveText(/^rm (-r )?NETWORK MAP( \(\+\d+\))? · clock off · gone\. ?undo$/)
+  await expect(page.getByTestId('clock')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('vault:session'))).toBeNull()
+  await expect.poll(async () => await nodeOf(page, 4)).toBeUndefined()
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await nodeOf(page, 4))?.spent ?? 0).toBeGreaterThanOrEqual(600)
   await expect(page.getByTestId('clock')).toHaveCount(0)
 })
