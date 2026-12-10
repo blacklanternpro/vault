@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { dueWord } from '../model/dates'
 import { pathTo } from '../model/nest'
@@ -78,7 +78,7 @@ function rowOf({ t, node, kind }: Shape) {
       id={node.id}
       kind={kind}
       title={node.title}
-      q={t.q}
+      q={t.q && node.title.toLowerCase().includes(t.q.toLowerCase()) ? t.q : ''}
       cursor={ui.cursor === node.id}
       box={kind === 'sub' && !card ? (done ? '[x]' : '[ ]') : ''}
       status={status?.[0] ?? ''}
@@ -158,8 +158,26 @@ function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: 
   )
 }
 
+type ItemProps = { t: Tree; run: Acts['run']; node: Node; level: number }
+
+/**
+ * Does a line (and everything under it) draw the same from `a` as from `b`?
+ * Only what the line reads: a cursor move repaints the old and new paths, a
+ * swap repaints nothing (unless a line is being typed), so neither walks
+ * 1,000 rows.
+ */
+function sameItem(a: ItemProps, b: ItemProps): boolean {
+  const [x, y] = [a.t, b.t]
+  if (a.node !== b.node || a.level !== b.level || a.run !== b.run) return false
+  if (x.doc !== y.doc || x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
+  const [u, v] = [x.ui, y.ui]
+  if (u.dusted !== v.dusted || u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face)) return false
+  const id = a.node.id
+  return x.path === y.path || (!x.path.has(id) && !y.path.has(id))
+}
+
 /** One folder, task or subtask: its line, and its branch when it has one. */
-function Item({ t, run, node, level }: { t: Tree; run: Acts['run']; node: Node; level: number }) {
+const Item = memo(function Item({ t, run, node, level }: ItemProps) {
   const kind: RowKind = level === 1 ? 'folder' : level === 2 ? 'task' : 'sub'
   const line = rowOf({ t, node, kind })
   const open = !t.folded.has(node.id)
@@ -192,7 +210,7 @@ function Item({ t, run, node, level }: { t: Tree; run: Acts['run']; node: Node; 
       </div>
     </div>
   )
-}
+}, sameItem)
 
 /** Drops on `tonight/` put the row's card on the shelf. */
 const tonightDrop = (run: Acts['run'], ctx: Acts['ctx']) => ({

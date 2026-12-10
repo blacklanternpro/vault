@@ -2,6 +2,9 @@
  * The directory: a hard, thin-lined, all-mono unix tree drawn sideways.
  * Values from the round-3 mock (.tr .nd .hd .c .pv .on .fold .tb .cur).
  * Column widths open 52/132/318, tucked 0/96/150 (the plan's constraints).
+ * Speed gate (the plan's fallback 2): only the two panes animate the swap;
+ * the columns, stems and folds snap to their new widths, so 1,000 rows are
+ * not laid out again on every frame.
  */
 
 .dir {
@@ -66,7 +69,6 @@
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-  transition: width var(--t);
 }
 
 .dr-hd > i {
@@ -74,12 +76,10 @@
   min-width: 8px;
   margin-top: 12.5px;
   border-top: 1.25px solid var(--l);
-  transition: opacity var(--t);
 }
 
 .dr-w0 { width: 52px; overflow: hidden; }
 /* Tucked, the first column is 0px wide: its ~/ is hidden, so it cannot take focus. */
-.dr-top { transition: visibility var(--t); }
 [data-face='board'] .dr-top { visibility: hidden; }
 .dr-w1 { width: 132px; }
 .dr-w2 { width: 318px; }
@@ -146,8 +146,6 @@
 .dr-fold {
   display: grid;
   grid-template-rows: 1fr;
-  /* Visible at once on the way open (so a field in it can take focus), hidden only at the end on the way shut. */
-  transition: grid-template-rows var(--t), visibility 0s;
 }
 
 .dr-fold > div {
@@ -158,8 +156,10 @@
 [data-face='board'] .dr-fold {
   grid-template-rows: 0fr;
   visibility: hidden;
-  transition: grid-template-rows var(--t), visibility var(--t);
 }
+
+/* Speed gate: folded away, the subtasks are kept but never styled or laid out (a filter letter stays cheap). */
+[data-face='board'] .dr-fold > div { content-visibility: hidden; }
 
 /* ---------------------------------------------------------- one line */
 
@@ -302,7 +302,6 @@
 
 .dr-foot {
   padding: 4px 0 24px 72px;
-  transition: padding var(--t);
 }
 
 [data-face='board'] .dr-foot { padding-left: 20px; }

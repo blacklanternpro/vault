@@ -151,13 +151,16 @@ export function Board() {
   }, [lanes])
   const projectOfId = useMemo(() => (id: number) => projectIndex.get(id) ?? projectOf(doc, id)?.id, [projectIndex, doc])
   const done = useMemo(() => doneToday(doc, dateOf(today).getTime()), [doc, today])
+  const lastHits = useRef<Set<number> | null>(null)
   const hits = useMemo(() => {
     const line = ui.line.trim()
-    if (!line) return null
-    const kind = readLine(ui.line, { doc, cwd }).kind
+    const kind = line ? readLine(ui.line, { doc, cwd }).kind : null
     // The create line matched nothing: every card dims, as the directory empties.
-    if (kind === 'create') return new Set<number>()
-    return kind === 'filter' ? cardHits(doc, line) : null
+    const next = kind === 'create' ? new Set<number>() : kind === 'filter' ? cardHits(doc, line) : null
+    // The same cards as the last letter: the same set, so no card is drawn again.
+    const was = lastHits.current
+    if (next && was && next.size === was.size && [...next].every((id) => was.has(id))) return was
+    return (lastHits.current = next)
   }, [doc, ui.line, cwd])
   // A folder hovered in the directory keeps its own cards lit.
   const lit = hov != null && byId(doc, hov)?.parent === null ? hov : null

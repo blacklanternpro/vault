@@ -15,6 +15,9 @@
 [data-face='board'] .bk-scroll { overflow-x: auto; }
 [data-face='tree'] .bk-scroll { opacity: 0; }
 .bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; padding: 30px 0 24px; width: max-content; }
+/* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. */
+.bk-scroll, .bk-tuck { will-change: opacity, transform; }
+.bk-lanes { contain: layout paint; }
 .bk-lane { width: 244px; display: flex; flex-direction: column; gap: 10px; }
 .bk-lane.bk-done, .bk-done .bk-lh { width: 72px; }
 .bk-lane.bk-done { align-self: stretch; }
@@ -29,12 +32,14 @@
 .bk-zone { transition: border-color 0.15s, background-color 0.15s; }
 .home[data-drag='1'] .bk-dz:not([data-over]), .home[data-drag='1'] .bk-chute:not([data-over]) { border-color: #b9bfca; }
 .bk-zone[data-over='1'] { border-color: var(--claude); border-style: solid; background-color: rgba(11, 95, 224, 0.07); }
-.bk-group { display: flex; flex-direction: column; gap: 8px; }
+/* Speed gate (1,000 rows): a folder's group off screen is neither laid out nor painted, as the directory's branches. */
+.bk-group { display: flex; flex-direction: column; gap: 8px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
 .bk-group + .bk-group { margin-top: 6px; }
 .bk-folder { padding: 2px 4px 0; font: 700 12px var(--mono); }
 
 /* ----------------------------------------------------------------- cards */
-.bk-card { box-sizing: border-box; width: 100%; min-width: 0; background: var(--sheet); border: 1px solid var(--edge); text-align: left; transition: transform 0.18s, box-shadow 0.18s, opacity 0.2s; }
+/* Dimming snaps: a filter letter fades no card (a hundred fades repaint the lanes for 0.2 s). */
+.bk-card { box-sizing: border-box; width: 100%; min-width: 0; background: var(--sheet); border: 1px solid var(--edge); text-align: left; transition: transform 0.18s, box-shadow 0.18s; }
 .bk-full { height: 88px; padding: 11px 13px; border-radius: 12px; box-shadow: 0 6px 12px -10px rgba(17, 19, 24, 0.4); display: flex; flex-direction: column; justify-content: space-between; }
 .bk-card[draggable='true'] { cursor: grab; }
 .bk-top, .bk-top > span { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
