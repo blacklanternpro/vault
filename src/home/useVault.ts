@@ -90,6 +90,16 @@ function copy(text: string) {
   void navigator.clipboard?.writeText(text).catch(() => undefined)
 }
 
+/**
+ * The same board, the last-seen stamp aside: leaving the tab stamps it (an
+ * amend, not an edit), and that must not stop the offered `undo` working.
+ */
+function sameBut(a: Doc, b: Doc): boolean {
+  if (a === b) return true
+  if (a.nodes.length !== b.nodes.length) return false
+  return JSON.stringify({ ...a, lastSeen: 0 }) === JSON.stringify({ ...b, lastSeen: 0 })
+}
+
 /** Called once, in Home. */
 export function useVaultSession(): Vault {
   const [boot] = useState(load)
@@ -268,7 +278,7 @@ export function useVaultSession(): Vault {
       act: say.act ?? {
         label: 'undo',
         run: () => {
-          if (history.ref.current === after) undo()
+          if (sameBut(history.ref.current, after)) undo()
           send({ type: 'say', say: null })
         },
       },

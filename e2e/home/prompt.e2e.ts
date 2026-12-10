@@ -138,6 +138,24 @@ test.describe('the prompt line', () => {
     await expect(say(page)).toContainText('no. finish something.')
   })
 
+  test('the offered undo still works after the tab was hidden and shown again', async ({ page }) => {
+    await open(page)
+    await type(page, 'rm ledger')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => await nodeOf(page, 24)).toBeUndefined()
+    await page.waitForTimeout(1100) // the last-seen stamp waits a second between stamps
+    const flip = (state: 'hidden' | 'visible') =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, state)
+    await flip('hidden')
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.lastSeen ?? 0)).toBeGreaterThan(0)
+    await flip('visible')
+    await page.getByTestId('undo').click()
+    await expect.poll(async () => (await nodeOf(page, 24))?.title).toBe('LEDGER IMPORT')
+  })
+
   test('words that match nothing at ~ say no match and Enter does nothing; :frobnicate is not a thing and stays to be fixed', async ({ page }) => {
     await open(page)
     const before = await count(page)
