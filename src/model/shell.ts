@@ -1,4 +1,5 @@
 import { briefOf } from './brief'
+import { coworkLink, coworkText } from './cowork'
 import { parseCapture } from './capture'
 import { NOT_A_DATE, parseDate } from './dates'
 import { addNode, byId, cardOf, childrenOf, claim, depthOf, hostOf, inSubtree, isCard, isSafeUrl, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, shiftNode, subtreeIds, tonightOf, updateNode } from './doc'
@@ -17,7 +18,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
  *   commands  ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear
  */
 
-export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
+export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
 export type Verb = (typeof VERBS)[number]
 
 export function isVerb(word: string): word is Verb {
@@ -300,6 +301,7 @@ export const HELP = [
   'link path URL [LABEL]  add a link',
   'tonight path       on or off tonight (three at most)',
   'brief path         copy the task as a brief',
+  'cowork path        copy a thin brief + grill-me, open it in cowork',
   'body path "TEXT"   the description · prompt path "TEXT" saves a prompt, prompt path copies it',
   'fold path          fold a folder · unfold path opens it',
   'grep WORD          filter the tree to rows that hold WORD',
@@ -439,6 +441,13 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       return { ok: true, text: `copied the brief for ${name(hit.node)}`, effect: { kind: 'copy', text: briefOf(doc, hit.node.id, ctx.now?.getTime()) } }
+    }
+    case 'cowork': {
+      const hit = row(rest, 'cowork')
+      if (!hit.ok) return fail(hit.error)
+      if (!isCard(doc, hit.node)) return fail(`${name(hit.node)} is a line inside a task; cowork takes a task`)
+      const text = coworkText(doc, hit.node.id)
+      return { ok: true, text: 'copied. opening cowork. you press send.', effect: { kind: 'copy', text, open: coworkLink(text) } }
     }
     case 'prompt': {
       if (args.length === 1) {

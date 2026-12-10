@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { byId, childrenOf, depthOf, reparentNode, sanitizeDoc } from './doc'
 import { seedDoc } from './seed'
 import { briefOf } from './brief'
+import { coworkLink, coworkText } from './cowork'
 import { NOT_A_DATE } from './dates'
 import { HELP, VERBS, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, quote, resolveLoose, resolvePath, runShell, tokenize } from './shell'
 import type { Doc } from './types'
@@ -469,6 +470,16 @@ describe('effects', () => {
   it('brief copies briefOf', () => {
     const doc = seedDoc()
     expect(go('brief nav', doc).effect).toEqual({ kind: 'copy', text: briefOf(doc, 8) })
+  })
+  it('cowork copies the cowork text and opens the link', () => {
+    const doc = r1iDoc()
+    const text = coworkText(doc, 3)
+    expect(go('cowork NAV LABELS', doc)).toMatchObject({
+      ok: true,
+      code: 0,
+      text: 'copied. opening cowork. you press send.',
+      effect: { kind: 'copy', text, open: coworkLink(text) },
+    })
   })
   it('fold and unfold', () => {
     expect(go('fold homepage').effect).toEqual({ kind: 'fold', id: 1, folded: true })
