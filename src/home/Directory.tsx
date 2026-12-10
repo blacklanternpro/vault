@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { dueWord } from '../model/dates'
 import { pathTo } from '../model/nest'
@@ -41,6 +41,48 @@ type Tree = {
   /** The cursor's path, from its folder down to the cursor. */
   path: Set<number>
   folded: Set<number>
+  /** Per row, a number that moves when anything its line or branch draws changes (`useRevs`). */
+  revs: ReadonlyMap<number, number>
+  /** The row a field is open on (or under, for a new line), and the rows above it: the only lines an edit draws on. */
+  editPath: Set<number>
+}
+
+/**
+ * What a row's line and branch draw from the row itself: its fields, and which
+ * children it has, in order. A line that comes to draw another field must add
+ * it here, or the line keeps its old look until something else moves it.
+ */
+const rowKey = (doc: Doc, n: Node): string =>
+  [n.title, n.status, n.parent, n.by ?? '', n.due ?? '', n.start ?? '', n.urgent ? 1 : 0, n.loose ? 1 : 0, childrenOf(doc, n.id).map((k) => k.id).join(',')].join('\u0001')
+
+/**
+ * A number per row that moves whenever anything its line or its branch draws
+ * changes: its own fields, its children, or anything below them. Every row is
+ * a new object after any change (doc.ts copies the board), so an item cannot
+ * tell by identity; with this one only the lines that changed, and the
+ * folders and tasks above them, are drawn again.
+ */
+function useRevs(doc: Doc): ReadonlyMap<number, number> {
+  const last = useRef<{ keys: Map<number, string>; revs: Map<number, number>; tick: number } | null>(null)
+  return useMemo(() => {
+    const was = last.current
+    const tick = (was?.tick ?? 0) + 1
+    const keys = new Map<number, string>()
+    const dirty = new Set<number>()
+    for (const n of doc.nodes) {
+      const key = rowKey(doc, n)
+      keys.set(n.id, key)
+      if (was?.keys.get(n.id) !== key) dirty.add(n.id)
+    }
+    // Above a changed row, its task and folder draw it (counts, branches): they move too.
+    for (const id of [...dirty]) {
+      for (let up = byId(doc, id)?.parent ?? null; up != null && !dirty.has(up); up = byId(doc, up)?.parent ?? null) dirty.add(up)
+    }
+    const revs = new Map<number, number>()
+    for (const id of keys.keys()) revs.set(id, dirty.has(id) ? tick : (was?.revs.get(id) ?? tick))
+    last.current = { keys, revs, tick }
+    return revs
+  }, [doc])
 }
 
 function shownKids(t: Tree, parent: number | null): Node[] {
@@ -161,16 +203,21 @@ type ItemProps = { t: Tree; run: Acts['run']; node: Node; level: number }
 
 /**
  * Does a line (and everything under it) draw the same from `a` as from `b`?
- * Only what the line reads: a cursor move repaints the old and new paths, a
- * swap repaints nothing (unless a line is being typed), so neither walks
- * 1,000 rows.
+ * Only what the line reads: a change elsewhere on the board repaints nothing
+ * here (its rev has not moved), a cursor move repaints the old and new paths,
+ * a swap repaints nothing (unless a line is being typed), so none walks 1,000
+ * rows.
  */
 function sameItem(a: ItemProps, b: ItemProps): boolean {
   const [x, y] = [a.t, b.t]
-  if (a.node !== b.node || a.level !== b.level || a.run !== b.run) return false
-  if (x.doc !== y.doc || x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
+  if (a.node.id !== b.node.id || a.level !== b.level || a.run !== b.run) return false
+  if (x.revs.get(a.node.id) !== y.revs.get(b.node.id)) return false
+  if (x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
   const [u, v] = [x.ui, y.ui]
-  if (u.dusted !== v.dusted || u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face)) return false
+  if (u.dusted !== v.dusted) return false
+  // A field opening or closing (and the open card, which decides where a field is typed) draws only on its own row and those above it.
+  const editing = x.editPath.has(a.node.id) || y.editPath.has(b.node.id)
+  if (editing && (u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face))) return false
   const id = a.node.id
   return x.path === y.path || (!x.path.has(id) && !y.path.has(id))
 }
@@ -250,8 +297,11 @@ export function Directory() {
   const keep = useMemo(() => (q ? searchPaths(doc, q) : null), [doc, q])
   const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
+  const revs = useRevs(doc)
+  const editAt = edit == null ? null : edit.kind === 'new' ? edit.parent : edit.id
+  const editPath = useMemo(() => new Set(editAt != null && byId(doc, editAt) ? pathTo(doc, editAt) : []), [doc, editAt])
 
-  const t: Tree = { acts, doc, ui, now: dateOf(today), today, q, keep, path, folded }
+  const t: Tree = { acts, doc, ui, now: dateOf(today), today, q, keep, path, folded, revs, editPath }
   const folders = shownKids(t, null)
   const picks = q ? [] : tonightOf(doc)
   const special = !q

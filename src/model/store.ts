@@ -142,12 +142,14 @@ function writeBackups(s: Storage, list: Backup[]): void {
  * even with no snapshots left it does not.
  */
 function makeRoom(s: Storage, attempt: () => void): boolean {
-  let list = listBackups()
+  // Read only once it is out of room: reading means parsing every snapshot, and most saves fit.
+  let list: Backup[] | null = null
   for (;;) {
     try {
       attempt()
       return true
     } catch {
+      list ??= listBackups()
       if (!list.length) return false
       list = list.slice(0, Math.floor(list.length / 2))
       writeBackups(s, list)

@@ -44,7 +44,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | `ls -l` due column, card meta |
 | active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | prompt line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
-| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes, the marked ones too | the one confirm; answers `y` `n` |
+| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes besides the marked top rows (one marked folder reads as the same delete unmarked) | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
 | rot | `left to rot since 2 Oct` | a row untouched for four weeks | row, card meta, review |
 

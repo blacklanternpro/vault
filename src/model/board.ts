@@ -1,5 +1,5 @@
 import { byId, childrenOf, isCard, isWaiting, laneOf, projectOf, projectsOf } from './doc'
-import { LANE_LABEL } from './types'
+import { LANES, LANE_LABEL } from './types'
 import type { Doc, Lane, Node } from './types'
 
 /** The most cards the ACTIVE lane is meant to hold at once. */
@@ -31,6 +31,37 @@ export function laneGroups(doc: Doc, lane: Lane, cwd: number | null, today: stri
     if (cards) groups.push({ project, cards })
   }
   return groups
+}
+
+/**
+ * Every lane's groups at once, in one pass over the nodes: what laneGroups
+ * gives for each lane, for a board that lays out all its lanes on each change.
+ */
+export function allLaneGroups(doc: Doc, cwd: number | null, today: string): Record<Lane, LaneGroup[]> {
+  const byLane = new Map<Lane, Map<number, Node[]>>(LANES.map((l) => [l, new Map()]))
+  for (const n of doc.nodes) {
+    if (isWaiting(n, today) || !isCard(doc, n)) continue
+    const project = projectOf(doc, n.id)
+    if (!project || (cwd != null && project.id !== cwd)) continue
+    const byProject = byLane.get(laneOf(n.status))!
+    const list = byProject.get(project.id)
+    if (list) list.push(n)
+    else byProject.set(project.id, [n])
+  }
+  const projects = projectsOf(doc)
+  const out = {} as Record<Lane, LaneGroup[]>
+  for (const lane of LANES) {
+    const byProject = byLane.get(lane)!
+    const groups: LaneGroup[] = []
+    if (byProject.size) {
+      for (const project of projects) {
+        const cards = byProject.get(project.id)
+        if (cards) groups.push({ project, cards })
+      }
+    }
+    out[lane] = groups
+  }
+  return out
 }
 
 export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: string): number {

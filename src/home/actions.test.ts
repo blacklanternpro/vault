@@ -771,8 +771,12 @@ describe('batch: an action on a marked row acts on every marked row', () => {
   // Review Focus 2: homepage/ (1), SITE REDESIGN inside it (2), MARKET RESEARCH elsewhere (13)
   it('a folder and its own child: the child rides with the folder; the one confirm asks once with the true count', () => {
     const c = tree({ marks: [1, 2, 13] })
-    // The true count: every row that goes, homepage and its 7 and MARKET RESEARCH.
-    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 9 } }] })
+    // What the unmarked confirm means: the rows that go besides the marked top rows (homepage's 7; MARKET RESEARCH has none).
+    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    // One marked folder reads exactly as the same delete unmarked.
+    expect(performBatch('delete', tree({ marks: [1] }))).toEqual(perform('delete', tree({}), { id: 1 }))
+    // A marked task's own subtasks count too, outside the marked folder: SITE REDESIGN's 5, brand's 2.
+    expect(performBatch('delete', tree({ marks: [9, 2] }))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 9, count: 7 } }] })
     const gone = performBatch('rm-r-folder', c, { id: 1, text: 'y' })
     expect(gone.doc!.nodes.map((n) => n.id)).toEqual(seedDoc().nodes.map((n) => n.id).filter((id) => id > 8 && id !== 13))
     expect(gone.say!.text).toBe('rm 2 rows · gone. undo')

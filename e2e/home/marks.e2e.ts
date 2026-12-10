@@ -144,8 +144,8 @@ test('a folder and its own child marked: the one confirm asks once with the true
   for (const id of [2, 20, 31]) await rowName(page, id).click({ modifiers: ['ControlOrMeta'] })
   await expect(marks(page)).toHaveText('3 marked · esc clears')
   await page.keyboard.press('x')
-  // The true count: every row that goes (estate-os, its five, PHONE APP).
-  await expect(say(page)).toHaveText('this takes 7 things with it. sure?')
+  // The rows that go with the marked ones: estate-os's five (PHONE APP has none), as the same delete unmarked would say for estate-os.
+  await expect(say(page)).toHaveText('this takes 5 things with it. sure?')
   await page.keyboard.press('y')
   for (const id of [2, 20, 31]) await expect(row(page, id)).toHaveCount(0)
   await expect(say(page)).toHaveText('rm 2 rows · gone. undo')

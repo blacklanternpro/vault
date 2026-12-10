@@ -1,4 +1,4 @@
-import { ACTIVE_CAP, BOARD_LANES, laneCount, laneGroups } from '../model/board'
+import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
 import { briefOf } from '../model/brief'
 import { parseCapture } from '../model/capture'
 import { coworkLink, coworkText } from '../model/cowork'
@@ -187,7 +187,8 @@ function shownKids(ctx: Ctx, id: number): Node[] {
 
 /** Board lanes as the cursor walks them: each lane's cards in group order. */
 function boardLanes(ctx: Ctx): number[][] {
-  return BOARD_LANES.map((lane) => laneGroups(ctx.doc, lane, ctx.ui.cwd, ctx.today).flatMap((g) => g.cards.map((c) => c.id)))
+  const all = allLaneGroups(ctx.doc, ctx.ui.cwd, ctx.today)
+  return BOARD_LANES.map((lane) => all[lane].flatMap((g) => g.cards.map((c) => c.id)))
 }
 
 /** Where the cursor is on the board: its lane and place, or null when it is on no card shown. */
@@ -1088,7 +1089,8 @@ function takes(def: ActionDef, ctx: Ctx, row: number): boolean {
  * without its answer (move with no parent, due or start with no text) runs
  * once, on a marked row, to open the picker or field; its answer comes back
  * aimed at that marked row. A delete that takes a non-empty folder asks the
- * one confirm, once, with the true count (every row that goes);
+ * one confirm, once, with the true count (the rows that go besides the
+ * marked top rows, as the unmarked confirm counts);
  * `rm-r-folder` with `y` then removes every top row. Says the row's own words
  * when one changed, `<label> · N rows` when more did, the first refusal when
  * none did and one was refused, else `nothing changed.`.
@@ -1108,7 +1110,8 @@ export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
   const rows = (TAKES_TOP.has(id) ? topRows(ctx.doc, all) : all).filter((row) => takes(def, ctx, row))
   if (id === 'delete') {
     const full = rows.find((r) => isFolder(byId(ctx.doc, r)) && childrenOf(ctx.doc, r).length > 0)
-    if (full !== undefined) return { ui: [{ type: 'confirm', confirm: { id: full, count: rows.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length, 0) } }] }
+    // As the unmarked confirm counts: the rows that go besides the marked top rows (`this takes N things with it`).
+    if (full !== undefined) return { ui: [{ type: 'confirm', confirm: { id: full, count: rows.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length - 1, 0) } }] }
     return removeMarked(ctx, rows)
   }
   if (id === 'rm-r-folder') {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { sanitizeDoc } from './doc'
-import { doneToday, laneCount, laneGroups, pile, pulledFrom } from './board'
-import type { Doc } from './types'
+import { pullCard, sanitizeDoc, setStatus } from './doc'
+import { allLaneGroups, doneToday, laneCount, laneGroups, pile, pulledFrom } from './board'
+import { seedDoc } from './seed'
+import { LANES, type Doc } from './types'
 
 const today = '2026-12-10'
 const tomorrow = '2026-12-11'
@@ -156,5 +157,19 @@ describe('lane groups at size', () => {
     expect(laneCount(doc, 'pending', 11, today)).toBe(4)
     // Wide headroom, so a busy CI box cannot fail it; the perf harness holds the real budget.
     expect(ms).toBeLessThan(100)
+  })
+})
+
+describe('every lane in one pass', () => {
+  it('allLaneGroups gives exactly what laneGroups gives, lane by lane, focused or not, waiting rows left out', () => {
+    const seed = pullCard(setStatus(seedDoc(), 10, 'rnd'), 5, 'active')
+    for (const doc of [world(), seed]) {
+      for (const cwd of [null, ...doc.nodes.filter((n) => n.parent === null).map((n) => n.id)]) {
+        for (const day of [today, '2026-12-31']) {
+          const all = allLaneGroups(doc, cwd, day)
+          for (const lane of LANES) expect(all[lane], `${lane} ${cwd} ${day}`).toEqual(laneGroups(doc, lane, cwd, day))
+        }
+      }
+    }
   })
 })

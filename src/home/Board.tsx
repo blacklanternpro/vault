@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pulledFrom } from '../model/board'
+import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, doneToday, pulledFrom } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
@@ -186,10 +186,11 @@ export function Board() {
   const { cwd, cursor } = ui
   const room = useRoomForSheet(scrollRef, ui.open, ui.sheet != null, ui.face)
 
+  // Every lane in one pass over the board (model/board.ts allLaneGroups), once per change.
   const lanes = useMemo(() => {
+    const all = allLaneGroups(doc, cwd, today)
     const out = {} as Record<BoardLane, ViewGroup[]>
-    for (const lane of BOARD_LANES)
-      out[lane] = laneGroups(doc, lane, cwd, today).map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n, cwd)) }))
+    for (const lane of BOARD_LANES) out[lane] = all[lane].map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n, cwd)) }))
     return out
   }, [doc, cwd, today])
   const { projectIndex, laneIndex } = useMemo(() => {

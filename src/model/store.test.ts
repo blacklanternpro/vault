@@ -156,6 +156,27 @@ describe('when storage is full', () => {
     expect(listBackups().length).toBeLessThan(8)
   })
 
+  it('a save with room to spare never reads the snapshots; only one that must make room does', () => {
+    let doc = seedDoc()
+    for (let i = 0; i < 4; i++) {
+      doc = addNode(doc, { parent: 1, title: `t${i}`, body: 'x'.repeat(2000) }).doc
+      snapshot(doc, true)
+    }
+    // What costs is parsing the snapshots (the quota stand-in above reads every key just to measure).
+    const raw = localStorage.getItem(BACKUP_KEY)!
+    const parses = vi.spyOn(JSON, 'parse')
+    const snapshotReads = () => parses.mock.calls.filter(([text]) => text === raw).length
+    expect(save(addNode(doc, { parent: 1, title: 'roomy' }).doc)).toBe(true)
+    expect(snapshotReads()).toBe(0)
+    // Out of room: now it reads them, drops the older half, and the board is saved.
+    quota = JSON.stringify(localStorage).length + 2000
+    const big = addNode(doc, { parent: 1, title: 'big', body: 'y'.repeat(6000) }).doc
+    expect(save(big)).toBe(true)
+    expect(snapshotReads()).toBeGreaterThan(0)
+    expect(load().doc).toEqual(big)
+    expect(listBackups().length).toBeLessThan(4)
+  })
+
   it('never saves over an unreadable board it could not set aside', () => {
     snapshot(seedDoc(), true)
     const damaged = '{"app":"vault","doc":' + 'z'.repeat(5000)
