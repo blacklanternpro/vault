@@ -462,9 +462,9 @@ export function useVaultSession(): Vault {
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
   const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
-  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all) and the wire (`wire on`) are all it depends on.
-  const { line, cwd, offer, marks } = ui
-  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, marks, today, wire])
+  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`) and the wire (`wire on`) are all it depends on.
+  const { line, cwd, offer, marks, clip } = ui
+  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, marks, clip, today, wire])
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
   // VOICE `held-save`.

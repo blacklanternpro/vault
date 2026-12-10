@@ -566,6 +566,44 @@ describe('mark', () => {
   })
 })
 
+describe('yank and put', () => {
+  it('yank PATH names one row; put DEST/ names the row the copies go into', () => {
+    expect(home('yank nav').call).toEqual({ verb: 'yank', row: 8 })
+    expect(home('yank homepage').call).toEqual({ verb: 'yank', row: 1 })
+    expect(home('yank homepage/site').call).toEqual({ verb: 'yank', row: 2 })
+    expect(home('put brand/').call).toEqual({ verb: 'put', dest: 9 })
+    expect(home('put brand').call).toEqual({ verb: 'put', dest: 9 })
+    expect(home('put homepage/site/').call).toEqual({ verb: 'put', dest: 2 })
+    expect(home('yank nav').doc).toBeUndefined()
+    expect(home('put brand/').doc).toBeUndefined()
+  })
+  it('anything else is refused, so a search that starts with one stays a search', () => {
+    for (const l of ['yank', 'yank the hero', 'yank zzz', 'yank /']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    for (const l of ['put', 'put it off', 'put zzz/', 'put /', 'put ~', 'put brand/ homepage/']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('yank').text).toBe('yank path')
+    expect(home('yank /').text).toBe('that is the top; give a row to yank')
+    expect(home('put').text).toBe('put dest/')
+    expect(home('put /').text).toBe('that is the top; give a folder or row to put into')
+  })
+  it('have their help line, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'yank path          copy a row and what is in it · put dest/ pastes the copies'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man yank').text).toBe(line)
+    expect(go('man put').text).toBe(line)
+    expect(runShell('yank nav', top()).code).toBe(127)
+    expect(runShell('put brand/', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/yank|put dest/)
+  })
+})
+
 describe('man', () => {
   it('man VERB prints that verb line; man vault and bare man print the sheet', () => {
     expect(go('man mv').text).toBe(HOME_HELP.split('\n').find((l) => l.startsWith('mv '))!)

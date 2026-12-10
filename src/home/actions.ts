@@ -1,10 +1,12 @@
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
 import { briefOf } from '../model/brief'
 import { parseCapture } from '../model/capture'
+import { clipOf } from '../model/clip'
 import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE, parseDate } from '../model/dates'
 import {
   addNode,
+  addTrees,
   byId,
   cardOf,
   childrenOf,
@@ -56,8 +58,8 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *     `t.text`, as ACTIONS.md writes it or as KeyboardEvent.key spells it:
  *     cursor-move (`j` `k` `↓` `↑` `g` `G` `Home` `End`), cursor-lane (`h` `l`),
  *     reorder (`↑` `↓`), shove (`Shift+H` `Shift+L`), mark (`Space` `J` `K`
- *     `Shift+↓` `Shift+↑` `Ctrl+A`, or `range` for a Shift+click). cursor-move
- *     and mark also take `t.id`.
+ *     `Shift+↓` `Shift+↑` `Ctrl+A`, or `range` for a Shift+click), put (`p`,
+ *     or `P` for inside). cursor-move and mark also take `t.id`.
  *   - While rows are marked, a BATCH action from a key, or aimed at a marked
  *     row, is `performBatch`'s: it acts on every marked row (`batches` says when).
  *   - A drop that means nothing returns no doc (so no undo step).
@@ -873,6 +875,59 @@ function copyPrompt(ctx: Ctx, t: Target): Outcome {
   return card.prompt ? { copy: card.prompt, say: ok('prompt copied.') } : refuse('no prompt yet.')
 }
 
+/* ------------------------------------------------------------ yank, put */
+
+/** `1 row`, `5 rows`. */
+const rowsWord = (n: number): string => `${n} ${n === 1 ? 'row' : 'rows'}`
+
+/** The rows and what is in them held for `p`, their tree text on the clipboard (`export --tree`'s). VOICE `yank`. */
+function yankRows(ctx: Ctx, ids: readonly number[]): Outcome {
+  const clip = clipOf(ctx.doc, ids)
+  if (!clip.count) return NOTHING
+  return { copy: clip.text, say: ok(`yanked ${rowsWord(clip.count)}`), ui: [{ type: 'clip', clip }] }
+}
+
+function yank(ctx: Ctx, t: Target): Outcome {
+  const node = nodeOf(ctx, t)
+  return node ? yankRows(ctx, [node.id]) : NOTHING
+}
+
+/**
+ * Where `put` lands the copies: inside a given parent (`put DEST/`), last;
+ * `P` inside the row, last; `p` (and the menu) after the row among its
+ * siblings, but on a folder, when they are not all folders, inside it, last;
+ * on no row, inside the folder in scope. Null: no row and no folder in scope.
+ */
+function putPlace(ctx: Ctx, t: Target, folders: boolean): { parent: number | null; before: number | null } | null {
+  if (t.parent !== undefined) return { parent: t.parent, before: null }
+  const node = nodeOf(ctx, t)
+  if (!node) return ctx.ui.cwd != null && byId(ctx.doc, ctx.ui.cwd) ? { parent: ctx.ui.cwd, before: null } : null
+  if (t.text === 'P' || (isFolder(node) && !folders)) return { parent: node.id, before: null }
+  return { parent: node.parent, before: nextSibling(ctx.doc, node) }
+}
+
+/**
+ * Lands copies of what was yanked, as one undo step: new rows, yours (no
+ * claude mark, not on tonight, no time on them), each top copy stamped as a
+ * created row is (touched, its trail line on its card), the cursor on the
+ * first. VOICE `put`, `nothing-yanked`, `which-folder`.
+ */
+function put(ctx: Ctx, t: Target): Outcome {
+  const clip = ctx.ui.clip
+  if (!clip?.count) return refuse('nothing yanked.')
+  const place = putPlace(ctx, t, clip.seeds.every((s) => s.status === 'none'))
+  if (!place) return refuse('which folder? cd into one first.')
+  const made = addTrees(ctx.doc, clip.seeds, place.parent, place.before)
+  const tops = made.ids.filter((id) => byId(made.doc, id)?.parent === place.parent)
+  if (!tops.length) return NOTHING
+  const edits = tops.map((id): RowEdit => {
+    const card = cardIdOf(made.doc, id)
+    const text = card === id ? 'created' : `added ${quoted(byId(made.doc, id)!.title)}`
+    return { id, touch: card === id ? [id] : [id, card], event: { kind: 'created', text, node: card } }
+  })
+  return { doc: editRows(made.doc, edits, ctx.now), say: ok(`put ${rowsWord(tops.length)} → ${dest(ctx.doc, place.parent)}`), ui: [{ type: 'cursor', id: tops[0] }] }
+}
+
 /* ------------------------------------------------------------------ marks */
 
 /**
@@ -946,10 +1001,11 @@ export const BATCH: ReadonlySet<string> = new Set([
   'tonight',
   'set-due',
   'set-start',
+  'yank',
 ])
 
 /** These take the top rows: a row inside a marked folder rides with it, acted on once. */
-const TAKES_TOP = new Set(['delete', 'rm-r-folder', 'move'])
+const TAKES_TOP = new Set(['delete', 'rm-r-folder', 'move', 'yank'])
 
 /**
  * Does this run act on every marked row? While rows are marked: a BATCH action
@@ -1124,6 +1180,11 @@ export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
   if (id === 'set-urgent' || id === 'tonight') return settled(def, ctx, fieldFold(def, ctx, t, rows), [])
   if (id === 'set-due' || id === 'set-start') return settled(def, ctx, fieldFold(def, ctx, t, rows), [{ type: 'edit', edit: null }])
   if (id === 'move') return settled(def, ctx, moveFold(ctx, t, rows), [{ type: 'picker', id: null }])
+  if (id === 'yank') {
+    // The board does not change; the marks go, as after any batch.
+    const out = yankRows(ctx, rows)
+    return out.ui ? { ...out, ui: [...out.ui, { type: 'marks', ids: [] }] } : { say: ok(NO_CHANGE) }
+  }
   // A BATCH action is given its own one-copy path here, never a run per row (that copies the board once a row).
   throw new Error(`no batch for ${id}`)
 }
@@ -1230,6 +1291,9 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'mark', keys: ['Space', 'Shift+↓', 'Shift+↑', 'J', 'K', 'Ctrl+A'], focus: 'field', label: 'mark', when: (ctx, id, key) => key !== undefined || anyRow(ctx, id), run: mark },
   // No key and no menu row of its own: any BATCH key while rows are marked, or the menu or a drag on a marked row.
   { id: 'batch', keys: [], focus: 'field', label: 'act on marked rows', when: () => false, run: (ctx, t) => performBatch(t.text!, ctx) },
+  // Ctrl+C has field focus only: in a text field (and the prompt line) it is the field's own copy.
+  { id: 'yank', keys: ['y', 'Ctrl+C'], focus: 'field', label: 'copy', when: anyRow, run: yank },
+  { id: 'put', keys: ['p', 'P'], focus: 'field', label: 'paste here', when: (ctx) => ctx.ui.clip != null, run: put },
   { id: 'pivot', keys: ['v'], focus: 'field', label: 'tree / board', when: always, run: (ctx) => ({ ui: [{ type: 'face', face: ctx.ui.face === 'board' ? 'tree' : 'board' }] }) },
   { id: 'find', keys: ['/'], focus: 'any', label: 'find', when: always, run: () => ({ ui: [{ type: 'zone', zone: 'prompt' }] }) },
   { id: 'palette', keys: ['Ctrl+K'], focus: 'all', label: 'the palette', when: always, run: () => ({ ui: [{ type: 'zone', zone: 'prompt' }] }) },
@@ -1271,8 +1335,6 @@ export const ACTIONS: readonly ActionDef[] = [
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
   'jump-inbox',
-  'yank',
-  'put',
   'report',
   'clock',
   'timesheet',

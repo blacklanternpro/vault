@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { doneToday } from '../model/board'
+import { clipOf } from '../model/clip'
 import { NOT_A_DATE } from '../model/dates'
 import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
 import { readLine } from '../model/prompt'
@@ -292,5 +293,26 @@ describe('a command that names a marked row acts on every marked row', () => {
   it('mark PATH marks or unmarks; it changes nothing but the marks, and never says `nothing changed.`', () => {
     expect(call('mark nav', marked([]))).toEqual({ ui: [{ type: 'marks', ids: [8] }] })
     expect(call('mark nav', marked([10, 8]))).toEqual({ ui: [{ type: 'marks', ids: [10] }] })
+  })
+  it('yank PATH on a marked row yanks every marked row', () => {
+    expect(call('yank nav', marked([8, 13])).say).toEqual({ text: 'yanked 2 rows', code: 0 })
+    expect(call('yank nav', marked([10, 13])).say).toEqual({ text: 'yanked 1 row', code: 0 })
+  })
+})
+
+describe('yank and put on the prompt line', () => {
+  const held = (ids: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, clip: clipOf(doc, ids) } })
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  it('yank PATH yanks as y does; put DEST/ lands the copies inside DEST, last, as P does', () => {
+    expect(call('yank homepage/site', ctx())).toEqual(perform('yank', ctx(), { id: 2 }))
+    const out = call('put brand/', held([8]))
+    expect(childrenOf(out.doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'NAV RESTRUCTURE'])
+    expect(out.say).toEqual({ text: 'put 1 row → brand/', code: 0 })
+  })
+  it('with nothing yanked, put is refused, and the hint says so before Enter', () => {
+    expect(call('put brand/', ctx())).toEqual({ say: { text: 'nothing yanked.', code: 1 } })
+    const read = (c: Ctx) => readLine('put brand/', { doc: c.doc, cwd: null, home: true, preview: (k) => previewCall(k, c) })
+    expect(read(ctx())).toEqual({ kind: 'command', ok: false, hint: 'nothing yanked.' })
+    expect(read(held([8]))).toEqual({ kind: 'command', ok: true, hint: '⏎ put 1 row → brand/' })
   })
 })

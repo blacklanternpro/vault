@@ -19,7 +19,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -94,6 +94,10 @@ export type ShellCall =
   /** `st`, `start`, `mv PATH LANE`. */
   | { verb: 'lane'; row: number; lane: Lane }
   | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight' | 'mark'; row: number }
+  /** `yank PATH`: copy the row and what is in it. */
+  | { verb: 'yank'; row: number }
+  /** `put DEST/`: the copies yanked, inside that row, last. */
+  | { verb: 'put'; dest: number }
   | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
   /** A line that names no row: the registry action to run, with its text when it takes one. */
   | { verb: 'do'; action: string; text?: string }
@@ -375,6 +379,7 @@ export const HOME_HELP = [
   'snapshots          list them · restore N puts the Nth back',
   'wire on            sync with the PC helper · wire off · wire status',
   'mark path          mark or unmark a row; an action on a marked row acts on them all',
+  'yank path          copy a row and what is in it · put dest/ pastes the copies',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -568,6 +573,21 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest, 'a row to mark')
       if (!hit.ok) return fail(hit.error)
       return calls({ verb: 'mark', row: hit.node.id })
+    }
+    case 'yank': {
+      // As mark: one path that names a row, or refused, so `yank the hero` stays a search.
+      if (!args.length) return fail('yank path')
+      const hit = need(rest, 'a row to yank')
+      if (!hit.ok) return fail(hit.error)
+      return calls({ verb: 'yank', row: hit.node.id })
+    }
+    case 'put': {
+      // Exactly one destination, by path as mv's is: `put it off` and `put zzz/` stay searches.
+      if (args.length !== 1) return fail('put dest/')
+      const hit = node(args[0])
+      if (!hit.ok) return fail(hit.error)
+      if (!hit.node) return fail('that is the top; give a folder or row to put into')
+      return calls({ verb: 'put', dest: hit.node.id })
     }
     case 'clear':
       return { ok: true, text: '', clear: true }

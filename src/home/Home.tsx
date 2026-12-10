@@ -18,8 +18,8 @@ import { useVault, useVaultSession, VaultContext } from './useVault'
  * is `ui.face`; the swap is CSS (home.css) on data-face.
  */
 
-/** Actions whose direction comes from the key that was pressed. */
-const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove', 'mark'])
+/** Actions whose direction comes from the key that was pressed (`put`: `p` after the row, `P` inside it). */
+const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove', 'mark', 'put'])
 
 declare global {
   interface Window {
@@ -41,6 +41,9 @@ const ownControl = (el: EventTarget | null) => {
   const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
   return control !== null && !control.matches('[data-part="name"], [data-card]')
 }
+
+/** Text selected on the page (a description, the trail): Ctrl+C copies it, as the browser does, and never yanks over it. */
+const selecting = () => (window.getSelection()?.toString() ?? '') !== ''
 
 /** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
 const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
@@ -83,6 +86,7 @@ function Frame() {
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
       if (!def) return
+      if (def.id === 'yank' && (e.ctrlKey || e.metaKey) && selecting()) return
       // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
       if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
       e.preventDefault()

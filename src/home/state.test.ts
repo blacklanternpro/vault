@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { clipOf } from '../model/clip'
 import { removeNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
@@ -26,6 +27,7 @@ describe('INITIAL_UI', () => {
       sheet: null,
       offer: null,
       marks: [],
+      clip: null,
     })
   })
 })
@@ -100,6 +102,20 @@ describe('reset', () => {
     expect(reduce(busy, { type: 'reset' })).toEqual({ ...INITIAL_UI, face: 'tree', zone: 'tree', line: 'hero', folded: [1] })
     const asked: Ui = { ...INITIAL_UI, cursor: 1, confirm: { id: 1, count: 7 }, menu: { id: 1, x: 3, y: 4 }, dusted: true }
     expect(reduce(asked, { type: 'reset' })).toEqual({ ...INITIAL_UI, dusted: true })
+  })
+  it('keeps what was yanked: a clip holds copies, never ids, so it can be put on the new board', () => {
+    const clip = clipOf(seedDoc(), [2])
+    expect(reduce({ ...INITIAL_UI, clip, cursor: 2 }, { type: 'reset' }).clip).toBe(clip)
+  })
+})
+
+describe('the clip', () => {
+  it('a clip event holds what was yanked, or (null) lets it go; escape and settle leave it', () => {
+    const clip = clipOf(seedDoc(), [8])
+    const held = run(INITIAL_UI, { type: 'clip', clip })
+    expect(held.clip).toBe(clip)
+    expect(run(held, { type: 'escape' }, { type: 'settle', doc: removeNode(seedDoc(), 8) }).clip).toBe(clip)
+    expect(reduce(held, { type: 'clip', clip: null }).clip).toBeNull()
   })
 })
 

@@ -74,6 +74,10 @@ export function actionFor(call: ShellCall, ctx: Ctx): { id: string; target: Targ
       return { id: 'tonight', target: { id: call.row } }
     case 'mark':
       return { id: 'mark', target: { id: call.row } }
+    case 'yank':
+      return { id: 'yank', target: { id: call.row } }
+    case 'put':
+      return { id: 'put', target: { parent: call.dest } }
     case 'do':
       return { id: call.action, target: { text: call.text } }
     default:

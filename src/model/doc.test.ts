@@ -40,6 +40,7 @@ import {
   shiftNode,
   toggleDone,
   topRows,
+  addTrees,
   reparentNode,
   editRows,
   removeRows,
@@ -373,6 +374,50 @@ describe('topRows', () => {
     expect(topRows(seedDoc(), [5, 2, 1, 13, 99])).toEqual([1, 13]) // 2 and 5 sit inside 1; 99 is gone
     expect(topRows(seedDoc(), [5, 8, 2])).toEqual([2, 8]) // 5 rides with 2
     expect(topRows(seedDoc(), [])).toEqual([])
+  })
+})
+
+describe('addTrees', () => {
+  // Seed ids: brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11.
+  it('makes whole subtrees with new ids, the top rows under the parent just before `before`', () => {
+    const made = addTrees(seedDoc(), [{ title: 'A', status: 'active', kids: [{ title: 'a1', status: 'done' }] }, { title: 'B' }], 9, 10)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['A', 'B', 'UPDATE BRANDING', 'DESIGN EXPLORATION'])
+    expect(childrenOf(made.doc, made.ids[0]).map((n) => [n.title, n.status])).toEqual([['a1', 'done']])
+    expect([made.ids.length, addTrees(seedDoc(), [{ title: 'x' }], 999).ids.length]).toEqual([3, 0])
+  })
+  it('ids are every row made, top down, all new; null or missing `before` is last; a gone parent changes nothing', () => {
+    const doc = seedDoc()
+    const made = addTrees(doc, [{ title: 'A', kids: [{ title: 'a1', kids: [{ title: 'a11' }] }, { title: 'a2' }] }], 9)
+    expect(made.ids.map((id) => byId(made.doc, id)!.title)).toEqual(['A', 'a1', 'a11', 'a2'])
+    expect(made.ids.every((id) => byId(doc, id) === undefined)).toBe(true)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    expect(childrenOf(addTrees(doc, [{ title: 'A' }], 9, null).doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    const gone = addTrees(doc, [{ title: 'x' }], 999)
+    expect(gone.doc).toBe(doc)
+    expect(doc.nodes).toHaveLength(seedDoc().nodes.length) // the doc it was given is untouched
+  })
+  it('a `before` that is not under the parent puts them last; a null parent makes folders', () => {
+    const made = addTrees(seedDoc(), [{ title: 'A' }], 9, 2)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    const top = addTrees(seedDoc(), [{ title: 'clients', status: 'none', kids: [{ title: 'R1I' }] }], null, 9)
+    expect(childrenOf(top.doc, null).map((n) => n.title)).toEqual(['homepage', 'clients', 'brand', 'research', 'vault-worldwide', 'archive'])
+    expect(byId(top.doc, top.ids[1])).toMatchObject({ title: 'R1I', status: 'pending', parent: top.ids[0] })
+  })
+  it('carries the fields a seed gives, kept as updateNode keeps them; normalizes once (a folder made a task gets a lane)', () => {
+    const made = addTrees(
+      seedDoc(),
+      [{ title: 'old folder', status: 'none', body: 'b', urgent: true, due: '2026-12-11', start: 'nope', next: 'n', leftOff: 'l', prompt: 'p', links: [{ label: '', url: 'https://x.dev/a' }, { label: 'bad', url: 'javascript:1' }] }],
+      2,
+    )
+    expect(byId(made.doc, made.ids[0])).toEqual({ id: made.ids[0], title: 'old folder', status: 'pending', parent: 2, body: 'b', urgent: true, due: '2026-12-11', next: 'n', leftOff: 'l', prompt: 'p', links: [{ label: 'x.dev', url: 'https://x.dev/a' }] })
+  })
+  it('makes nothing deeper than MAX_DEPTH', () => {
+    const nodes = Array.from({ length: MAX_DEPTH + 1 }, (_, i) => ({ id: i + 1, title: `d${i}`, status: i ? 'pending' : 'none', parent: i ? i : null }))
+    const deep = sanitizeDoc({ nodes, notes: [] })
+    expect(depthOf(deep, MAX_DEPTH + 1)).toBe(MAX_DEPTH)
+    expect(addTrees(deep, [{ title: 'x' }], MAX_DEPTH + 1).ids).toEqual([])
+    const one = addTrees(deep, [{ title: 'x', kids: [{ title: 'too deep' }] }], MAX_DEPTH)
+    expect(one.ids.map((id) => byId(one.doc, id)!.title)).toEqual(['x'])
   })
 })
 

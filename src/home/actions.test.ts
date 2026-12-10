@@ -4,7 +4,9 @@ import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE } from '../model/dates'
 import { addNode, byId, cardOf, childrenOf, pullCard, removeNode, sanitizeDoc, topRows, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
+import { clipOf } from '../model/clip'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
+import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
 import { ACTIONS, BATCH, LATER, actionForKey, batches, menuFor, perform, performBatch, wireLine, type Ctx, type Target, type WireState } from './actions'
 import { INITIAL_UI, type Say, type Ui } from './state'
@@ -759,7 +761,7 @@ describe('batch: an action on a marked row acts on every marked row', () => {
     expect(batches('set-rnd', c, { id: 8 })).toBe(false) // the mouse on an unmarked row: that row alone
     expect(batches('rename', c, {})).toBe(false)
     expect(batches('set-rnd', tree({ cursor: 8 }), {})).toBe(false)
-    expect([...BATCH].sort()).toEqual(['delete', 'move', 'rm-r-folder', 'set-active', 'set-done', 'set-due', 'set-dusted', 'set-pending', 'set-rnd', 'set-start', 'set-urgent', 'shove', 'tick', 'tonight'])
+    expect([...BATCH].sort()).toEqual(['delete', 'move', 'rm-r-folder', 'set-active', 'set-done', 'set-due', 'set-dusted', 'set-pending', 'set-rnd', 'set-start', 'set-urgent', 'shove', 'tick', 'tonight', 'yank'])
   })
   it('the menu on a marked row lists what applies to any marked row', () => {
     const c = tree({ cursor: 1, marks: [1, 8] })
@@ -840,6 +842,91 @@ describe('batch: an action on a marked row acts on every marked row', () => {
     const out = perform('batch', tree({ marks: [8, 10] }), { text: 'set-active' })
     expect([8, 10].map((id) => byId(out.doc!, id)!.status)).toEqual(['active', 'active'])
     expect(menuFor(tree({ marks: [8] }), 8).map((a) => a.id)).not.toContain('batch')
+  })
+})
+
+describe('yank and put', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11, MARKET RESEARCH 13.
+  const tree = (ui: Partial<Ui>, doc = seedDoc()) => ctx(doc, { zone: 'tree', face: 'tree', ...ui })
+  const yanked = (ids: number[], ui: Partial<Ui> = {}) => tree({ clip: clipOf(seedDoc(), ids), ...ui })
+  it('y copies the row and what is in it: the clip, and its tree text on the clipboard', () => {
+    expect(perform('yank', tree({ cursor: 2 }))).toEqual({ copy: treeText(seedDoc(), 2), say: { text: 'yanked 1 row', code: 0 }, ui: [{ type: 'clip', clip: clipOf(seedDoc(), [2]) }] })
+    expect(perform('yank', tree({ cursor: 8 }), { id: 1 }).ui).toEqual([{ type: 'clip', clip: clipOf(seedDoc(), [1]) }])
+    expect(perform('yank', tree({ cursor: null }))).toEqual({})
+  })
+  it('p lands the copies after the cursor row, P inside it; a copy, not a move', () => {
+    const after = perform('put', yanked([8], { cursor: 10 }), { text: 'p' })
+    expect(childrenOf(after.doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'NAV RESTRUCTURE', 'DESIGN EXPLORATION'])
+    expect(after.say!.text).toBe('put 1 row → brand/')
+    expect(byId(after.doc!, 8)).toBeDefined() // a copy, not a move
+    expect(childrenOf(perform('put', yanked([8], { cursor: 10 }), { text: 'P' }).doc!, 10).map((n) => n.title)).toEqual(['NAV RESTRUCTURE'])
+    const own = perform('put', yanked([2], { cursor: 5 }), { text: 'P' }) // into its own subtask: one copy, then it stops
+    expect([own.doc!.nodes.length, childrenOf(own.doc!, 5).map((n) => n.title)]).toEqual([seedDoc().nodes.length + 6, ['SITE REDESIGN']])
+    expect(perform('put', tree({ cursor: 8 }), { text: 'p' })).toEqual({ say: { text: 'nothing yanked.', code: 1 } })
+    expect(perform('put', yanked([8]), { text: 'p' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
+  })
+  it('on a folder, p puts tasks inside it, last; a clip of folders goes after it; no key (the menu) is p', () => {
+    const tasks = perform('put', yanked([8, 13], { cursor: 9 }), { text: 'p' })
+    expect(childrenOf(tasks.doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'NAV RESTRUCTURE', 'MARKET RESEARCH'])
+    expect(tasks.say!.text).toBe('put 2 rows → brand/')
+    const folders = perform('put', yanked([12], { cursor: 9 }), { text: 'p' })
+    expect(childrenOf(folders.doc!, null).map((n) => n.title)).toEqual(['homepage', 'brand', 'research', 'research', 'vault-worldwide', 'archive'])
+    expect(folders.say!.text).toBe('put 1 row → ~')
+    expect(childrenOf(perform('put', yanked([8], { cursor: 10 }), { id: 10 }).doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'NAV RESTRUCTURE', 'DESIGN EXPLORATION'])
+  })
+  it('put DEST/ (a given parent) lands them inside it, last; with no row, inside the folder in scope', () => {
+    const into = perform('put', yanked([8]), { parent: 13 })
+    expect(childrenOf(into.doc!, 13).map((n) => n.title)).toEqual(['NAV RESTRUCTURE'])
+    expect(into.say!.text).toBe('put 1 row → MARKET RESEARCH/')
+    expect(childrenOf(perform('put', yanked([8], { cwd: 9 }), { text: 'p' }).doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'NAV RESTRUCTURE'])
+    expect(childrenOf(perform('put', yanked([8], { cwd: 9, cursor: 8 }), { id: null }).doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'NAV RESTRUCTURE'])
+  })
+  it('each top copy is stamped as a created row, its own (no claude mark, not on tonight, no time); the cursor goes to the first', () => {
+    const doc = updateNode(claudeDoc(), 8, { tonight: true, spent: 600, touched: 5 })
+    const out = perform('put', tree({ clip: clipOf(doc, [8, 2]), cursor: 10 }, doc), { text: 'p' })
+    const [site, nav] = childrenOf(out.doc!, 9).slice(1, 3)
+    expect([site.title, nav.title]).toEqual(['SITE REDESIGN', 'NAV RESTRUCTURE'])
+    for (const n of [site, nav]) {
+      expect(n.touched).toBe(NOW)
+      for (const k of ['by', 'tonight', 'spent']) expect(n).not.toHaveProperty(k)
+    }
+    expect(childrenOf(out.doc!, site.id).every((n) => n.by === undefined && n.touched === undefined)).toBe(true)
+    expect(out.doc!.events.slice(-2)).toEqual([
+      { at: NOW, kind: 'created', text: 'created', node: site.id },
+      { at: NOW, kind: 'created', text: 'created', node: nav.id },
+    ])
+    expect(out.ui).toEqual([{ type: 'cursor', id: site.id }])
+    // A copy that lands as a line inside a task writes its line on that card, as a new subtask does.
+    const line = perform('put', yanked([8], { cursor: 10 }), { text: 'P' })
+    expect(lastEvent(line.doc!)).toEqual({ at: NOW, kind: 'created', text: 'added “NAV RESTRUCTURE”', node: 10 })
+    expect(byId(line.doc!, 10)!.touched).toBe(NOW)
+  })
+  it('yank is a batch: on a marked row it yanks every marked row, the top rows only, and the marks go', () => {
+    const out = performBatch('yank', tree({ marks: [5, 2, 13], cursor: 8 }))
+    expect(out).toEqual({ copy: clipOf(seedDoc(), [2, 13]).text, say: { text: 'yanked 2 rows', code: 0 }, ui: [{ type: 'clip', clip: clipOf(seedDoc(), [2, 13]) }, { type: 'marks', ids: [] }] })
+    expect(batches('yank', tree({ marks: [5] }), {})).toBe(true)
+    expect(batches('yank', tree({ marks: [5] }), { id: 8 })).toBe(false)
+  })
+  it('keys: y and Ctrl+C yank a row; p and P put while a clip is held; never in a text field', () => {
+    const c = yanked([8], { cursor: 10 })
+    expect(actionForKey(key('y'), c)?.id).toBe('yank')
+    expect(actionForKey(key('c', { ctrlKey: true }), c)?.id).toBe('yank')
+    expect(actionForKey(key('c', { metaKey: true }), c)?.id).toBe('yank')
+    expect(actionForKey(key('C', { ctrlKey: true, shiftKey: true }), c)).toBeUndefined()
+    expect(actionForKey(key('c', { ctrlKey: true }), tree({ cursor: null }))).toBeUndefined() // no row: the browser's own copy
+    expect(actionForKey(key('c', { ctrlKey: true }), yanked([8], { cursor: 10, zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key('p'), c)?.id).toBe('put')
+    expect(actionForKey(key('P', { shiftKey: true }), c)?.id).toBe('put')
+    expect(actionForKey(key('p'), tree({ cursor: 10 }))).toBeUndefined()
+    expect(actionForKey(key('y'), yanked([8], { cursor: 10, edit: { kind: 'rename', id: 10 } }))).toBeUndefined()
+  })
+  it('the menu: copy on any row, paste here while a clip is held', () => {
+    expect(menuFor(tree({}), 8).map((a) => a.id)).toContain('yank')
+    expect(menuFor(tree({}), 8).map((a) => a.id)).not.toContain('put')
+    expect(menuFor(yanked([8]), 9).map((a) => a.id)).toContain('put')
+    expect(menuFor(yanked([8]), null).map((a) => a.id)).toContain('put')
+    expect(ACTIONS.find((a) => a.id === 'yank')!.label).toBe('copy')
+    expect(ACTIONS.find((a) => a.id === 'put')!.label).toBe('paste here')
   })
 })
 

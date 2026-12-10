@@ -1,3 +1,4 @@
+import type { Clip } from '../model/clip'
 import { byId } from '../model/doc'
 import type { Doc, Lane } from '../model/types'
 
@@ -52,6 +53,8 @@ export type Ui = {
   offer: Say | null
   /** The marked rows: an action aimed at one of them acts on them all (actions.ts `performBatch`). */
   marks: readonly number[]
+  /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
+  clip: Clip | null
 }
 
 export const INITIAL_UI: Ui = {
@@ -71,6 +74,7 @@ export const INITIAL_UI: Ui = {
   sheet: null,
   offer: null,
   marks: [],
+  clip: null,
 }
 
 export type UiEvent =
@@ -92,12 +96,15 @@ export type UiEvent =
   | { type: 'offer'; say: Say | null }
   /** Sets the marked rows; empty clears them. */
   | { type: 'marks'; ids: readonly number[] }
+  /** Holds what was yanked (a newer yank replaces it), or (null) lets it go. */
+  | { type: 'clip'; clip: Clip | null }
   /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
   /**
    * The board was replaced (an import, a snapshot restore): whatever pointed
    * into the old one goes (cursor, task card, folder, field, picker, confirm,
    * menu, sheet, the offer made on it, the marks) and the keys go back to the open side.
+   * What was yanked stays: it holds copies, never ids, so it can be put on the new board.
    * Later tasks add what else it drops.
    */
   | { type: 'reset' }
@@ -144,6 +151,8 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return { ...ui, offer: e.say }
     case 'marks':
       return !e.ids.length && !ui.marks.length ? ui : { ...ui, marks: e.ids }
+    case 'clip':
+      return { ...ui, clip: e.clip }
     case 'sheet':
       // Nothing stays open beneath it with its keys blocked.
       return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, edit: null, zone: ui.face } : { ...ui, sheet: null }

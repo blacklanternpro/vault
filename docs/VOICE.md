@@ -115,8 +115,9 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | tonight-full | `tonight holds three. drop one first.` | a fourth onto Tonight (a hard limit, unlike ACTIVE) | prompt line | `Tonight holds three. Finish or drop one first.` |
 | filter-cleared | `cleared p:homepage to show it` | a new row would be hidden by a filter | prompt line | `Cleared the project filter so you can see the new task` |
 | batch | `r&d · 4 rows · undo` | an action ran on marked rows (one row changed: that row's own words) | prompt line | — |
-| yank | `yanked 5 rows` | `y` | prompt line | — |
-| put | `put 5 rows → r1i/` | `p` / `P` | prompt line | — |
+| yank | `yanked 1 row` · `yanked 5 rows` | `y` / `Ctrl+C` / right-click → copy / `yank PATH` (on a marked row: the marked rows, a row inside a marked one counted once) | prompt line | — |
+| put | `put 1 row → r1i/` · `put 5 rows → r1i/` | `p` / `P` / right-click → paste here / `put DEST/`: the top rows put, and the folder or row they went into (`~` for the top) | prompt line | — |
+| nothing-yanked | `nothing yanked.` | `put DEST/` before anything was yanked (`p` and paste here wait for a yank) | prompt line, prompt line hint | — |
 | ulimit | `ulimit active 3` · `ulimit active 0 · no cap` | `ulimit` | prompt line | — |
 | theme | `night.` · `day.` · `theme follows the system` | `I` / `theme` | prompt line | — |
 
@@ -128,7 +129,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
 | which-one | `which one? NAV LABELS, NAV RESTRUCTURE` | a loose name (`mv na a`) matches several cards | prompt output | — |
-| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing) | prompt line | — |
+| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
 | no-link | `figma: no such link` · `rep: which one? repo, report` | `unlink` with a word that matches no link, or several | prompt line, prompt output | — |
@@ -139,8 +140,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
-| top | `that is the top; give a row to mark` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
-| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` | a home verb with missing arguments | prompt output | — |
+| top | `that is the top; give a row to mark` · `that is the top; give a row to yank` · `that is the top; give a folder or row to put into` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `yank`, `put`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` · `yank path` · `put dest/` | a home verb with missing arguments (`put` with more than one destination too) | prompt output | — |
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` | a home verb that takes nothing (`export`, `import`, `settings`, `snapshots`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
@@ -243,7 +244,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | no-prompt | `no prompt yet.` | copying a prompt that was never saved | prompt line | — |
 | brief-written | `wrote site-redesign-brief.md` | brief download | prompt line | `Downloaded …` |
 | no-clipboard | `no clipboard access. download .md instead` | clipboard refused | prompt line | `Couldn't reach the clipboard` |
-| not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt or the Cowork text the clipboard refused (Cowork still opens) | prompt line | — |
+| not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt, the Cowork text or a yank's tree text the clipboard refused (Cowork still opens; the yanked rows are still held for `p`) | prompt line | — |
 | clock-on | `clock on SITE REDESIGN` | session start | prompt line | `Session started on X` |
 | clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop | prompt line | `1h 02m logged to X` |
 | clock-running | `SITE REDESIGN · 0:42:10` | while a session runs | at /classic/ until slice 2; then the prompt line's right end | `Session on X, …` |

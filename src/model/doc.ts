@@ -1,4 +1,4 @@
-import { isEventKind, isLane, MAX_EVENTS, MAX_PROMPT, type Doc, type Event, type EventKind, type Lane, type Link, type Node, type Note, type Status } from './types'
+import { isEventKind, isLane, isStatus, MAX_EVENTS, MAX_PROMPT, type Doc, type Event, type EventKind, type Lane, type Link, type Node, type Note, type Status } from './types'
 
 /*
  * Every operation here is pure: it takes a Doc and returns a new one, leaving
@@ -298,6 +298,53 @@ export function addNode(doc: Doc, spec: NewNode): { doc: Doc; id: number } {
   next.nodes.push(node)
   if (spec.before != null) placeBefore(next, id, spec.before)
   return { doc: freeze(normalize(next)), id }
+}
+
+/**
+ * A row to make, with what is under it: what a yank holds (src/model/clip.ts)
+ * and a pasted tree reads as. No id, no parent, no stamps, nobody's mark: the
+ * rows it makes are new, and yours. A folder's status is `none`.
+ */
+export type Seed = {
+  title: string
+  status?: Status
+  body?: string
+  urgent?: boolean
+  due?: string
+  start?: string
+  next?: string
+  leftOff?: string
+  links?: Link[]
+  prompt?: string
+  kids?: Seed[]
+}
+
+/**
+ * Whole subtrees in one pass (one clone, one normalize): new ids, top rows
+ * under `parent` just before `before` (null or missing: last; a row not under
+ * `parent` is last too). `ids` is every row made, top down; same doc and []
+ * when `parent` is gone. Fields are kept as updateNode keeps them; a row that
+ * would sit deeper than MAX_DEPTH is not made, nor what is under it.
+ */
+export function addTrees(doc: Doc, seeds: readonly Seed[], parent: number | null, before?: number | null): { doc: Doc; ids: number[] } {
+  if (parent != null && !byId(doc, parent)) return { doc, ids: [] }
+  const top = parent == null ? 0 : depthOf(doc, parent) + 1
+  if (!seeds.length || top > MAX_DEPTH) return { doc, ids: [] }
+  const next = clone(doc)
+  let id = nextId(next)
+  const made: Node[] = []
+  const make = (seed: Seed, up: number | null, depth: number) => {
+    const node: Node = { id: id++, title: String(seed.title ?? ''), status: isStatus(seed.status) ? seed.status : up == null ? 'none' : 'pending', parent: up }
+    const { body, urgent, due, start, next: nextStep, leftOff, links, prompt } = seed
+    patchNode(node, { body, urgent: urgent === true || undefined, due, start, next: nextStep, leftOff, links, prompt })
+    made.push(node)
+    if (depth < MAX_DEPTH) for (const kid of seed.kids ?? []) make(kid, node.id, depth + 1)
+  }
+  for (const seed of seeds) make(seed, parent, top)
+  const at = before != null && byId(doc, before)?.parent === parent ? next.nodes.findIndex((n) => n.id === before) : -1
+  next.nodes = at < 0 ? [...next.nodes, ...made] : [...next.nodes.slice(0, at), ...made, ...next.nodes.slice(at)]
+  // Frozen first, so normalizing reads by the index.
+  return { doc: normalize(freeze(next)), ids: made.map((n) => n.id) }
 }
 
 export type NodePatch = {
