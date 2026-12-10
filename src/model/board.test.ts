@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pullCard, sanitizeDoc, setStatus } from './doc'
-import { allLaneGroups, doneToday, laneCount, laneGroups, pile, pulledFrom } from './board'
+import { allLaneGroups, doneToday, lastLaneMoves, laneCount, laneGroups, pile, pulledFrom } from './board'
 import { seedDoc } from './seed'
 import { LANES, type Doc } from './types'
 
@@ -122,6 +122,32 @@ describe('done today', () => {
       ],
     })
     expect(doneToday(doc, now)).toBe(2)
+  })
+})
+
+describe('lastLaneMoves', () => {
+  it('each card’s last lane move, as the app and vault-agent write it, by when it happened, not where it sits in the trail', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'p', status: 'none', parent: null },
+        { id: 2, title: 'a', status: 'done', parent: 1 },
+        { id: 3, title: 'b', status: 'rnd', parent: 1 },
+        { id: 4, title: 'c', status: 'active', parent: 1 },
+      ],
+      notes: [],
+      events: [
+        { at: 30, kind: 'moved', node: 2, text: 'moved to DONE' },
+        // A merged trail: an older line after a newer one.
+        { at: 10, kind: 'moved', node: 2, text: '→ ACTIVE' },
+        { at: 20, kind: 'moved', node: 3, text: 'pulled → R&D' },
+        { at: 25, kind: 'moved', node: 4, text: 'docked “moved to DONE”' },
+        { at: 26, kind: 'renamed', node: 4, text: 'moved to DONE' },
+      ],
+    })
+    expect([...lastLaneMoves(doc)].sort((a, b) => a[0] - b[0])).toEqual([
+      [2, { at: 30, lane: 'done' }],
+      [3, { at: 20, lane: 'rnd' }],
+    ])
   })
 })
 

@@ -28,6 +28,17 @@ describe('reviewOf', () => {
     expect(r.done.map((x) => x.node.id)).toEqual([13])
     expect(r.done[0].at).toBe(now - DAY)
   })
+  it('counts a task the helper finished (`moved to DONE`), and reads a merged trail out of time order', () => {
+    // vault-agent's line; then an old line merged in after it, which must not end the week early.
+    let d = logEvent(setStatus(board(), 14, 'done'), 'moved', 'moved to DONE', 14, now - 3 * DAY)
+    d = logEvent(d, 'moved', '→ ACTIVE', 19, now - 40 * DAY)
+    d = logEvent(setStatus(d, 19, 'done'), 'moved', '→ DONE', 19, now - 1 * DAY)
+    expect(reviewOf(d, now).done.map((x) => [x.node.id, x.at])).toEqual([
+      [19, now - DAY],
+      [13, now - 2 * DAY],
+      [14, now - 3 * DAY],
+    ])
+  })
   it('puts overdue due first, and leaves out done and dusted', () => {
     let d = updateNode(board(), 14, { due: '2026-12-09' })
     d = updateNode(d, 8, { due: '2026-12-11' })

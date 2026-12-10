@@ -72,6 +72,25 @@ export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: strin
 
 /** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE`. */
 const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})$`)
+const LANE_OF_LABEL = new Map(Object.entries(LANE_LABEL).map(([lane, label]) => [label, lane as Lane]))
+
+/**
+ * Each row's last lane move in the trail: the lane it went to and when. The
+ * one reader of lane moves (`doneToday`, the weekly review): it knows every
+ * writer's words, and goes by when a move happened, not where it sits, since a
+ * merged trail need not be in time order.
+ */
+export function lastLaneMoves(doc: Doc): Map<number, { at: number; lane: Lane }> {
+  const last = new Map<number, { at: number; lane: Lane }>()
+  for (const e of doc.events) {
+    if (e.kind !== 'moved' || e.node == null) continue
+    const lane = LANE_OF_LABEL.get(LANE_MOVE.exec(e.text)?.[1] ?? '')
+    if (lane === undefined) continue
+    const seen = last.get(e.node)
+    if (!seen || e.at >= seen.at) last.set(e.node, { at: e.at, lane })
+  }
+  return last
+}
 
 /**
  * Cards that went to DONE since local midnight. When a card went is its trail's
@@ -84,18 +103,11 @@ const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LAN
 export function doneToday(doc: Doc, now: number): number {
   const d = new Date(now)
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const last = new Map<number, { at: number; done: boolean }>()
-  for (const e of doc.events) {
-    if (e.kind !== 'moved' || e.node == null) continue
-    const to = LANE_MOVE.exec(e.text)?.[1]
-    if (to === undefined) continue
-    const seen = last.get(e.node)
-    if (!seen || e.at >= seen.at) last.set(e.node, { at: e.at, done: to === LANE_LABEL.done })
-  }
+  const last = lastLaneMoves(doc)
   return doc.nodes.filter((n) => {
     if (!isCard(doc, n) || n.status !== 'done') return false
     const move = last.get(n.id)
-    const at = move?.done ? move.at : n.touched
+    const at = move?.lane === 'done' ? move.at : n.touched
     return at !== undefined && at >= midnight
   }).length
 }

@@ -1,3 +1,4 @@
+import { lastLaneMoves } from './board'
 import { boardCards, byId, daysUntil, staleCards } from './doc'
 import type { Doc, Node } from './types'
 
@@ -16,22 +17,20 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export type Review = { done: Array<{ node: Node; at: number }>; stuck: Node[]; due: Node[]; rotting: Node[] }
 
 /**
- * done: moved to DONE in the last seven days, newest first, each once.
+ * done: cards whose last lane move went to DONE in the last seven days (the
+ * app's `→ DONE` or the helper's `moved to DONE`), newest first, each once.
  * stuck: untouched 7 to 27 days. rotting: 28 or more.
  * due: live cards due within seven days, overdue first.
  */
 export function reviewOf(doc: Doc, now: number): Review {
   const cutoff = now - 7 * DAY
-  const seen = new Set<number>()
   const done: Review['done'] = []
-  for (let i = doc.events.length - 1; i >= 0; i--) {
-    const e = doc.events[i]
-    if (e.at < cutoff) break
-    if (e.kind !== 'moved' || e.node == null || !e.text.endsWith('→ DONE') || seen.has(e.node)) continue
-    const node = byId(doc, e.node)
+  for (const [id, move] of lastLaneMoves(doc)) {
+    // The whole trail is read: a merged one may hold an old line after a newer one.
+    if (move.lane !== 'done' || move.at < cutoff) continue
+    const node = byId(doc, id)
     if (!node || node.status !== 'done') continue
-    seen.add(e.node)
-    done.push({ node, at: e.at })
+    done.push({ node, at: move.at })
   }
   done.sort((a, b) => b.at - a.at)
   const idle = staleCards(doc, STUCK_DAYS, now)
