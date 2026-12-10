@@ -1,0 +1,157 @@
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { ACTIONS } from './actions'
+import { typed } from './keys'
+import type { SheetView } from './state'
+import { useVault, type Vault } from './useVault'
+import './sheet.css'
+
+/*
+ * The one slide-in sheet: settings, snapshots, the wire, time, the weekly
+ * review, a report. It slides in where the task card does, on the task card's
+ * own frame (`.drawer`: place and 420px; `dw-in`: the slide), so the two
+ * cannot drift apart; the state never has both open. In it ↑↓ or `j`/`k`
+ * move among the rows, Enter is the row's own, `x` and Esc close it (ACTIONS
+ * focus rule 6). No modal: the board stays live beside it.
+ *
+ * A kind's view is `VIEWS[kind]`: it draws its own `SheetFrame` (a title can
+ * carry data, `time · dec 2026`) holding `SheetRow`s. A kind with no view
+ * yet draws the frame and `_`. The settings list draws a row for each id in
+ * `SETTINGS` once that action is in the registry, with what
+ * `SETTING_VALUE[id]` says on its right.
+ */
+
+type Kind = SheetView['kind']
+
+/** The sheet's accessible name, per kind (VOICE §4.1). */
+const SHEET_NAME: Record<Kind, string> = {
+  settings: 'Settings',
+  snapshots: 'Snapshots',
+  wire: 'Sync',
+  time: 'Time by folder',
+  review: 'Weekly review',
+  report: 'Report',
+}
+
+/** The settings list, in this order. */
+// oxlint-disable-next-line react/only-export-components -- the plan's interface: the list sits beside the sheet that draws it
+export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'wire']
+
+/** What a settings row says on its right (`vault.json · 184 KB`, `on`), by action id. */
+const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {}
+
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+
+/** The sheet's frame: the head (its title, drawn, and `x`) and the keys among its rows. */
+export function SheetFrame(p: { kind: Kind; name: string; title: string; children: ReactNode }) {
+  const { send } = useVault()
+  const box = useRef<HTMLElement>(null)
+  const close = () => send({ type: 'sheet', sheet: null })
+
+  // Focus moves in on open: to the first row, else the frame. A field that took it first (autoFocus) keeps it.
+  useEffect(() => {
+    const el = box.current
+    if (!el || el.contains(document.activeElement)) return
+    ;(el.querySelector<HTMLElement>('[data-row]') ?? el).focus()
+  }, [])
+
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (typing(e.target)) {
+      // A text field keeps its keys; Esc in it goes back to the sheet, one level, as in the task card.
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      box.current?.focus()
+      return
+    }
+    const key = typed(e)
+    const dir = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
+    if (key !== 'x' && !dir) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (key === 'x') return close()
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+    const at = rows.indexOf(document.activeElement as HTMLElement)
+    rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(Math.max(at + dir, 0), rows.length - 1)]?.focus()
+  }
+
+  return (
+    <aside ref={box} className="drawer sh" role="dialog" aria-label={p.name} data-testid="sheet" data-sheet={p.kind} tabIndex={-1} onKeyDown={onKey}>
+      <header className="sh-head">
+        <h2 className="sh-title">{p.title}</h2>
+        <button type="button" className="sh-close" data-testid="sheet-close" aria-label="Close the sheet" onClick={close}>
+          x
+        </button>
+      </header>
+      <div className="sh-body">{p.children}</div>
+    </aside>
+  )
+}
+
+/** One row of a sheet's list: a button the list keys move among. */
+export function SheetRow(p: { id: string; label: string; value?: string; onPick: () => void }) {
+  return (
+    <button type="button" className="sh-row" data-row="1" data-testid={`sheet-${p.id}`} onClick={p.onPick}>
+      <span className="sh-label">{p.label}</span>
+      {p.value && <span className="sh-value">{p.value}</span>}
+    </button>
+  )
+}
+
+/** An empty list. */
+export function SheetEmpty() {
+  return <p className="sh-empty">_</p>
+}
+
+/** The short list: export, import, snapshots, wire. A list, never a settings app. */
+function Settings() {
+  const vault = useVault()
+  const defs = SETTINGS.flatMap((id) => ACTIONS.filter((a) => a.id === id))
+  return (
+    <SheetFrame kind="settings" name={SHEET_NAME.settings} title="settings">
+      {defs.length ? defs.map((def) => <SheetRow key={def.id} id={def.id} label={def.label} value={SETTING_VALUE[def.id]?.(vault)} onPick={() => vault.run(def.id)} />) : <SheetEmpty />}
+    </SheetFrame>
+  )
+}
+
+/** One view per kind; each later task adds its own. */
+// oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
+export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
+  settings: Settings,
+}
+
+/** The sheet while one is open; it gives focus back to whatever had it when it closes. */
+export function SideSheet() {
+  const { ui } = useVault()
+  const view = ui.sheet
+  const shown = view != null
+  const was = useRef(false)
+  const opener = useRef<HTMLElement | null>(null)
+
+  // A layout effect, so it reads focus before the frame's own (passive) effect moves it in.
+  useLayoutEffect(() => {
+    const before = was.current
+    was.current = shown
+    if (!before && shown) {
+      const had = document.activeElement
+      opener.current = had instanceof HTMLElement && had !== document.body ? had : null
+    } else if (before && !shown) {
+      const back = opener.current?.isConnected ? opener.current : null
+      opener.current = null
+      // Only the focus the sheet took away with it: a press on a row or card that closed it keeps its own.
+      const now = document.activeElement
+      if (now && now !== document.body) return
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
+    }
+  }, [shown])
+
+  if (!view) return null
+  const View = VIEWS[view.kind]
+  if (View) return <View key={view.kind} view={view} />
+  return (
+    <SheetFrame key={view.kind} kind={view.kind} name={SHEET_NAME[view.kind]} title={view.kind}>
+      <SheetEmpty />
+    </SheetFrame>
+  )
+}

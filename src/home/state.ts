@@ -20,6 +20,9 @@ export type Edit =
 
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 
+/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card. */
+export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number }
+
 export type Ui = {
   face: Face
   zone: Zone
@@ -39,6 +42,8 @@ export type Ui = {
   picker: number | null
   confirm: { id: number; count: number } | null
   say: Say | null
+  /** The slide-in sheet, where the task card slides in; never open with it. */
+  sheet: SheetView | null
 }
 
 export const INITIAL_UI: Ui = {
@@ -55,6 +60,7 @@ export const INITIAL_UI: Ui = {
   picker: null,
   confirm: null,
   say: null,
+  sheet: null,
 }
 
 export type UiEvent =
@@ -72,9 +78,11 @@ export type UiEvent =
   | { type: 'picker'; id: number | null }
   | { type: 'confirm'; confirm: Ui['confirm'] }
   | { type: 'say'; say: Say | null }
+  /** A view opens the sheet and closes the task card; null closes it. */
+  | { type: 'sheet'; sheet: SheetView | null }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
   | { type: 'settle'; doc: Doc }
-  /** Back out one level: confirm or menu → edit → picker → drawer → line → cwd. */
+  /** Back out one level: confirm or menu → edit → picker → task card or sheet → line → cwd. */
   | { type: 'escape' }
 
 const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
@@ -91,7 +99,7 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
       return { ...ui, cwd: e.id }
     case 'open':
-      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer' }
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null }
     case 'fold': {
       const has = ui.folded.includes(e.id)
       if (has === e.folded) return ui
@@ -111,6 +119,8 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return { ...ui, confirm: e.confirm }
     case 'say':
       return { ...ui, say: e.say }
+    case 'sheet':
+      return e.sheet ? { ...ui, sheet: e.sheet, open: null, zone: ui.face } : { ...ui, sheet: null }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':
@@ -122,7 +132,7 @@ function escape(ui: Ui): Ui {
   if (ui.confirm || ui.menu) return { ...ui, confirm: null, menu: null }
   if (ui.edit) return { ...ui, edit: null }
   if (ui.picker != null) return { ...ui, picker: null }
-  if (ui.open != null) return { ...ui, open: null, zone: ui.face }
+  if (ui.open != null || ui.sheet) return { ...ui, open: null, sheet: null, zone: ui.face }
   if (ui.line) return { ...ui, line: '' }
   if (ui.cwd != null) return { ...ui, cwd: null }
   return ui
@@ -152,6 +162,7 @@ function settle(ui: Ui, doc: Doc): Ui {
   if (ui.picker != null && !has(ui.picker)) drop('picker', null)
   if (ui.confirm && !has(ui.confirm.id)) drop('confirm', null)
   if (ui.menu && ui.menu.id != null && !has(ui.menu.id)) drop('menu', null)
+  if (ui.sheet?.kind === 'report' && !has(ui.sheet.id)) drop('sheet', null)
   const folded = ui.folded.filter(has)
   if (folded.length !== ui.folded.length) drop('folded', folded)
   return changed ? next : ui

@@ -8,13 +8,14 @@ import { setHover } from './hover'
 import { Menu } from './Menu'
 import { Picker } from './Picker'
 import { Prompt } from './Prompt'
+import { SideSheet } from './Sheet'
 import { Spine } from './Spine'
 import { useVault, useVaultSession, VaultContext } from './useVault'
 
 /*
  * The frame: spine | directory | board, the prompt line across the foot, the
- * drawer over the right edge. Which side is open is `ui.face`; the swap is
- * CSS (home.css) on data-face.
+ * drawer (or the sheet, never both) over the right edge. Which side is open
+ * is `ui.face`; the swap is CSS (home.css) on data-face.
  */
 
 /** Actions whose direction comes from the key that was pressed. */
@@ -99,16 +100,17 @@ function Frame() {
     return () => window.removeEventListener('keydown', onKey)
   }, [latest, run, send])
 
-  // With the task card open, a press on a row or card outside it closes the card first, then does what it does: the keys follow the click.
+  // With the task card or the sheet open, a press on a row or card outside it closes it first, then does what it does: the keys follow the click.
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const at = e.target instanceof Element ? e.target : null
-      if (latest().ui.open == null || !at || at.closest('[data-testid="drawer"]')) return
+      const { open, sheet } = latest().ui
+      if ((open == null && sheet == null) || !at || at.closest('[data-testid="drawer"], [data-testid="sheet"]')) return
       if (!at.closest('[data-testid^="row-"], [data-card]')) return
       // Blur first, so a field in the card saves what was typed as it would on any other click (a refused one writes nothing and frees the keys).
       const field = document.activeElement
-      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"]')) field.blur()
-      send({ type: 'open', id: null })
+      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"], [data-testid="sheet"]')) field.blur()
+      send(open != null ? { type: 'open', id: null } : { type: 'sheet', sheet: null })
     }
     document.addEventListener('pointerdown', onDown, true)
     return () => document.removeEventListener('pointerdown', onDown, true)
@@ -137,6 +139,7 @@ function Frame() {
         <Prompt />
       </div>
       <Drawer />
+      <SideSheet />
       <Menu />
       <Picker />
     </div>

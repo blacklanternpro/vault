@@ -23,7 +23,30 @@ describe('INITIAL_UI', () => {
       picker: null,
       confirm: null,
       say: null,
+      sheet: null,
     })
+  })
+})
+
+describe('the sheet', () => {
+  const s = run(INITIAL_UI, { type: 'open', id: 2 }, { type: 'sheet', sheet: { kind: 'settings' } })
+  it('a sheet closes the task card and a task card closes the sheet: never both', () => {
+    expect(s).toMatchObject({ sheet: { kind: 'settings' }, open: null, zone: 'board' })
+    expect(reduce(s, { type: 'open', id: 2 })).toMatchObject({ sheet: null, open: 2, zone: 'drawer' })
+    const tree = run(INITIAL_UI, { type: 'face', face: 'tree' }, { type: 'open', id: 8 }, { type: 'sheet', sheet: { kind: 'settings' } })
+    expect(tree).toMatchObject({ sheet: { kind: 'settings' }, open: null, zone: 'tree' })
+    expect(reduce(s, { type: 'sheet', sheet: null }).sheet).toBeNull()
+  })
+  it('escape closes it at the task card’s level, before the line and cwd', () => {
+    expect(reduce({ ...s, line: 'hero', cwd: 1 }, { type: 'escape' })).toMatchObject({ sheet: null, line: 'hero', cwd: 1 })
+    const menu = reduce(s, { type: 'menu', menu: { id: 8, x: -1, y: -1 } })
+    expect(reduce(menu, { type: 'escape' })).toMatchObject({ menu: null, sheet: { kind: 'settings' } })
+  })
+  it('settle closes a report sheet whose row went, and leaves the rest', () => {
+    const r = reduce(INITIAL_UI, { type: 'sheet', sheet: { kind: 'report', id: 8 } })
+    expect(reduce(r, { type: 'settle', doc: removeNode(seedDoc(), 8) }).sheet).toBeNull()
+    expect(reduce(r, { type: 'settle', doc: seedDoc() }).sheet).toEqual({ kind: 'report', id: 8 })
+    expect(reduce(s, { type: 'settle', doc: removeNode(seedDoc(), 8) })).toBe(s)
   })
 })
 

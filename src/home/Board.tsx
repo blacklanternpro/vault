@@ -132,23 +132,24 @@ const CLEAR = 24
 const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
 
 /**
- * While the task card is open over the open board, the lanes make room for it
- * (a sheet's width of padding on the right) and the opened card is scrolled
- * clear of it; when it closes, the lanes scroll back to where they were and
- * the room goes. True while the room is kept.
+ * While the task card or the sheet is open over the open board, the lanes
+ * make room for it (a sheet's width of padding on the right) and an opened
+ * card is scrolled clear of it; when it closes, the lanes scroll back to where
+ * they were and the room goes. One swapped for the other keeps the same room.
+ * True while the room is kept.
  */
-function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, face: 'board' | 'tree'): boolean {
-  const over = open != null && face === 'board'
+function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, sheet: boolean, face: 'board' | 'tree'): boolean {
+  const over = (open != null || sheet) && face === 'board'
   const [room, setRoom] = useState(over)
   const was = useRef<{ left: number; top: number } | null>(null)
   if (over && !room) setRoom(true)
 
-  // Opened: remember where the lanes were, then bring the card out from under the sheet.
+  // Opened: remember where the lanes were, then bring the card (when one was opened) out from under the sheet.
   useLayoutEffect(() => {
     const box = scroller.current
     if (!over || !box) return
     if (was.current == null) was.current = { left: box.scrollLeft, top: box.scrollTop }
-    const el = box.querySelector<HTMLElement>(`[data-card="${open}"]`)
+    const el = open == null ? null : box.querySelector<HTMLElement>(`[data-card="${open}"]`)
     if (!el) return
     const r = el.getBoundingClientRect()
     const view = box.getBoundingClientRect()
@@ -183,7 +184,7 @@ export function Board() {
   const lanesRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { cwd, cursor } = ui
-  const room = useRoomForSheet(scrollRef, ui.open, ui.face)
+  const room = useRoomForSheet(scrollRef, ui.open, ui.sheet != null, ui.face)
 
   const lanes = useMemo(() => {
     const out = {} as Record<BoardLane, ViewGroup[]>

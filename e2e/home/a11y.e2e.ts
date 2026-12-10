@@ -84,6 +84,13 @@ const SCREENS: Screen[] = [
       await expect(page.getByTestId('picker')).toBeVisible()
     },
   },
+  {
+    name: 'settings sheet open',
+    open: async (page) => {
+      await page.getByTestId('cog').click()
+      await expect(page.getByTestId('sheet')).toBeVisible()
+    },
+  },
 ]
 
 async function ready(page: Page) {

@@ -4,9 +4,10 @@ import { useVault, type Vault } from './useVault'
 /*
  * The icon spine: 52px, icons only (no numbers, no labels), each with a full
  * accessible name. Top to foot: the top (`cd ~`), find, inbox, tonight,
- * dusted; at the foot, the keys sheet and the old board. An icon is white
- * while its place is active: dusted from the state; find, inbox and tonight
- * from where focus sits (home.css, :has()).
+ * dusted; at the foot, the keys sheet, settings (the cog) and the old board.
+ * An icon is white while its place is active: dusted from the state; find,
+ * inbox and tonight from where focus sits (home.css, :has()); the cog while
+ * the settings sheet is open (sheet.css).
  */
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -88,6 +89,12 @@ const Icons = memo(function Icons({ dusted, run, exec, send }: { dusted: boolean
           <circle cx="10" cy="10" r="6.5" />
           <path d="M8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5" />
           <path d="M10 14h.01" />
+        </Icon>
+      </button>
+      <button type="button" className="spine-btn" data-testid="cog" data-to="settings" aria-label="Settings" onClick={() => run('settings')}>
+        <Icon>
+          <path d="M8.7 4.8L8.9 2.5L11.1 2.5L11.3 4.8A5.4 5.4 0 0 1 12.8 5.4L14.6 3.9L16.1 5.4L14.6 7.2A5.4 5.4 0 0 1 15.2 8.7L17.5 8.9L17.5 11.1L15.2 11.3A5.4 5.4 0 0 1 14.6 12.8L16.1 14.6L14.6 16.1L12.8 14.6A5.4 5.4 0 0 1 11.3 15.2L11.1 17.5L8.9 17.5L8.7 15.2A5.4 5.4 0 0 1 7.2 14.6L5.4 16.1L3.9 14.6L5.4 12.8A5.4 5.4 0 0 1 4.8 11.3L2.5 11.1L2.5 8.9L4.8 8.7A5.4 5.4 0 0 1 5.4 7.2L3.9 5.4L5.4 3.9L7.2 5.4A5.4 5.4 0 0 1 8.7 4.8z" />
+          <circle cx="10" cy="10" r="2.2" />
         </Icon>
       </button>
       <a className="spine-btn" href="/classic/" aria-label="Open the old board">

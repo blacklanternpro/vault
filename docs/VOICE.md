@@ -281,6 +281,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
+| spine: settings (the cog, icon only) | `Settings` | same |
 | spine: old board (link to `/classic/`) | `Open the old board` | same |
 | tucked directory's ground | `Open the directory` | same |
 | tucked board's ground | `Open the board` | same |
@@ -294,6 +295,10 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
+| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the sheet's close | drawn `x`; name `Close the sheet` | same |
+| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`), each once its action is in | same |
+| a sheet with an empty list | `_` | same |
 | right-click menu rows | the ACTIONS.md verb column (`rename`, `delete`, `move` …), the first key on the right | same |
 | move picker | `Move to` (the list too) | same |
 | move picker input | `Move NAV RESTRUCTURE to` (the real title) | same |

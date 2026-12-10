@@ -768,6 +768,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
+  { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
 ]
 
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
@@ -799,7 +800,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
@@ -810,8 +811,8 @@ export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
 
 function fits(focus: ActionDef['focus'], ui: Ui): boolean {
   if (focus === 'all') return true
-  // A text field, the prompt line, a menu, the picker or the confirm takes every other key.
-  if (ui.edit != null || ui.zone === 'prompt' || ui.menu != null || ui.picker != null || ui.confirm != null) return false
+  // A text field, the prompt line, a menu, the sheet, the picker or the confirm takes every other key.
+  if (ui.edit != null || ui.zone === 'prompt' || ui.menu != null || ui.sheet != null || ui.picker != null || ui.confirm != null) return false
   if (focus === 'any') return true
   if (focus === 'field') return ui.zone === 'tree' || ui.zone === 'board' || ui.zone === 'drawer'
   return ui.zone === focus

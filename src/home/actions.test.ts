@@ -41,7 +41,7 @@ describe('the registry', () => {
   it('holds this slice and nothing twice', () => {
     const ids = ACTIONS.map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const id of ['focus-project', 'set-start', 'set-body', 'set-prompt', 'cowork', 'copy-prompt', 'cursor-move', 'ls-a', 'help']) expect(ids).toContain(id)
+    for (const id of ['focus-project', 'set-start', 'set-body', 'set-prompt', 'cowork', 'copy-prompt', 'cursor-move', 'ls-a', 'help', 'settings']) expect(ids).toContain(id)
     for (const id of LATER) expect(ids).not.toContain(id)
   })
   it('perform refuses an id it does not know', () => {
@@ -496,6 +496,22 @@ describe('actionForKey', () => {
     expect(pick(key('3'), { cursor: 8 })).toBe('set-active')
     expect(pick(key('C', { shiftKey: true }), { cursor: 8 })).toBe('cowork')
     expect(pick(key('x'), { cursor: 1, face: 'tree', zone: 'tree' })).toBe('delete')
+  })
+})
+
+describe('the sheet', () => {
+  it('settings opens the sheet on the short list; `,` is its key, and it is no row action', () => {
+    expect(perform('settings', ctx()).ui).toEqual([{ type: 'sheet', sheet: { kind: 'settings' } }])
+    expect(actionForKey(key(','), ctx())?.id).toBe('settings')
+    expect(actionForKey(key(','), ctx(seedDoc(), { cursor: 8, open: 8, zone: 'drawer' }))?.id).toBe('settings')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('settings')
+  })
+  it('an open sheet has the keys: only the all-focus ones pass', () => {
+    const under = ctx(seedDoc(), { cursor: 8, zone: 'tree', sheet: { kind: 'settings' } })
+    expect(actionForKey(key('d'), under)).toBeUndefined() // the sheet has the keys
+    expect(actionForKey(key(','), under)).toBeUndefined()
+    expect(actionForKey(key('?', { shiftKey: true }), under)).toBeUndefined()
+    expect(actionForKey(key('k', { ctrlKey: true }), under)?.id).toBe('palette')
   })
 })
 
