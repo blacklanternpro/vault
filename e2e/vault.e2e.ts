@@ -19,7 +19,7 @@ const filter = async (page: Page, words: string) => {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/classic/')
   await expect(page.getByTestId('board')).toBeVisible()
 })
 
@@ -263,7 +263,7 @@ test.describe('persistence', () => {
       )
     })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect(page.getByText(/Brought across 3 items and 1 notes/)).toBeVisible()
     await expect(card(page, 10)).toContainText('MY REAL TASK')
     expect(await laneOfCard(page, 10)).toBe('rnd')
@@ -281,7 +281,7 @@ test.describe('persistence', () => {
       localStorage.setItem('vault:doc', '{"app":"vault","doc":{"nodes":[{"id":1,')
     })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect(page.getByText(/couldn't be read/)).toBeVisible()
     await expect(card(page, 2)).toContainText('FROM SNAPSHOT')
     const parked = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vault:unreadable:')).length)
@@ -308,8 +308,8 @@ test.describe('persistence', () => {
   test('two tabs stay in step', async ({ context }) => {
     const a = await context.newPage()
     const b = await context.newPage()
-    await a.goto('/')
-    await b.goto('/')
+    await a.goto('/classic/')
+    await b.goto('/classic/')
     await card(a, 13).click()
     await a.getByTestId('drawer-urgent').click()
     await expect(card(b, 13)).toContainText('URGENT')
@@ -333,8 +333,8 @@ test.describe('second review', () => {
   test("Ctrl+Z in one tab does not undo the other tab's work", async ({ context }) => {
     const a = await context.newPage()
     const b = await context.newPage()
-    await a.goto('/')
-    await b.goto('/')
+    await a.goto('/classic/')
+    await b.goto('/classic/')
     await card(a, 8).focus()
     await a.keyboard.press('Delete')
     await expect(card(b, 8)).toHaveCount(0)

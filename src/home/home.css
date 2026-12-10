@@ -1,0 +1,235 @@
+/*
+ * The home's frame and tokens. Values from the plan's Global Constraints and
+ * docs/superpowers/specs/mocks/round3-live.dc.html. Plain CSS, no Tailwind;
+ * every home stylesheet together stays under 1,200 lines.
+ */
+
+.home {
+  --ground: #e7e9ed;
+  --sheet: #fffffe;
+  --ink: #16181d;
+  --night: #111318; /* the spine and the prompt line */
+  --line: #7b808a;
+  --claude: #0b5fe0;
+  --late: #c4291d;
+  --active: #0b6337;
+  --rnd: #6b3fd4;
+  --mark: #ffe27a; /* search marks only */
+  --quiet: #565b66;
+  --edge: #dfe2e8;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --plaque: 'Sofia Sans Semi Condensed Variable', 'Public Sans Variable', sans-serif;
+  --sans: 'Public Sans Variable', system-ui, sans-serif;
+  /* The swap. */
+  --t: 0.6s cubic-bezier(0.22, 0.8, 0.2, 1);
+  --spine: 52px;
+  --dir-tucked: 300px;
+  --brd-tucked: 292px;
+  --prompt: 38px;
+
+  position: relative;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+
+html,
+body {
+  margin: 0;
+  background: #e7e9ed;
+}
+
+.home button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.home :focus-visible {
+  outline: 2px solid var(--claude);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ spine */
+
+.spine {
+  flex: none;
+  width: var(--spine);
+  box-sizing: border-box;
+  padding: 14px 8px;
+  background: var(--night);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.spine-top {
+  width: 30px;
+  height: 30px;
+  margin: 3px 0 13px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #25282f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #5b9bff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spine-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #aeb3bc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s, background 0.15s;
+}
+
+.spine-btn:hover {
+  color: #ffffff;
+  background: #25282f;
+}
+
+.spine-foot {
+  margin-top: auto;
+}
+
+/* ------------------------------------------------------- panes and swap */
+
+.home-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.dir,
+.brd {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: width var(--t);
+}
+
+.dir {
+  width: var(--dir-tucked);
+  padding: 16px 18px;
+  background: var(--sheet);
+  border-right: 1px solid var(--edge);
+}
+
+.brd {
+  width: calc(100% - var(--dir-tucked));
+  padding: 16px 20px;
+}
+
+[data-face='tree'] .dir {
+  width: calc(100% - var(--brd-tucked));
+}
+
+[data-face='tree'] .brd {
+  width: var(--brd-tucked);
+}
+
+/* The tucked side's ground: a click anywhere that is not live opens it. */
+.ground {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: 0;
+  padding: 0;
+  background: none;
+  display: none;
+}
+
+[data-face='board'] .dir .ground,
+[data-face='tree'] .brd .ground {
+  display: block;
+}
+
+.home[data-drag='1'] .ground {
+  display: none;
+}
+
+/* Names, cards and handles on the tucked side stay live above its ground. */
+.home .live {
+  position: relative;
+  z-index: 6;
+}
+
+/* ------------------------------------------------------------ prompt line */
+
+.prompt {
+  flex: none;
+  height: var(--prompt);
+  box-sizing: border-box;
+  padding: 0 8px 0 16px;
+  background: var(--night);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.prompt:focus-within {
+  box-shadow: inset 0 2px 0 #5b9bff;
+}
+
+.prompt input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #ffffff;
+  font: inherit;
+  caret-color: #5b9bff;
+}
+
+/* --------------------------------------------------- drawer, menu, picker */
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--prompt);
+  width: 420px;
+  z-index: 20;
+  background: var(--sheet);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home {
+    --t: 0s;
+  }
+
+  .home *,
+  .home *::before,
+  .home *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

@@ -1,0 +1,103 @@
+import { useEffect } from 'react'
+import { actionForKey } from './actions'
+import { Board } from './Board'
+import { Directory } from './Directory'
+import { Drawer } from './Drawer'
+import { setHover } from './hover'
+import { Menu } from './Menu'
+import { Picker } from './Picker'
+import { Prompt } from './Prompt'
+import { Spine } from './Spine'
+import { useVault, useVaultSession, VaultContext } from './useVault'
+
+/*
+ * The frame: spine | directory | board, the prompt line across the foot, the
+ * drawer over the right edge. Which side is open is `ui.face`; the swap is
+ * CSS (home.css) on data-face.
+ */
+
+/** Actions whose direction comes from the key that was pressed. */
+const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove'])
+
+declare global {
+  interface Window {
+    /** e2e only (localStorage vault:test = 1): drive a piece a spec does not own. */
+    __vault?: Pick<ReturnType<typeof useVault>, 'exec' | 'send' | 'run'> & { setHover: typeof setHover }
+  }
+}
+
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+
+export function Home() {
+  const vault = useVaultSession()
+  return (
+    <VaultContext.Provider value={vault}>
+      <Frame />
+    </VaultContext.Provider>
+  )
+}
+
+function Frame() {
+  const vault = useVault()
+  const { ui, run, exec, send, ctx: latest } = vault
+
+  // One key listener for the whole home. It reads the session as it is now, not as the last frame drew it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      const ctx = latest()
+      const palette = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
+      if (typing(e.target) && !palette) return
+      if (ctx.ui.confirm) {
+        // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
+        const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null
+        if (answer) {
+          e.preventDefault()
+          run('rm-r-folder', { id: ctx.ui.confirm.id, text: answer })
+        }
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        send({ type: 'escape' })
+        return
+      }
+      const def = actionForKey(e, ctx)
+      if (!def) return
+      e.preventDefault()
+      if (BY_KEY.has(def.id)) run(def.id, { text: e.key })
+      else run(def.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [latest, run, send])
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('vault:test') !== '1') return
+    } catch {
+      return
+    }
+    window.__vault = { exec, send, run, setHover }
+    return () => {
+      delete window.__vault
+    }
+  }, [exec, send, run])
+
+  return (
+    <div className="home" data-testid="home" data-face={ui.face} data-drag="0">
+      <Spine />
+      <div className="home-main">
+        <div className="home-panes">
+          <Directory />
+          <Board />
+        </div>
+        <Prompt />
+      </div>
+      <Drawer />
+      <Menu />
+      <Picker />
+    </div>
+  )
+}

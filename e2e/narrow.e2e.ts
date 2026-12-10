@@ -54,7 +54,7 @@ for (const size of SIZES) {
     test.use({ viewport: size })
 
     test.beforeEach(async ({ page }) => {
-      await page.goto('/')
+      await page.goto('/classic/')
       await expect(page.getByTestId('board')).toBeVisible()
     })
 

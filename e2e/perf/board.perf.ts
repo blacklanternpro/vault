@@ -86,7 +86,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function open(page: Page): Promise<number> {
-  await page.goto('/')
+  await page.goto('/classic/')
   const at = await page.evaluate(() => (window as unknown as { __ready: Promise<number> }).__ready)
   await expect(page.getByTestId('board')).toBeVisible()
   return at

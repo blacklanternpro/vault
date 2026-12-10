@@ -1,0 +1,337 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { markSeen } from '../model/doc'
+import { runShell, type ShellResult } from '../model/shell'
+import { DOC_KEY, load, save, subscribe } from '../model/store'
+import type { Doc } from '../model/types'
+import { useBridge } from '../shell/useBridge'
+import { useHistory } from '../shell/useHistory'
+import { isoToday } from '../shell/time'
+import { perform, type Ctx, type Outcome, type Target } from './actions'
+import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
+
+/*
+ * The home's session: the doc (with its undo history, its save and the other
+ * writers: other tabs and the PC helper's bridge) and the UI state. Every UI
+ * component reads it through useVault() and changes things only through
+ * run(action, target) or exec(line); nothing else writes the doc.
+ */
+
+export type Vault = {
+  doc: Doc
+  ui: Ui
+  /** Today, ISO YYYY-MM-DD in local time; rolls over at midnight. */
+  today: string
+  /** Performs one action from the registry and applies what it returns. */
+  run: (id: string, target?: Target) => void
+  /** Runs one prompt line (home mode, in the current folder) and applies what it returns. */
+  exec: (line: string) => void
+  send: (e: UiEvent) => void
+  canUndo: boolean
+  canRedo: boolean
+  /** The latest doc and ui, ahead of the render: for key and drag handlers that must not act on a stale frame. */
+  ctx: () => Ctx
+}
+
+export const VaultContext = createContext<Vault | null>(null)
+
+export function useVault(): Vault {
+  const vault = useContext(VaultContext)
+  if (!vault) throw new Error('useVault outside <Home>')
+  return vault
+}
+
+/** What the home keeps between visits besides the doc. */
+const HOME_KEY = 'vault:home'
+
+function readFolded(): number[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HOME_KEY) ?? 'null') as { folded?: unknown } | null
+    const list = raw?.folded
+    return Array.isArray(list) ? list.filter((n): n is number => Number.isInteger(n)) : []
+  } catch {
+    return []
+  }
+}
+
+function writeFolded(folded: readonly number[]) {
+  try {
+    localStorage.setItem(HOME_KEY, JSON.stringify({ folded }))
+  } catch {
+    /* folds are a nicety; a refused write loses nothing else */
+  }
+}
+
+/** Today, re-read just after each midnight. */
+function useToday(): string {
+  const [today, setToday] = useState(() => isoToday())
+  useEffect(() => {
+    const now = new Date()
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    const t = window.setTimeout(() => setToday(isoToday()), midnight.getTime() - now.getTime() + 50)
+    return () => window.clearTimeout(t)
+  }, [today])
+  return today
+}
+
+/** Only a Cowork link is followed; anything else an outcome names stays where it is. */
+function follow(link: string) {
+  if (!link.startsWith('claude://')) return
+  document.querySelector('[data-testid="home"]')?.setAttribute('data-last-link', link)
+  window.location.href = link
+}
+
+function copy(text: string) {
+  void navigator.clipboard?.writeText(text).catch(() => undefined)
+}
+
+/** Called once, in Home. */
+export function useVaultSession(): Vault {
+  const [boot] = useState(load)
+  const history = useHistory(boot.doc)
+  const doc = history.doc
+  const today = useToday()
+  const [holdSave, setHoldSave] = useState(Boolean(boot.holdSave))
+
+  /* ------------------------------------------------------------- ui state */
+
+  const [ui, setUi] = useState<Ui>(() => ({
+    ...INITIAL_UI,
+    folded: readFolded(),
+    say: boot.notice
+      ? {
+          text: boot.notice,
+          code: 1,
+          act: boot.holdSave
+            ? {
+                label: 'save over it',
+                run: () => {
+                  setHoldSave(false)
+                  send({ type: 'say', say: null })
+                },
+              }
+            : undefined,
+        }
+      : null,
+  }))
+  /** Always the latest ui, ahead of the render, so several events in one handler compose. */
+  const uiRef = useRef(ui)
+  const send = useCallback((e: UiEvent) => {
+    const next = reduce(uiRef.current, e)
+    if (next === uiRef.current) return
+    uiRef.current = next
+    setUi(next)
+  }, [])
+
+  useEffect(() => writeFolded(ui.folded), [ui.folded])
+
+  /** What is already on disk, so a doc that came from another tab is not written straight back. */
+  // An untouched seed is not written; a migrated or recovered board is, so the next load reads it directly.
+  const lastSaved = useRef(boot.origin === 'saved' || boot.origin === 'seed' ? JSON.stringify(boot.doc) : '')
+  const seenAt = useRef(0)
+
+  /* ---------------------------------------------------------- persistence */
+
+  useEffect(() => {
+    if (holdSave) return
+    const json = JSON.stringify(doc)
+    if (json === lastSaved.current) return
+    const ok = save(doc)
+    if (ok) lastSaved.current = json
+    else send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
+  }, [doc, holdSave, send])
+
+  const { adopt, amend } = history
+  useEffect(
+    () =>
+      subscribe((remote) => {
+        lastSaved.current = JSON.stringify(remote)
+        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack.
+        adopt(remote)
+      }),
+    [adopt],
+  )
+
+  /* -------------------------------------------------------- last seen */
+  /*
+   * Leaving stamps the board as seen, synchronously: bookkeeping, not an edit,
+   * so no undo step, and an untouched seed is still not written over a save
+   * that is not there yet.
+   */
+  useEffect(() => {
+    const mark = () => {
+      const t = Date.now()
+      if (t - seenAt.current < 1000) return
+      if (boot.origin === 'seed' && lastSaved.current === JSON.stringify(boot.doc)) return
+      try {
+        if (localStorage.getItem(DOC_KEY) == null) return
+      } catch {
+        return
+      }
+      seenAt.current = t
+      const next = markSeen(history.ref.current, t)
+      if (!holdSave) {
+        const json = JSON.stringify(next)
+        if (save(next)) lastSaved.current = json
+      }
+      amend(next)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') mark()
+    }
+    window.addEventListener('pagehide', mark)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', mark)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [amend, boot, history.ref, holdSave])
+
+  /* ------------------------------------------------------------ the bridge */
+
+  /** The say the bridge put up last, so `retract` and `restore` touch only that one. */
+  const bridgeSay = useRef<Say | null>(null)
+  useBridge({
+    doc,
+    live: history.ref,
+    // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
+    adopt: (d, how) => {
+      lastSaved.current = ''
+      if (how.undoable) history.replace(d)
+      else history.adopt(d)
+      const moved = how.remapped
+      if (!moved?.size) return
+      // Both sides minted the same new id; yours moved. Follow it wherever the ui holds it.
+      const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
+      const cur = uiRef.current
+      if (cur.cursor !== to(cur.cursor)) send({ type: 'cursor', id: to(cur.cursor) })
+      if (cur.open != null && cur.open !== to(cur.open)) send({ type: 'open', id: to(cur.open) })
+      if (cur.cwd !== to(cur.cwd)) send({ type: 'cwd', id: to(cur.cwd), doc: d })
+      const e = cur.edit
+      if (e) {
+        if (e.kind === 'new') {
+          const parent = to(e.parent)
+          const before = to(e.before)
+          if (parent !== e.parent || before !== e.before) send({ type: 'edit', edit: { ...e, parent, before } })
+        } else if (moved.has(e.id)) send({ type: 'edit', edit: { ...e, id: moved.get(e.id)! } })
+      }
+    },
+    restore: (d) => {
+      history.commit(d)
+      if (uiRef.current.say === bridgeSay.current) send({ type: 'say', say: null })
+    },
+    redo: () => history.redo(),
+    notify: (text, action) => {
+      const say: Say = { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) }
+      bridgeSay.current = say
+      send({ type: 'say', say })
+    },
+    // The board moved on: the words stand, the action goes.
+    retract: () => {
+      const say = uiRef.current.say
+      if (!say || say !== bridgeSay.current || !say.act) return
+      const kept: Say = { text: say.text, code: say.code }
+      bridgeSay.current = kept
+      send({ type: 'say', say: kept })
+    },
+  })
+
+  /* ------------------------------------------------------------- settle */
+
+  // Whatever points at a row that went (deleted, undone, another writer) is dropped.
+  useEffect(() => send({ type: 'settle', doc }), [doc, send])
+
+  /* ------------------------------------------------------------ applying */
+
+  const { commit, undo, redo } = history
+  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now() }), [history.ref, today])
+
+  /** Puts a doc on the undo stack; true when it changed anything. */
+  const put = useCallback(
+    (next: Doc | undefined): boolean => {
+      if (!next || next === history.ref.current) return false
+      commit(next)
+      return true
+    },
+    [commit, history.ref],
+  )
+
+  /** The say after a change: its `undo` takes back that change, while nothing has happened since. */
+  const sayWithUndo = useCallback(
+    (say: Say, after: Doc): Say => ({
+      ...say,
+      act: say.act ?? {
+        label: 'undo',
+        run: () => {
+          if (history.ref.current === after) undo()
+          send({ type: 'say', say: null })
+        },
+      },
+    }),
+    [history.ref, send, undo],
+  )
+
+  const back = useCallback(
+    (way: 'undo' | 'redo') => {
+      const moved = way === 'undo' ? undo() : redo()
+      if (!moved && way === 'undo') send({ type: 'say', say: { text: 'nothing to undo.', code: 1 } })
+    },
+    [redo, send, undo],
+  )
+
+  const apply = useCallback(
+    (out: Outcome) => {
+      if (out.history) back(out.history)
+      const changed = put(out.doc)
+      out.ui?.forEach(send)
+      if (out.copy != null) copy(out.copy)
+      if (out.open) follow(out.open)
+      if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
+    },
+    [back, history.ref, put, sayWithUndo, send],
+  )
+
+  const run = useCallback((id: string, target?: Target) => apply(perform(id, ctx(), target)), [apply, ctx])
+
+  const exec = useCallback(
+    (line: string) => {
+      const c = ctx()
+      const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true })
+      // A delete goes through the home's own delete, which moves the cursor off what went.
+      if (r.remove != null) {
+        const out = perform('rm-r-folder', c, { id: r.remove, text: 'y' })
+        apply({ ...out, say: { text: r.text, code: r.code } })
+        return
+      }
+      const changed = put(r.doc)
+      const now = history.ref.current
+      if (r.cwd !== undefined) send({ type: 'cwd', id: r.cwd, doc: now })
+      if (r.select != null) send({ type: 'cursor', id: r.select })
+      if (r.open != null) send({ type: 'open', id: r.open })
+      const fx = r.effect
+      if (fx) {
+        if (fx.kind === 'pivot') send({ type: 'face', face: uiRef.current.face === 'board' ? 'tree' : 'board' })
+        else if (fx.kind === 'undo' || fx.kind === 'redo') back(fx.kind)
+        else if (fx.kind === 'close') send({ type: 'open', id: null })
+        else if (fx.kind === 'dusted') send({ type: 'dusted', show: !uiRef.current.dusted })
+        else if (fx.kind === 'fold') send({ type: 'fold', id: fx.id, folded: fx.folded })
+        else if (fx.kind === 'filter') send({ type: 'line', text: fx.text })
+        else if (fx.kind === 'copy') {
+          copy(fx.text)
+          if (fx.open) follow(fx.open)
+        }
+      }
+      if (r.clear || !r.text) {
+        if (r.clear) send({ type: 'say', say: null })
+        return
+      }
+      const say: Say = { text: r.text, code: r.code }
+      send({ type: 'say', say: changed ? sayWithUndo(say, now) : say })
+    },
+    [apply, back, ctx, history.ref, put, sayWithUndo, send],
+  )
+
+  return useMemo(
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx],
+  )
+}
