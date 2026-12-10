@@ -51,10 +51,12 @@ test('the first five minutes: mouse, keys, undo and reload', async ({ page }) =>
   await page.keyboard.press('Enter')
   const acme = await rowId(page, 'acme')
   await page.keyboard.press('+')
-  await page.getByTestId('field').fill('LANDING PAGE !fri > draft the hero')
+  // Due two days out, whatever day this runs: the weekday's own word, never `tmrw`, `today` or a date a week away.
+  const due = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][(new Date().getDay() + 2) % 7]
+  await page.getByTestId('field').fill(`LANDING PAGE !${due} > draft the hero`)
   await page.keyboard.press('Enter')
   const landing = await rowId(page, 'LANDING PAGE')
-  await expect(row(page, landing)).toContainText(/!(fri|tmrw|today)/) // the due word for friday, relative to today
+  await expect(row(page, landing)).toContainText(`!${due}`)
   await page.keyboard.press('+')
   await page.getByTestId('field').fill('wireframes')
   await page.keyboard.press('Enter')
