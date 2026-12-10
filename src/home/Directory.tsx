@@ -98,7 +98,7 @@ function NewLine({ acts, parent, before, lane, doc }: { acts: Acts; parent: numb
   return (
     <Field
       acts={acts}
-      label={parent == null ? 'new folder name' : 'new row'}
+      label={parent == null ? 'New folder name' : 'New row'}
       onEnter={(text) => acts.run(where, parent == null ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
     />
   )
@@ -141,7 +141,7 @@ function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: 
       key: 'ghost',
       on: false,
       body: (
-        <button type="button" className="dr-ghost live" data-testid={`ghost-${parent}`} aria-label="new row" onClick={() => run(level === 2 ? 'new-task' : 'new-subtask', { parent })}>
+        <button type="button" className="dr-ghost live" data-testid={`ghost-${parent}`} aria-label="New row" onClick={() => run(level === 2 ? 'new-task' : 'new-subtask', { parent })}>
           _
         </button>
       ),

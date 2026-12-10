@@ -54,7 +54,7 @@ test.describe('the directory, open', () => {
     await expect(row(page, 8)).toContainText('[ ]')
     // Every pointer target is at least 24 by 24.
     await row(page, 24).hover()
-    for (const target of [page.getByTestId('new-folder'), page.getByTestId('ghost-1'), row(page, 8).getByRole('checkbox'), row(page, 24).getByRole('button', { name: 'new row' }), row(page, 24).getByRole('button', { name: 'delete' })]) {
+    for (const target of [page.getByTestId('new-folder'), page.getByTestId('ghost-1'), row(page, 8).getByRole('checkbox'), row(page, 24).getByRole('button', { name: 'New row', exact: true }), row(page, 24).getByRole('button', { name: 'Delete LEDGER IMPORT', exact: true })]) {
       const b = (await target.boundingBox())!
       expect(b.width).toBeGreaterThanOrEqual(24)
       expect(b.height).toBeGreaterThanOrEqual(24)
@@ -104,7 +104,7 @@ test.describe('the directory, open', () => {
   test('+ adds a subtask; r renames verbatim; d ticks; x deletes with undo', async ({ page }) => {
     await openDir(page)
     await row(page, 24).hover()
-    await row(page, 24).getByRole('button', { name: 'new row' }).click()
+    await row(page, 24).getByRole('button', { name: 'New row', exact: true }).click()
     await page.keyboard.type('spec it')
     await page.keyboard.press('Enter')
     await expect(row(page, 32)).toContainText('spec it')
@@ -143,7 +143,7 @@ test.describe('the directory, open', () => {
   test('the folder + handle adds a task; a task shows its _ ghost only while the cursor is on it', async ({ page }) => {
     await openDir(page)
     await row(page, 2).hover()
-    await row(page, 2).getByRole('button', { name: 'new row' }).click()
+    await row(page, 2).getByRole('button', { name: 'New row', exact: true }).click()
     await expect(field(page)).toBeFocused()
     await page.keyboard.type('INVOICING')
     await page.keyboard.press('Enter')
@@ -342,7 +342,7 @@ test('Review Focus 2: a 90-character name with no spaces cuts with an ellipsis a
 
   // Tucked, the handles are pinned inside the 300px strip, over the end of the long name; x deletes it.
   await nameOf(page, 14).hover()
-  const x = row(page, 14).getByRole('button', { name: 'delete' })
+  const x = row(page, 14).getByRole('button', { name: `Delete ${long}`, exact: true })
   await expect(x).toBeVisible()
   const strip = (await dir.boundingBox())!
   const xb = (await x.boundingBox())!
