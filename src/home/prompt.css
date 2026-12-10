@@ -39,11 +39,12 @@
   color: #ff8a7a;
 }
 
-/* A held save: its own mark, late-red, until it is answered. The bridge's offer shares it, quiet. */
+/* The bridge's offer: the held save's mark, quiet. */
 .pr-offer {
   color: #aeb3bc;
 }
 
+/* A held save: its own mark, late-red, until it is answered. */
 .pr-held {
   display: flex;
   flex: 0 1 auto;

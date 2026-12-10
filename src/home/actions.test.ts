@@ -602,7 +602,8 @@ describe('the wire', () => {
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('wire')
   })
   it('on and off flip the switch, never the board; what is already so changes nothing', () => {
-    expect(perform('wire', wired(), { text: 'on' })).toEqual({ wire: 'on' })
+    expect(perform('wire', wired(), { text: 'on' })).toEqual({ wire: 'on', say: { text: 'bridge connecting · localhost:7331', code: 0 } })
+    expect(perform('wire', wired({ url: 'http://127.0.0.1:41234' }), { text: 'on' }).say!.text).toBe('bridge connecting · 127.0.0.1:41234')
     expect(perform('wire', wired({ on: true, status: 'online' }), { text: 'on' })).toEqual({ say: { text: 'nothing changed.', code: 0 } })
     expect(perform('wire', wired({ on: true, status: 'online' }), { text: 'off' })).toEqual({ wire: 'off', say: { text: 'bridge off · local only', code: 0 } })
     expect(perform('wire', wired(), { text: 'off' })).toEqual({ say: { text: 'nothing changed.', code: 0 } })

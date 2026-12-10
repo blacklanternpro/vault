@@ -737,8 +737,9 @@ const WIRE_OFF: WireState = { on: false, status: 'off', url: '', token: false }
 
 /**
  * Bare, the wire sheet (the switch is in it, never a bare toggle); `on` and
- * `off` flip the switch; `status` says the line and the token line. VOICE
- * `bridge-off`, `no-change`, `usage-wire`.
+ * `off` flip the switch and say so (`on` says it is connecting, so an old
+ * `bridge off` never stands while it syncs); `status` says the line and the
+ * token line. VOICE `bridge-connecting`, `bridge-off`, `no-change`, `usage-wire`.
  */
 function wire(ctx: Ctx, t: Target): Outcome {
   const w = ctx.wire ?? WIRE_OFF
@@ -747,7 +748,7 @@ function wire(ctx: Ctx, t: Target): Outcome {
   if (how === 'status') return { say: ok(`${wireLine(w)} · ${tokenLine(w)}`) }
   if (how !== 'on' && how !== 'off') return refuse('wire on — or wire off, wire status')
   if ((how === 'on') === w.on) return { say: ok('nothing changed.') }
-  return how === 'on' ? { wire: 'on' } : { wire: 'off', say: ok('bridge off · local only') }
+  return how === 'on' ? { wire: 'on', say: ok(wireLine({ ...w, on: true, status: 'connecting' })) } : { wire: 'off', say: ok('bridge off · local only') }
 }
 
 /** The offer standing on the prompt line is the bridge's `restore mine`. */

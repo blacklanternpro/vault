@@ -7,7 +7,7 @@ import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { isoToday } from '../shell/time'
-import { perform, type Ctx, type Outcome, type Target, type WireState } from './actions'
+import { perform, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
 import { performCall, previewCall } from './commands'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
@@ -273,11 +273,15 @@ export function useVaultSession(): Vault {
     redo: () => history.redo(),
     // A notice with an action (`restore mine`, `redo`) is an offer: its own mark, which the next message does not replace.
     notify: (text, action, notice) => {
-      const say: Say = { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) }
       if (action && notice) {
+        // Answering it takes it down first, so the change it makes does not put its words back.
+        const run = () => {
+          send({ type: 'offer', say: null })
+          action.run()
+        }
         sayAtOffer.current = uiRef.current.say
-        send({ type: 'offer', say })
-      } else send({ type: 'say', say })
+        send({ type: 'offer', say: { text, code: 0, act: { label: action.label, run } } })
+      } else send({ type: 'say', say: { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) } })
     },
     // The board moved on: the offer goes; its words stand as an ordinary say, unless something newer was said since.
     retract: () => {
@@ -294,6 +298,16 @@ export function useVaultSession(): Vault {
   wireRef.current = wire
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+
+  /** The say `wire on` put up (`bridge connecting · HOST`): once the bridge has answered, or not, it is brought up to date. */
+  const connecting = useRef<Say | null>(null)
+  useEffect(() => {
+    const was = connecting.current
+    if (status === 'connecting' || !was) return
+    connecting.current = null
+    // Only while nothing newer stands there (the bridge's own `bridge on`, a refusal, your next message).
+    if (uiRef.current.say === was) send({ type: 'say', say: { text: wireLine(wireRef.current), code: 0 } })
+  }, [status, send])
 
   /* ------------------------------------------------------------- settle */
 
@@ -374,7 +388,10 @@ export function useVaultSession(): Vault {
       if (out.history) back(out.history)
       const changed = out.swap ? swap(out.doc) : put(out.doc)
       out.ui?.forEach(send)
-      if (out.wire) setSettings({ ...settingsRef.current, enabled: out.wire === 'on' })
+      if (out.wire) {
+        setSettings({ ...settingsRef.current, enabled: out.wire === 'on' })
+        connecting.current = out.wire === 'on' ? (out.say ?? null) : null
+      }
       if (out.offer) uiRef.current.offer?.act?.run()
       if (out.file) downloadText(out.file.name, out.file.text, 'application/json')
       if (out.pick) pickFile(out.pick)

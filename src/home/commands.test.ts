@@ -247,7 +247,7 @@ describe('a line that names no row runs its registry action', () => {
   })
   it('wire on and restore mine ask for something (the switch, the offer): not "nothing changed."', () => {
     const wired: Ctx = { ...ctx(), wire: { on: false, status: 'off', url: 'http://localhost:7331', token: false } }
-    expect(performCall({ verb: 'do', action: 'wire', text: 'on' }, wired)).toEqual({ wire: 'on' })
+    expect(performCall({ verb: 'do', action: 'wire', text: 'on' }, wired)).toEqual({ wire: 'on', say: { text: 'bridge connecting · localhost:7331', code: 0 } })
     const offer = { text: "took vault-agent's copy (rev 41)", code: 0 as const, act: { label: 'restore mine', run: () => {} } }
     expect(performCall({ verb: 'do', action: 'restore-mine' }, { ...ctx(), ui: { ...INITIAL_UI, offer } })).toEqual({ offer: 'take' })
     expect(performCall({ verb: 'do', action: 'restore-mine' }, ctx())).toEqual({ say: { text: 'nothing to restore.', code: 1 } })

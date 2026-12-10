@@ -171,7 +171,7 @@ export function Prompt() {
         </span>
       )}
       {ui.offer && (
-        <span className="pr-held pr-offer" data-testid="offer" data-tone={ui.offer.code !== 0 ? 'wr' : undefined} role="status" title={ui.offer.text}>
+        <span className="pr-held pr-offer" data-testid="offer" role="status" title={ui.offer.text}>
           <span className="pr-held-text">{ui.offer.text}</span>
           {ui.offer.act && (
             <button type="button" className="pr-act" onClick={ui.offer.act.run}>

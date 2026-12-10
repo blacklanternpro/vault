@@ -189,7 +189,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line; the wire sheet's state line | `Agent bridge connected` |
 | bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line; the wire sheet's state line | `Agent bridge isn't answering; working locally` |
 | bridge-off | `bridge off · local only` | the bridge is switched off (`wire off`, the switch) | prompt line; the wire sheet's state line | — |
-| bridge-connecting | `bridge connecting · localhost:7331` | switched on, not answered yet | the wire sheet's state line; `wire status` | — |
+| bridge-connecting | `bridge connecting · localhost:7331` | switched on, not answered yet | the prompt line (`wire on`, the switch; brought up to date once the bridge answers or doesn't); the wire sheet's state line; `wire status` | — |
 | token-state | `token saved` · `no token. run vault-agent token (or serve) for the link` | whether a token is saved, never the token | the wire sheet, under the state line; `wire status` | — |
 | wire-status | `bridge on · localhost:7331 · token saved` (the state line, then the token line) | `wire status` | prompt line | — |
 | usage-wire | `wire on — or wire off, wire status` | `wire` with words it does not take | prompt output | — |

@@ -137,6 +137,53 @@ test('the switch in the wire sheet turns sync on; restore mine stays on the line
   await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line'), { timeout: 20_000 }).toBe(false)
   await expect(page.getByTestId('say')).toHaveText(/^restored yours \(\d\d:\d\d\)\. theirs is in snapshots$/)
   await expect(offer).toHaveCount(0)
+
+  // Off, then on again: the line never goes on saying the bridge is off while it syncs.
+  await page.evaluate(() => window.__vault!.exec('wire off'))
+  await expect(page.getByTestId('say')).toHaveText('bridge off · local only')
+  await page.evaluate(() => window.__vault!.exec('wire on'))
+  await expect(page.getByTestId('say')).not.toHaveText('bridge off · local only')
+  await expect(page.getByTestId('say')).toHaveText(`bridge on · 127.0.0.1:${agent.port}`, { timeout: 20_000 })
+})
+
+test('undoing the helper’s change offers redo on the line until answered; redo leaves no stale words', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await init(page, env, { enabled: true })
+  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await expect(page.getByTestId('say')).toContainText('bridge on', { timeout: 20_000 })
+  const r = await agent.cli(['report', '4'], '## Report\n- [ ] agent line\n')
+  expect(r.code, r.stderr).toBe(0)
+  const offer = page.getByTestId('offer')
+  await expect(offer.getByRole('button', { name: 'restore mine' })).toBeVisible({ timeout: 20_000 })
+
+  // Ctrl+Z steps back over the helper's change: the offer is now its redo.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(offer).toContainText("undid vault-agent's change")
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(false)
+
+  // The next message does not replace it.
+  await page.evaluate(() => window.__vault!.exec('pwd'))
+  await expect(page.getByTestId('say')).toHaveText('~')
+  const redo = offer.getByRole('button', { name: 'redo' })
+  await expect(redo).toBeVisible()
+
+  await redo.click()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(true)
+  await expect(offer).toHaveCount(0)
+
+  // Again, answered with nothing said since: the change is back, the offer gone, and its words not left behind.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(offer.getByRole('button', { name: 'redo' })).toBeVisible()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(false)
+  await offer.getByRole('button', { name: 'redo' }).click()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(true)
+  await expect(offer).toHaveCount(0)
+  await page.waitForTimeout(1500) // a contact after the redo must not bring them back either
+  await expect(page.getByTestId('say')).not.toContainText('undid')
+  await expect(offer).toHaveCount(0)
 })
 
 test('a snapshot restored while the helper syncs reaches it as one change; Ctrl+Z takes it back on both (Review Focus 5)', async ({ page }) => {
