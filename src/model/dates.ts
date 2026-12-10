@@ -30,7 +30,8 @@ export function parseDate(word: string, now: Date): string | null {
   const day = short >= 0 ? short : WEEKDAYS_LONG.findIndex((d) => d === w)
   if (day >= 0) return plusDays(now, (day - now.getDay() + 7) % 7 || 7)
 
-  const offset = /^\+(\d+)([dw])$/.exec(w)
+  // At most four digits: past that the Date arithmetic overflows into NaN.
+  const offset = /^\+(\d{1,4})([dw])$/.exec(w)
   if (offset) return plusDays(now, Number(offset[1]) * (offset[2] === 'w' ? 7 : 1))
 
   const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w)
@@ -41,4 +42,24 @@ export function parseDate(word: string, now: Date): string | null {
     if (check.getFullYear() === y && check.getMonth() === m - 1 && check.getDate() === d) return iso(check)
   }
   return null
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const
+
+/**
+ * The due word both sides show (VOICE `overdue`, `late-today`): `2d late`,
+ * `today`, `tmrw`, a weekday (`fri`) 2–6 days out, else `19 dec` (with the
+ * year when it is not this one: `19 dec 2027`). Lower-case, as the mock.
+ */
+export function dueWord(due: string, now: Date): string {
+  const [y, m, d] = due.split('-').map(Number)
+  const at = new Date(y, m - 1, d)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const days = Math.round((at.getTime() - today.getTime()) / 86_400_000)
+  if (days < 0) return `${-days}d late`
+  if (days === 0) return 'today'
+  if (days === 1) return 'tmrw'
+  if (days < 7) return WEEKDAYS[at.getDay()]
+  const base = `${at.getDate()} ${MONTHS[at.getMonth()]}`
+  return at.getFullYear() === now.getFullYear() ? base : `${base} ${at.getFullYear()}`
 }

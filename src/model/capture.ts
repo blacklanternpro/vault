@@ -26,7 +26,7 @@ export function parseCapture(text: string, now: Date): Capture {
       const date = parseDate(word.slice(1), now)
       if (date === null) return { ok: false, error: NOT_A_DATE }
       due = date
-    } else if (word === '^' || word === '^urgent') {
+    } else if (word === '^' || word.toLowerCase() === '^urgent') {
       urgent = true
     } else {
       words.push(word)

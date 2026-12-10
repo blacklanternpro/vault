@@ -8,21 +8,34 @@ export const BOARD_LANES = ['pending', 'rnd', 'active'] as const
 
 export type LaneGroup = { project: Node; cards: Node[] }
 
-/** Cards of one lane, grouped by project in directory order; honours project focus; leaves out rows that are waiting. */
+/**
+ * Cards of one lane, grouped by project in directory order; honours project
+ * focus; leaves out rows that are waiting. One pass over the nodes: cards are
+ * bucketed by project, then emitted in the order the projects are listed.
+ */
 export function laneGroups(doc: Doc, lane: Lane, cwd: number | null, today: string): LaneGroup[] {
+  const byProject = new Map<number, Node[]>()
+  for (const n of doc.nodes) {
+    if (laneOf(n.status) !== lane || isWaiting(n, today) || !isCard(doc, n)) continue
+    const project = projectOf(doc, n.id)
+    if (!project || (cwd != null && project.id !== cwd)) continue
+    const list = byProject.get(project.id)
+    if (list) list.push(n)
+    else byProject.set(project.id, [n])
+  }
   const groups: LaneGroup[] = []
+  if (byProject.size === 0) return groups
   for (const project of projectsOf(doc)) {
-    if (cwd != null && project.id !== cwd) continue
-    const cards = doc.nodes.filter(
-      (n) => isCard(doc, n) && laneOf(n.status) === lane && !isWaiting(n, today) && projectOf(doc, n.id)?.id === project.id,
-    )
-    if (cards.length > 0) groups.push({ project, cards })
+    const cards = byProject.get(project.id)
+    if (cards) groups.push({ project, cards })
   }
   return groups
 }
 
 export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: string): number {
-  return laneGroups(doc, lane, cwd, today).reduce((sum, g) => sum + g.cards.length, 0)
+  let sum = 0
+  for (const g of laneGroups(doc, lane, cwd, today)) sum += g.cards.length
+  return sum
 }
 
 /** Cards finished today: status done and `touched` at or after local midnight. */

@@ -471,6 +471,10 @@ describe('effects', () => {
     const doc = seedDoc()
     expect(go('brief nav', doc).effect).toEqual({ kind: 'copy', text: briefOf(doc, 8) })
   })
+  it('brief on a folder is refused, as cowork is', () => {
+    expect(go('brief homepage')).toMatchObject({ ok: false, code: 1, text: 'homepage/ is a project; brief takes a task or subtask' })
+    expect(go('brief homepage').effect).toBeUndefined()
+  })
   it('cowork copies the cowork text and opens the link', () => {
     const doc = r1iDoc()
     const text = coworkText(doc, 3)

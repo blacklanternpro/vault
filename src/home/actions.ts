@@ -323,7 +323,13 @@ function setText(field: TextField) {
     const node = nodeOf(ctx, t)
     if (!isRow(node)) return NOTHING
     const edit: UiEvent = { type: 'edit', edit: { kind: 'field', id: node.id, field } }
-    if (t.text === undefined) return { ui: field === 'body' || field === 'prompt' ? [{ type: 'open', id: node.id }, edit] : [edit] }
+    if (t.text === undefined && (field === 'body' || field === 'prompt')) {
+      // The long fields live on the task card: on a line inside a task, open that card (as drawer-open does) and edit it.
+      const card = cardOf(ctx.doc, node.id) ?? node
+      if (card.id === node.id) return { ui: [{ type: 'open', id: node.id }, edit] }
+      return { ui: [{ type: 'open', id: card.id }, { type: 'cursor', id: node.id, zone: 'drawer' }, { type: 'edit', edit: { kind: 'field', id: card.id, field } }] }
+    }
+    if (t.text === undefined) return { ui: [edit] }
     const close: UiEvent[] = [{ type: 'edit', edit: null }]
     const value = field === 'next' || field === 'leftOff' ? t.text.trim() : t.text.trim() ? t.text : ''
     const was = node[field] ?? ''
@@ -461,7 +467,7 @@ function shove(ctx: Ctx, t: Target): Outcome {
 function remove(ctx: Ctx, node: Node): Outcome {
   const ids = subtreeIds(ctx.doc, node.id)
   const inside = ids.length - 1
-  const after = logEvent(removeNode(ctx.doc, node.id), 'deleted', `deleted ${quoted(node.title.trim() || 'untitled')}`, undefined, ctx.now)
+  const after = logEvent(removeNode(ctx.doc, node.id), 'deleted', `deleted ${quoted(node.title)}`, undefined, ctx.now)
   return {
     doc: after,
     say: ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`),
@@ -493,8 +499,13 @@ function move(ctx: Ctx, t: Target): Outcome {
   const to = t.parent
   if (to === node.id || (to != null && !byId(ctx.doc, to))) return NOTHING
   if (to != null && inSubtree(ctx.doc, node.id, to)) return refuse(`can't move ${name(node)} into itself`)
-  if (node.parent === to && !node.loose) return refuse(`${name(node)} is already in ${dest(ctx.doc, to)}`)
-  const next = reparentNode(ctx.doc, node.id, to)
+  // A loose card picked back onto the task it came out of goes home: that is a dock.
+  if (node.loose && node.parent === to) return dock(ctx, { id: node.id, parent: to })
+  if (node.parent === to) return refuse(`${name(node)} is already in ${dest(ctx.doc, to)}`)
+  // With `before` (a directory drop above a row under another parent) it lands there in the same step.
+  const before = t.before != null && byId(ctx.doc, t.before)?.parent === to ? t.before : undefined
+  const moved = reparentNode(ctx.doc, node.id, to)
+  const next = before === undefined ? moved : placeAbove(moved, node.id, before)
   if (same(ctx.doc, next)) return NOTHING
   return { doc: mine(next, node.id, ctx.now), say: ok(`mv ${name(node)} → ${dest(next, to)}`), ui: [{ type: 'picker', id: null }] }
 }
@@ -540,6 +551,8 @@ function reorder(ctx: Ctx, t: Target): Outcome {
     const b = byId(doc, t.before)
     if (t.before != null && !b) return NOTHING
     if (b && inSubtree(doc, node.id, b.id)) return NOTHING
+    // VOICE not-siblings, as the shell's `mv --above`: a reorder never changes the parent (`move` with `before` does).
+    if (b && b.parent !== node.parent) return refuse(`${name(node)} and ${name(b)} are not siblings. mv it there first`)
     const next = placeAbove(doc, node.id, t.before)
     const sibs = childrenOf(next, node.parent)
     return done(next, b ? `mv ${name(node)} ↑ above ${name(b)}` : `mv ${name(node)} ↓ below ${name(sibs[sibs.length - 2] ?? node)}`)

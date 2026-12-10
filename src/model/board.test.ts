@@ -75,3 +75,32 @@ describe('done today', () => {
     expect(doneToday(doc, now)).toBe(1)
   })
 })
+
+describe('lane groups at size', () => {
+  it('groups a 2,000-node doc in one pass, under 20 ms', () => {
+    const nodes = []
+    let id = 1
+    for (let f = 0; f < 200; f++) {
+      const folder = id++
+      nodes.push({ id: folder, title: `f${f}`, status: 'none', parent: null })
+      for (let t = 0; t < 3; t++) {
+        const task = id++
+        nodes.push({ id: task, title: `T${f}.${t}`, status: (['pending', 'rnd', 'active'] as const)[t], parent: folder })
+        for (let s = 0; s < 1; s++) nodes.push({ id: id++, title: `s${s}`, status: 'pending', parent: task })
+      }
+      nodes.push({ id: id++, title: `L${f}`, status: 'pending', parent: folder + 1, loose: true })
+      nodes.push({ id: id++, title: `P${f}`, status: 'pending', parent: folder })
+      nodes.push({ id: id++, title: `Q${f}`, status: 'pending', parent: folder })
+    }
+    const doc = sanitizeDoc({ nodes, notes: [] })
+    expect(doc.nodes.length).toBe(2000)
+    laneGroups(doc, 'pending', null, today) // warm the index
+    const t0 = performance.now()
+    const pending = laneGroups(doc, 'pending', null, today)
+    const ms = performance.now() - t0
+    expect(pending).toHaveLength(200)
+    expect(titles(pending[7].cards)).toEqual(['T7.0', 'L7', 'P7', 'Q7'])
+    expect(laneCount(doc, 'pending', 11, today)).toBe(4)
+    expect(ms).toBeLessThan(20)
+  })
+})

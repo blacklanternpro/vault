@@ -65,3 +65,24 @@ describe('coworkLink', () => {
     expect(coworkLink('a b&c')).toBe('claude://cowork/new?q=a%20b%26c')
   })
 })
+
+describe('the cut', () => {
+  it('never splits a surrogate pair: an emoji at the cut is dropped whole, and the link encodes', () => {
+    const tail = `\n\n${GRILL}`
+    const room = COWORK_MAX - tail.length
+    // `Task: r1i/` is 10 characters; pad the name so an emoji straddles the cut.
+    const name = 'x'.repeat(room - 10 - 1) + '🔥' + 'y'.repeat(50)
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 2, title: name, status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    const text = coworkText(doc, 2)
+    expect(() => coworkLink(text)).not.toThrow()
+    expect(text.endsWith(tail)).toBe(true)
+    expect(text.length).toBeLessThanOrEqual(COWORK_MAX)
+    expect(text).not.toContain('🔥')
+  })
+})

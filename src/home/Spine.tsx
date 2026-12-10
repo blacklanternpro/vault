@@ -4,7 +4,9 @@ import { useVault } from './useVault'
 /*
  * The icon spine: 52px, icons only (no numbers, no labels), each with a full
  * accessible name. Top to foot: the top (`cd ~`), find, inbox, tonight,
- * dusted; at the foot, the keys sheet and the old board.
+ * dusted; at the foot, the keys sheet and the old board. An icon is white
+ * while its place is active: dusted from the state; find, inbox and tonight
+ * from where focus sits (home.css, :has()).
  */
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -19,7 +21,7 @@ function toPlace(place: 'inbox' | 'tonight') {
 }
 
 export function Spine() {
-  const { run, exec, send } = useVault()
+  const { ui, run, exec, send } = useVault()
   const openTree = () => send({ type: 'face', face: 'tree' })
   return (
     <nav className="spine" data-testid="spine" aria-label="Main">
@@ -36,7 +38,7 @@ export function Spine() {
           <rect x="1" y="10.5" width="12" height="2.5" rx="0.5" fill="currentColor" />
         </svg>
       </button>
-      <button type="button" className="spine-btn" aria-label="Find" onClick={() => run('find')}>
+      <button type="button" className="spine-btn" data-to="find" aria-label="Find" onClick={() => run('find')}>
         <Icon>
           <circle cx="9" cy="9" r="5.5" />
           <path d="M13.2 13.2 17 17" />
@@ -45,6 +47,7 @@ export function Spine() {
       <button
         type="button"
         className="spine-btn"
+        data-to="inbox"
         aria-label="Go to the inbox"
         onClick={() => {
           openTree()
@@ -59,6 +62,7 @@ export function Spine() {
       <button
         type="button"
         className="spine-btn"
+        data-to="tonight"
         aria-label="Go to tonight"
         onClick={() => {
           openTree()
@@ -69,7 +73,7 @@ export function Spine() {
           <path d="M16 11.5A6.5 6.5 0 1 1 8.5 4a5 5 0 0 0 7.5 7.5z" />
         </Icon>
       </button>
-      <button type="button" className="spine-btn" aria-label="Show or hide what was dusted" onClick={() => run('ls-a')}>
+      <button type="button" className="spine-btn" data-on={ui.dusted || undefined} aria-pressed={ui.dusted} aria-label="Show or hide what was dusted" onClick={() => run('ls-a')}>
         <Icon>
           <path d="M3.5 5h13v3h-13zM4.5 8v7.5h11V8M8 11h4" />
         </Icon>

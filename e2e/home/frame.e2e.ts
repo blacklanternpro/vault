@@ -40,6 +40,14 @@ test.describe('the frame', () => {
     await expect(face(page)).toHaveAttribute('data-face', 'board')
   })
 
+  test('the tucked grounds are named in sentence case (VOICE 4.1)', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open the directory', exact: true }).click()
+    await expect(face(page)).toHaveAttribute('data-face', 'tree')
+    await page.getByRole('button', { name: 'Open the board', exact: true }).click()
+    await expect(face(page)).toHaveAttribute('data-face', 'board')
+  })
+
   test('with reduced motion the width is final on the next frame', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
@@ -81,9 +89,12 @@ test.describe('the frame', () => {
     await expect.poll(titles).not.toContain('later')
 
     await page.evaluate(() => window.__vault!.send({ type: 'fold', id: 4, folded: true }))
+    const folded = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault:home') ?? '{}').folded)
+    // The fold is saved before the reload, and the reload keeps it.
+    await expect.poll(folded).toEqual([4])
     await page.reload()
     await expect(page.getByTestId('home')).toBeVisible()
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vault:home')!).folded)).toEqual([4])
+    expect(await folded()).toEqual([4])
   })
 
   test('the one confirm: x on a folder with things in it asks, n keeps it, y takes it', async ({ page }) => {
@@ -108,6 +119,45 @@ test.describe('the frame', () => {
     for (const b of await spine.locator('button, a').all()) {
       expect(await b.getAttribute('aria-label')).toBeTruthy()
     }
+  })
+})
+
+test.describe('the spine reads on the dark', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  const look = (page: Page, name: string) =>
+    page
+      .getByTestId('spine')
+      .getByLabel(name, { exact: true })
+      .evaluate((el) => {
+        const s = getComputedStyle(el)
+        const r = el.getBoundingClientRect()
+        return { color: s.color, radius: s.borderRadius, w: Math.round(r.width), h: Math.round(r.height) }
+      })
+
+  test('icons are #aeb3bc at rest in 36px boxes, white on hover and when their place is active', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByTestId('home')).toBeVisible()
+    for (const name of ['Find', 'Go to the inbox', 'Go to tonight', 'Show or hide what was dusted', 'Keys and man pages']) {
+      expect(await look(page, name)).toEqual({ color: 'rgb(174, 179, 188)', radius: '10px', w: 36, h: 36 })
+    }
+    await page.getByTestId('spine').getByLabel('Find', { exact: true }).hover()
+    await expect.poll(async () => (await look(page, 'Find')).color).toBe('rgb(255, 255, 255)')
+    // The top mark is its own tile, in blue.
+    const top = await look(page, 'Go to the top of the vault')
+    expect(top.color).toBe('rgb(91, 155, 255)')
+    expect(top.w).toBe(30)
+
+    await page.getByTestId('spine').getByLabel('Go to tonight', { exact: true }).click()
+    await page.mouse.move(700, 700)
+    await expect.poll(async () => (await look(page, 'Go to tonight')).color).toBe('rgb(255, 255, 255)')
+    await page.mouse.move(700, 700)
+    await page.getByTestId('spine').getByLabel('Show or hide what was dusted', { exact: true }).click()
+    await page.mouse.move(700, 700)
+    await expect.poll(async () => (await look(page, 'Show or hide what was dusted')).color).toBe('rgb(255, 255, 255)')
+    await expect.poll(async () => (await look(page, 'Find')).color).toBe('rgb(174, 179, 188)')
   })
 })
 
