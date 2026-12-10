@@ -221,9 +221,9 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 | **Board** | The same keys on the same rows; `h`/`l` cross lanes instead of folding |
 | **Task card** (the drawer) | The same keys on the focused line of the card (a subtask is a row anywhere), or on the card's task when focus is on its head |
 | **Text field** (rename, new row, task-card fields, the prompt line) | Only the field's own keys. Enter commits. Esc leaves (§7.3). Ctrl+Z is the field's own undo |
-| **Menu or sheet** (right-click menu, `m` picker, `?`, the one sheet, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes (`x` closes a sheet too) |
+| **Menu or sheet** (right-click menu, `m` picker, `?`, the one sheet, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes (`x` closes a sheet too; a sheet's keys work with focus on the page as well). With a sheet open, Ctrl+Z, `u` and redo still work |
 | **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Ctrl+V pastes a tree into `inbox/` as a draft (undoable) |
-| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Esc, Ctrl+S export, Ctrl+O import |
+| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field, with a sheet open too; a menu, the picker or the confirm is answered or closed first), Esc, Ctrl+S export, Ctrl+O import |
 
 A single key that changes data acts **only** when the tree, the board or the drawer has focus — never while typing, never from a key pressed elsewhere on the page. (This replaces "no global single-key shortcut changes data".)
 

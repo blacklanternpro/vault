@@ -1553,18 +1553,26 @@ export function fits(focus: ActionDef['focus'], ui: Ui): boolean {
   return ui.zone === focus
 }
 
+/**
+ * Undo and redo pass an open sheet (and nothing else that holds the keys):
+ * a change made from the sheet, a `dust` in the review, is one Ctrl+Z away
+ * with the sheet still open. A text field keeps its own (Home's listener).
+ */
+const OVER_SHEET = new Set(['undo', 'redo'])
+const fitsNow = (def: ActionDef, ui: Ui): boolean => fits(def.focus, ui) || (ui.sheet != null && OVER_SHEET.has(def.id) && fits(def.focus, { ...ui, sheet: null }))
+
 /** A BATCH def whose `when` holds for any marked row: it acts on them all. Not while the keys are on a draft: they are the draft's. */
 const forMarks = (def: ActionDef, ctx: Ctx, key?: string): boolean => BATCH.has(def.id) && ctx.ui.draft == null && ctx.ui.marks.some((id) => def.when!(ctx, id, key))
 
 /**
- * The first def whose key matches, whose focus fits ui.zone and whose `when`
- * holds for the cursor row, or (a BATCH def, while rows are marked) for any
- * marked row.
+ * The first def whose key matches, whose focus fits ui.zone (undo and redo:
+ * with a sheet open too) and whose `when` holds for the cursor row, or (a
+ * BATCH def, while rows are marked) for any marked row.
  */
 export function actionForKey(e: KeyLike, ctx: Ctx): ActionDef | undefined {
   for (const def of ACTIONS) {
     const key = def.keys.find((k) => matches(k, e))
-    if (key === undefined || !fits(def.focus, ctx.ui)) continue
+    if (key === undefined || !fitsNow(def, ctx.ui)) continue
     if (def.when && !def.when(ctx, ctx.ui.cursor, key) && !forMarks(def, ctx, key)) continue
     return def
   }

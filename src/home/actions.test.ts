@@ -519,6 +519,17 @@ describe('the sheet', () => {
     expect(actionForKey(key('?', { shiftKey: true }), under)).toBeUndefined()
     expect(actionForKey(key('k', { ctrlKey: true }), under)?.id).toBe('palette')
   })
+  it('undo and redo pass an open sheet: a dust from the review is one key away', () => {
+    const under = ctx(seedDoc(), { cursor: 8, zone: 'tree', sheet: { kind: 'review' } })
+    expect(actionForKey(key('z', { ctrlKey: true }), under)?.id).toBe('undo')
+    expect(actionForKey(key('u'), under)?.id).toBe('undo')
+    expect(actionForKey(key('y', { ctrlKey: true }), under)?.id).toBe('redo')
+    expect(actionForKey(key('Z', { ctrlKey: true, shiftKey: true }), under)?.id).toBe('redo')
+    // Only the sheet: a menu, the picker or the confirm over it still takes every key; so does a text field.
+    expect(actionForKey(key('z', { ctrlKey: true }), ctx(seedDoc(), { sheet: { kind: 'review' }, menu: { id: 8, x: -1, y: -1 } }))).toBeUndefined()
+    expect(actionForKey(key('z', { ctrlKey: true }), ctx(seedDoc(), { sheet: { kind: 'review' }, confirm: { id: 1, count: 7 } }))).toBeUndefined()
+    expect(actionForKey(key('u'), ctx(seedDoc(), { sheet: { kind: 'review' }, zone: 'prompt' }))).toBeUndefined()
+  })
 })
 
 describe('export and import a file', () => {

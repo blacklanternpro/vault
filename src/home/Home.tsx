@@ -9,7 +9,7 @@ import { setHover } from './hover'
 import { Menu } from './Menu'
 import { Picker } from './Picker'
 import { Prompt } from './Prompt'
-import { SideSheet } from './Sheet'
+import { SideSheet, sheetKey } from './Sheet'
 import { Spine } from './Spine'
 import { useVault, useVaultSession, VaultContext } from './useVault'
 
@@ -45,6 +45,9 @@ const ownControl = (el: EventTarget | null) => {
 
 /** Text selected on the page (a description, the trail): Ctrl+C copies it, as the browser does, and never yanks over it. */
 const selecting = () => (window.getSelection()?.toString() ?? '') !== ''
+
+/** Focus is on the page itself (<body>, or the frame after a click on its ground), in no control. */
+const onPage = (el: EventTarget | null) => el === document.body || (el instanceof Element && el.matches('[data-testid="home"]'))
 
 /** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
 const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
@@ -84,6 +87,12 @@ function Frame() {
       if (e.key === 'Escape') {
         e.preventDefault()
         send({ type: 'escape' })
+        return
+      }
+      // A sheet open and focus gone from it to the page: its list keys still walk it (and `x` closes it), never the board under it.
+      const box = ctx.ui.sheet && onPage(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey ? document.querySelector<HTMLElement>('[data-testid="sheet"]') : null
+      if (box && sheetKey(box, typed(e), () => send({ type: 'sheet', sheet: null }))) {
+        e.preventDefault()
         return
       }
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return

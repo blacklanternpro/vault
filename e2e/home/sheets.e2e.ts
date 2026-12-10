@@ -81,9 +81,10 @@ test('W opens what actually happened; Enter on a row opens its task card, and cl
   await expect(card(page, 14)).toBeFocused()
 })
 
-test('dust on a stuck line shelves the task and the line goes', async ({ page, context }) => {
+test('dust on a stuck line shelves the task and the line goes; a mis-dust is one Ctrl+Z away, the sheet still open', async ({ page, context }) => {
   const doc = sample()
   doc.nodes.find((n) => n.id === 14)!.touched = Date.now() - 9 * DAY
+  const was = doc.nodes.find((n) => n.id === 14)!.status
   await plant(context, doc)
   await page.goto('/')
   await exec(page, 'review')
@@ -92,6 +93,29 @@ test('dust on a stuck line shelves the task and the line goes', async ({ page, c
   await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('dusted')
   await expect(sheet(page).getByTestId('sheet-review-14')).toHaveCount(0)
   await expect(sheet(page)).toBeVisible()
+
+  // Undo and redo pass the open sheet (Ctrl+Z, Ctrl+Y, u): the line comes back, and the sheet stays.
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe(was)
+  await expect(sheet(page).getByTestId('sheet-review-14')).toBeVisible()
+  await page.keyboard.press('Control+y')
+  await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('dusted')
+  await page.keyboard.press('u')
+  await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe(was)
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'review')
+
+  // Focus gone from the sheet to the page: its list keys still walk it, and x closes it.
+  const inSheetRow = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="sheet"]') && document.activeElement!.hasAttribute('data-row'))
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('j')
+  await expect.poll(inSheetRow).toBe(true)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(inSheetRow).toBe(true)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('x')
+  await expect(sheet(page)).toHaveCount(0)
+  expect((await nodeOf(page, 14))?.status).toBe(was)
 })
 
 test('a Sunday offers the review once, and `open` opens it', async ({ page, context }) => {

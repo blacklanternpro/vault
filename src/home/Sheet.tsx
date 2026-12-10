@@ -65,6 +65,26 @@ const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
+/**
+ * The sheet's list keys (ACTIONS focus rule 6): ↑↓ or `j`/`k` move among its
+ * rows (from outside them, to the first or the last), `x` closes it. True when
+ * the key was one of them. The frame's own keys come here, and so do the
+ * home's while a sheet is open and focus has left it for the page.
+ */
+// oxlint-disable-next-line react/only-export-components -- one walk for the frame's keys and the home's: it sits beside the frame
+export function sheetKey(box: HTMLElement, key: string, close: () => void): boolean {
+  const dir = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
+  if (key !== 'x' && !dir) return false
+  if (key === 'x') {
+    close()
+    return true
+  }
+  const rows = [...box.querySelectorAll<HTMLElement>('[data-row]')]
+  const at = rows.indexOf(document.activeElement as HTMLElement)
+  ;(rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(Math.max(at + dir, 0), rows.length - 1)] ?? box).focus()
+  return true
+}
+
 /** The sheet's frame: the head (its title, drawn, and `x`) and the keys among its rows. */
 export function SheetFrame(p: { kind: Kind; name: string; title: string; children: ReactNode }) {
   const { send } = useVault()
@@ -88,15 +108,9 @@ export function SheetFrame(p: { kind: Kind; name: string; title: string; childre
       box.current?.focus()
       return
     }
-    const key = typed(e)
-    const dir = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
-    if (key !== 'x' && !dir) return
+    if (!box.current || !sheetKey(box.current, typed(e), close)) return
     e.preventDefault()
     e.stopPropagation()
-    if (key === 'x') return close()
-    const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
-    const at = rows.indexOf(document.activeElement as HTMLElement)
-    rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(Math.max(at + dir, 0), rows.length - 1)]?.focus()
   }
 
   return (
