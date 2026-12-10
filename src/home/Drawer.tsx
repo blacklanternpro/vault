@@ -1,8 +1,537 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { stampOf } from '../model/brief'
+import { thinBrief } from '../model/cowork'
+import { byId, cardOf, daysUntil, linesOf, projectOf, trailOf } from '../model/doc'
+import { MAX_PROMPT, type Node } from '../model/types'
+import { dateOf } from '../shell/time'
+import type { Edit } from './state'
 import { useVault } from './useVault'
+import './drawer.css'
 
-/** STUB (Track D replaces it): the task card, present while one is open. */
+/*
+ * The task card: a 420px sheet that slides over the board from the right.
+ * Every part is a plain labelled field that saves through the action
+ * registry: one-line fields on Enter or blur, long fields (description,
+ * prompt) once, when focus leaves them, so a visit is one undo step.
+ * VAULT never sends anything: the Cowork button only hands over a copy and a
+ * prefilled link (the registry's `cowork`), and Jake presses send.
+ */
+
+type FieldName = Extract<Edit, { kind: 'field' }>['field']
+
+const WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const MONTH = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const STATUS: Record<string, string> = {
+  pending: 'pending',
+  rnd: 'r&d',
+  active: 'active',
+  done: 'done',
+  dusted: 'dusted',
+}
+const TRAIL = 8
+
+/** VOICE late-today / overdue, as the directory prints them: `today` `tmrw` `fri` `12 dec` `2d late`. */
+function dayWord(iso: string, today: string): { text: string; late: boolean } {
+  const days = daysUntil(iso, dateOf(today))
+  if (days < 0) return { text: `${-days}d late`, late: true }
+  if (days === 0) return { text: 'today', late: false }
+  if (days === 1) return { text: 'tmrw', late: false }
+  const d = dateOf(iso)
+  return {
+    text: days < 7 ? WEEKDAY[d.getDay()] : `${d.getDate()} ${MONTH[d.getMonth()]}`,
+    late: false,
+  }
+}
+
+/** The task card while one is open; it gives focus back to the row or card it came from when it closes. */
 export function Drawer() {
   const { ui } = useVault()
+  const was = useRef<number | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+
+  // A layout effect, so it runs before the sheet's own (passive) effect moves focus in.
+  useLayoutEffect(() => {
+    const before = was.current
+    was.current = ui.open
+    if (before == null && ui.open != null) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    } else if (before != null && ui.open == null) {
+      const back =
+        (opener.current?.isConnected ? opener.current : null) ??
+        document.querySelector<HTMLElement>(`[data-testid="card-${before}"], [data-testid="row-${before}"] [data-part="name"]`)
+      opener.current = null
+      back?.focus()
+    }
+  }, [ui.open])
+
   if (ui.open == null) return null
-  return <aside className="drawer" data-testid="drawer" aria-label="Task card" />
+  return <Sheet key={ui.open} id={ui.open} />
+}
+
+function Sheet({ id }: { id: number }) {
+  const { doc, ui, today, run, send, ctx } = useVault()
+  const node = byId(doc, id)
+  const sheet = useRef<HTMLElement>(null)
+  const fields = useRef<Partial<Record<FieldName, HTMLElement | null>>>({})
+  const [linking, setLinking] = useState(false)
+  const want = ui.edit?.kind === 'field' && ui.edit.id === id ? ui.edit.field : null
+
+  // Focus moves in on open; a field edit for this card (`;` `'` `>` `!` on its row) focuses that field.
+  useEffect(() => {
+    if (want === 'link') setLinking(true)
+    const el = want ? fields.current[want] : null
+    if (el) el.focus()
+    else if (!sheet.current?.contains(document.activeElement)) sheet.current?.focus()
+  }, [want])
+
+  if (!node) return null
+
+  /** Run a text action; the refusal it said (`not a date…`), or null when it took. */
+  const attempt = (action: string, text: string): string | null => {
+    const before = ctx().ui.say
+    run(action, { id, text })
+    const said = ctx().ui.say
+    return said && said !== before && said.code === 1 ? said.text : null
+  }
+  /** Esc in a field: drop what was typed and go back to the sheet. */
+  const back = () => {
+    if (ctx().ui.edit) send({ type: 'edit', edit: null })
+    sheet.current?.focus()
+  }
+  /** Focus left a field with nothing to save: the edit that opened it is over. */
+  const release = () => {
+    const edit = ctx().ui.edit
+    if (edit?.kind === 'field' && edit.id === id) send({ type: 'edit', edit: null })
+  }
+  const keep = (field: FieldName) => (el: HTMLElement | null) => {
+    fields.current[field] = el
+  }
+
+  /** A one-line field for `field`, saved by the registry's `action`. */
+  const line = (field: FieldName, action: string, value: string, more: Partial<LineProps> = {}) => (
+    <Line
+      id={`dw-${field.toLowerCase()}`}
+      testId={`drawer-${field.toLowerCase()}`}
+      value={value}
+      inRef={keep(field)}
+      back={back}
+      release={release}
+      save={(text) => attempt(action, text)}
+      {...more}
+    />
+  )
+
+  const project = projectOf(doc, id)
+  const lane = STATUS[node.status] ?? ''
+  const due = node.due ? dayWord(node.due, today) : null
+  const start = node.start ? dayWord(node.start, today) : null
+  const lines = linesOf(doc, id)
+  const trail = trailOf(doc, id).slice(0, TRAIL)
+  const now = Date.now()
+
+  return (
+    <aside ref={sheet} className="drawer dw" data-testid="drawer" role="dialog" aria-labelledby="dw-name" tabIndex={-1}>
+      <header className="dw-head">
+        <div className="dw-top">
+          <span className="dw-crumb">{project && project.id !== id ? `${project.title}/` : ''}</span>
+          <button type="button" className="dw-close" data-testid="drawer-close" aria-label="Close the task card" onClick={() => send({ type: 'open', id: null })}>
+            x
+          </button>
+        </div>
+        <Name node={node} back={back} onSave={(text) => run('rename', { id, text })} />
+        <div className="dw-flags">
+          {lane && <span className={`dw-lane dw-${node.status}`}>{lane}</span>}
+          {node.by === 'claude' && <span className="dw-claude">← claude</span>}
+          <span className="dw-toggles">
+            <button type="button" className="dw-flag" aria-pressed={!!node.urgent} aria-label="Urgent" onClick={() => run('set-urgent', { id })}>
+              ^
+            </button>
+            <button type="button" className="dw-flag" aria-pressed={!!node.tonight} aria-label="On tonight" onClick={() => run('tonight', { id })}>
+              tonight
+            </button>
+          </span>
+        </div>
+      </header>
+
+      <div className="dw-scroll">
+        <Part label="description" htmlFor="dw-body">
+          <Long
+            id="dw-body"
+            testId="drawer-body"
+            cls="dw-text"
+            value={node.body ?? ''}
+            placeholder="_"
+            inRef={keep('body')}
+            back={back}
+            release={release}
+            save={(text) => run('set-body', { id, text })}
+          />
+        </Part>
+        <Part label="next" htmlFor="dw-next">
+          {line('next', 'set-next', node.next ?? '')}
+        </Part>
+        <Part label="left off" htmlFor="dw-leftoff">
+          {line('leftOff', 'left-off', node.leftOff ?? '')}
+        </Part>
+        <div className="dw-pair">
+          <Part label="due" htmlFor="dw-due">
+            {line('due', 'set-due', due?.text ?? '', { mono: true, late: due?.late, title: node.due })}
+          </Part>
+          <Part label="starts" htmlFor="dw-start">
+            {line('start', 'set-start', start?.text ?? '', { mono: true, title: node.start })}
+          </Part>
+        </div>
+
+        <Part label="subtasks">
+          <ul className="dw-lines">
+            {lines.map(({ node: line, depth }) => (
+              <SubLine key={line.id} line={line} depth={depth} cursor={ui.cursor === line.id && line.id !== id} run={run} />
+            ))}
+          </ul>
+          <NewLine back={back} onAdd={(text) => run('new-subtask', { parent: id, text })} />
+        </Part>
+
+        <Part label="links">
+          <ul className="dw-links">
+            {(node.links ?? []).map((l, i) => (
+              <li key={i}>
+                <a href={l.url} target="_blank" rel="noopener noreferrer">
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          {linking ? (
+            line('link', 'link', '', { mono: true, label: 'New link', autoFocus: true, after: () => setLinking(false), back: () => (setLinking(false), back()) })
+          ) : (
+            <button type="button" className="dw-quiet" aria-label="Add a link" onClick={() => setLinking(true)}>
+              +
+            </button>
+          )}
+        </Part>
+
+        <Part label="handoff">
+          <pre className="dw-brief" data-testid="drawer-brief">
+            {thinBrief(doc, cardOf(doc, id)?.id ?? id)}
+          </pre>
+          <div className="dw-acts">
+            <button type="button" className="dw-cowork" onClick={() => run('cowork', { id })}>
+              open in cowork
+            </button>
+            <button type="button" className="dw-quiet" onClick={() => run('brief', { id })}>
+              copy as brief
+            </button>
+          </div>
+        </Part>
+
+        <Part label="prompt" htmlFor="dw-prompt">
+          <Long
+            id="dw-prompt"
+            testId="drawer-prompt"
+            cls="dw-prompt"
+            value={node.prompt ?? ''}
+            placeholder="no prompt yet."
+            max={MAX_PROMPT}
+            inRef={keep('prompt')}
+            back={back}
+            release={release}
+            save={(text) => run('set-prompt', { id, text })}
+          />
+          {node.prompt && (
+            <div className="dw-acts">
+              <button type="button" className="dw-quiet" onClick={() => run('copy-prompt', { id })}>
+                copy
+              </button>
+            </div>
+          )}
+        </Part>
+
+        <Part label="trail">
+          {trail.length ? (
+            <ol className="dw-trail">
+              {trail.map((e, i) => (
+                <li key={`${e.at}-${i}`}>
+                  <span className="dw-stamp">{stampOf(e.at, now)}</span>
+                  {e.text}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="dw-trail dw-empty">_</p>
+          )}
+        </Part>
+      </div>
+    </aside>
+  )
+}
+
+function Part({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+  return (
+    <section className="dw-part">
+      {htmlFor ? (
+        <label className="dw-label" htmlFor={htmlFor}>
+          {label}
+        </label>
+      ) : (
+        <h3 className="dw-label">{label}</h3>
+      )}
+      {children}
+    </section>
+  )
+}
+
+/** The task name; a click makes it a field (Enter or blur keeps it, Esc backs out). */
+function Name({ node, back, onSave }: { node: Node; back: () => void; onSave: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const over = useRef(false)
+  const done = (keep: boolean) => {
+    if (over.current) return
+    over.current = true
+    if (keep && draft != null && draft.trim() && draft !== node.title) onSave(draft)
+    setDraft(null)
+  }
+  const cls = node.by === 'claude' ? 'dw-name dw-by' : 'dw-name'
+  if (draft == null)
+    return (
+      <h2 id="dw-name" className={cls}>
+        <button
+          type="button"
+          className="dw-namebtn"
+          title={node.title}
+          onClick={() => {
+            over.current = false
+            setDraft(node.title)
+          }}
+        >
+          {node.title.trim() || '_'}
+        </button>
+      </h2>
+    )
+  return (
+    <h2 id="dw-name" className={cls}>
+      <input
+        className="dw-namein"
+        aria-label="Rename"
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => done(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done(true)
+          if (e.key === 'Escape') {
+            done(false)
+            back()
+          }
+        }}
+      />
+    </h2>
+  )
+}
+
+type LineProps = {
+  id: string
+  testId: string
+  value: string
+  /** The refusal to show under the field, or null when it took. */
+  save: (text: string) => string | null
+  back: () => void
+  release: () => void
+  inRef: (el: HTMLElement | null) => void
+  mono?: boolean
+  late?: boolean
+  title?: string
+  label?: string
+  after?: () => void
+  autoFocus?: boolean
+}
+
+/** A one-line field: saves on Enter or blur; a refusal stays under it with what was typed. */
+function Line(p: LineProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  /** Set by Enter (saved) and Esc (dropped), so the blur that follows saves nothing. */
+  const skip = useRef(false)
+  const commit = (): boolean => {
+    if (draft == null) return true
+    const refused = p.save(draft)
+    setErr(refused)
+    if (refused) return false
+    setDraft(null)
+    p.after?.()
+    return true
+  }
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && commit()) {
+      skip.current = true
+      e.currentTarget.blur()
+    }
+    if (e.key === 'Escape') {
+      skip.current = true
+      setDraft(null)
+      setErr(null)
+      p.back()
+    }
+  }
+  return (
+    <>
+      <input
+        id={p.id}
+        ref={p.inRef}
+        data-testid={p.testId}
+        className={p.mono ? 'dw-field dw-mono' : 'dw-field'}
+        data-late={p.late && draft == null ? '1' : undefined}
+        aria-label={p.label}
+        aria-invalid={err ? true : undefined}
+        aria-describedby={err ? `${p.id}-err` : undefined}
+        title={p.title}
+        autoFocus={p.autoFocus}
+        autoComplete="off"
+        spellCheck={!p.mono}
+        placeholder="_"
+        value={draft ?? p.value}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const skipped = skip.current
+          skip.current = false
+          if (draft == null || skipped) {
+            p.release()
+            p.after?.()
+          } else commit()
+        }}
+        onKeyDown={onKey}
+      />
+      {err && (
+        <p id={`${p.id}-err`} className="dw-err" data-testid={`${p.testId}-error`} role="alert">
+          {err}
+        </p>
+      )}
+    </>
+  )
+}
+
+type LongProps = {
+  id: string
+  testId: string
+  cls: string
+  value: string
+  save: (text: string) => void
+  back: () => void
+  release: () => void
+  inRef: (el: HTMLElement | null) => void
+  placeholder?: string
+  max?: number
+}
+
+/** A long field that grows with its text and saves once, when focus leaves it. */
+function Long(p: LongProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const el = useRef<HTMLTextAreaElement | null>(null)
+  const dropped = useRef(false)
+  const value = draft ?? p.value
+  useLayoutEffect(() => {
+    const t = el.current
+    if (!t) return
+    t.style.height = 'auto'
+    t.style.height = `${t.scrollHeight}px`
+  }, [value])
+  return (
+    <textarea
+      id={p.id}
+      ref={(t) => {
+        el.current = t
+        p.inRef(t)
+      }}
+      data-testid={p.testId}
+      className={`dw-field ${p.cls}`}
+      rows={1}
+      placeholder={p.placeholder}
+      maxLength={p.max}
+      value={value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const keep = !dropped.current
+        dropped.current = false
+        if (keep && draft != null && draft !== p.value) p.save(draft)
+        else p.release()
+        setDraft(null)
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        dropped.current = true
+        setDraft(null)
+        p.back()
+      }}
+    />
+  )
+}
+
+/** One subtask line: the same row as in the directory, ticked, deleted and added through the registry. */
+function SubLine({ line, depth, cursor, run }: { line: Node; depth: number; cursor: boolean; run: (id: string, t?: { id: number }) => void }) {
+  const done = line.status === 'done'
+  return (
+    <li className="dw-line" data-cursor={cursor ? '1' : undefined} data-done={done ? '1' : undefined} style={{ paddingLeft: `${(depth - 1) * 18}px` }}>
+      <button
+        type="button"
+        className="dw-tick"
+        role="checkbox"
+        aria-checked={done}
+        aria-label={line.title}
+        data-testid={`drawer-tick-${line.id}`}
+        onClick={() => run('tick', { id: line.id })}
+      >
+        {done ? '[x]' : '[ ]'}
+      </button>
+      <span className={line.by === 'claude' ? 'dw-ltext dw-by' : 'dw-ltext'} title={line.title}>
+        {line.title.trim() || '_'}
+      </span>
+      {line.by === 'claude' && <span className="dw-claude">← claude</span>}
+      <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={() => run('delete', { id: line.id })}>
+        x
+      </button>
+    </li>
+  )
+}
+
+/** The `_` ghost under the subtasks: a field that adds a line on each Enter, until Esc or blur. */
+function NewLine({ back, onAdd }: { back: () => void; onAdd: (text: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const dropped = useRef(false)
+  if (!open)
+    return (
+      <button type="button" className="dw-ghost" data-testid="drawer-add-sub" aria-label="New subtask" onClick={() => setOpen(true)}>
+        _
+      </button>
+    )
+  const close = () => {
+    setText('')
+    setOpen(false)
+  }
+  return (
+    <input
+      className="dw-field dw-mono dw-newline"
+      data-testid="drawer-sub-field"
+      aria-label="New subtask"
+      autoFocus
+      autoComplete="off"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        if (text.trim() && !dropped.current) onAdd(text)
+        dropped.current = false
+        close()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && text.trim()) {
+          onAdd(text)
+          setText('')
+        }
+        if (e.key === 'Escape') {
+          dropped.current = true
+          close()
+          back()
+        }
+      }}
+    />
+  )
 }
