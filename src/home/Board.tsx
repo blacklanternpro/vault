@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pile, pulledFrom } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import { readLine } from '../model/prompt'
@@ -126,11 +126,65 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
   )
 })
 
+/** The task card's width (drawer.css) and the room kept between it and the card it opened. */
+const SHEET = 420
+const CLEAR = 24
+
+const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
+
+/**
+ * While the task card is open over the open board, the lanes make room for it
+ * (a sheet's width of padding on the right) and the opened card is scrolled
+ * clear of it; when it closes, the lanes scroll back to where they were and
+ * the room goes. True while the room is kept.
+ */
+function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, face: 'board' | 'tree'): boolean {
+  const over = open != null && face === 'board'
+  const [room, setRoom] = useState(over)
+  const was = useRef<number | null>(null)
+  if (over && !room) setRoom(true)
+
+  // Opened: remember where the lanes were, then bring the card out from under the sheet.
+  useLayoutEffect(() => {
+    const box = scroller.current
+    if (!over || !box) return
+    if (was.current == null) was.current = box.scrollLeft
+    const el = box.querySelector<HTMLElement>(`[data-card="${open}"]`)
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const view = box.getBoundingClientRect()
+    const edge = Math.min(view.right, innerWidth - SHEET) - CLEAR
+    const dx = r.right > edge ? r.right - edge : r.left < view.left ? r.left - view.left - CLEAR : 0
+    const dy = r.bottom > view.bottom ? r.bottom - view.bottom + CLEAR : r.top < view.top ? r.top - view.top - CLEAR : 0
+    if (dx || dy) box.scrollBy({ left: dx, top: dy, behavior: behavior() })
+  }, [over, open, room, scroller])
+
+  // Closed: scroll back, and give the room up once the lanes are there.
+  useEffect(() => {
+    const box = scroller.current
+    if (over || !room) return
+    const left = was.current ?? 0
+    was.current = null
+    if (!box || Math.abs(box.scrollLeft - left) < 1) return void setRoom(false)
+    const done = () => setRoom(false)
+    box.addEventListener('scrollend', done, { once: true })
+    const late = window.setTimeout(done, 700)
+    box.scrollTo({ left, behavior: behavior() })
+    return () => {
+      box.removeEventListener('scrollend', done)
+      window.clearTimeout(late)
+    }
+  }, [over, room, scroller])
+  return room
+}
+
 export function Board() {
   const { doc, ui, today, run, send, ctx } = useVault()
   const hov = useHover()
   const lanesRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const { cwd, cursor } = ui
+  const room = useRoomForSheet(scrollRef, ui.open, ui.face)
 
   const lanes = useMemo(() => {
     const out = {} as Record<BoardLane, ViewGroup[]>
@@ -207,7 +261,7 @@ export function Board() {
           <path d="M8 4H4v4M12 16h4v-4M4 4l5 5M16 16l-5-5" />
         </svg>
       </div>
-      <div className="bk-scroll" inert={tree}>
+      <div className="bk-scroll" ref={scrollRef} inert={tree} data-room={room ? '1' : undefined}>
         <div className="bk-lanes" ref={lanesRef}>
           {BOARD_LANES.map((lane) => (
             <BoardLaneView

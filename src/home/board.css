@@ -18,6 +18,8 @@
 /* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. */
 .bk-scroll, .bk-tuck { will-change: opacity, transform; }
 .bk-lanes { contain: layout paint; }
+/* The task card is open over the lanes: room for it on the right, so every card can scroll clear (Board). */
+.bk-scroll[data-room='1'] .bk-lanes { padding-right: 420px; }
 .bk-lane { width: 244px; display: flex; flex-direction: column; gap: 10px; }
 .bk-lane.bk-done, .bk-done .bk-lh { width: 72px; }
 .bk-lane.bk-done { align-self: stretch; }

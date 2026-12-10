@@ -73,6 +73,17 @@ function Frame() {
     return () => window.removeEventListener('keydown', onKey)
   }, [latest, run, send])
 
+  // With the task card open, a press on a row or card outside it closes the card first, then does what it does: the keys follow the click.
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const at = e.target instanceof Element ? e.target : null
+      if (latest().ui.open == null || !at || at.closest('[data-testid="drawer"]')) return
+      if (at.closest('[data-testid^="row-"], [data-card]')) send({ type: 'open', id: null })
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [latest, send])
+
   useEffect(() => {
     try {
       if (localStorage.getItem('vault:test') !== '1') return
