@@ -1,4 +1,4 @@
-# BAD FORM — Design Language (tree-first)
+# BAD FORM — Design Language
 
 **Canon.** Copy this file into another repo and the language still holds.
 Short law: `.cursorrules`. Values as numbers: [`DESIGN.md`](../DESIGN.md). Product truth: [`PRODUCT.md`](../PRODUCT.md).
@@ -6,7 +6,7 @@ Every string: [`docs/VOICE.md`](VOICE.md). Every verb, key and command: [`docs/A
 
 Maker: **BAD FORM**. BLACK LANTERN is dead. First instance: **VAULT** (wordmark `VAULT_`; long name VAULT WORLDWIDE) — one person's ledger that Jake and every Claude write to.
 
-Rewritten 18 Nov 2026 for the tree-first home (plan: "VAULT — Phase 2 build plan", decided 16–18 Nov). Where this file and an older doc disagree, this file wins. If a thing cannot be said in this language, it is not in the work.
+Rewritten 18 Nov 2026 for the tree-first home, then brought in line on 10 Dec with the approved core design ([`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md), "Call 1"). That design overturns three rules this file used to hold: the tree as home with a toggle, one accent only, and status told by weight alone. Where this file and an older doc disagree, this file wins; where it and the core design disagree, the core design wins. If a thing cannot be said in this language, it is not in the work.
 
 ---
 
@@ -16,9 +16,9 @@ Before you add a feature, a colour, a font, a panel, a motion, a word, a key:
 
 1. **Storable.** Can it live in the model (`src/model`, one JSON document) without loss?
 2. **Undoable.** Can one Ctrl+Z take it back — and does a batch or a pipe undo as one step?
-3. **On the light field.** Does it live on the field: one ink ramp, one blue, one red, hairlines, one radius — and nowhere else?
+3. **On the light field.** Does it live on the field: one ink ramp, the five signal colours (§3.1), hairlines, one radius — and nowhere else?
 4. **Three ways in.** Does it have a mouse path, a key and a command, and a row in `docs/ACTIONS.md`?
-5. **In budget.** Keypress to paint under 50 ms; the pivot at 60 fps on a 1,000-item board.
+5. **In budget.** Keypress to paint under 50 ms; the swap at 60 fps on a 1,000-item board.
 6. **Straight, not costume.** Is it the category standard (or a unix idea) played straight, or a costume smuggled in as personality?
 7. **Not dead.** Is it on the dead list (§13)? Would Jake almost throw up?
 
@@ -28,8 +28,8 @@ Fail any one: cut it. Don't argue for it.
 
 ## 1. World
 
-1. The program lives on a **light field**: cool near-white ground, white panels, hairline rules, one blue, uppercase plaques on names. The category standard played straight, at the craft level of Linear, Things and Height.
-2. **The directory is home.** The board is a pivot of it: one set of rows, two arrangements, `v` turns between them.
+1. The program lives on a **light field**: cool near-white ground, white panels, hairline rules, a dark spine and prompt line, uppercase plaques on names. The category standard played straight, at the craft level of Linear, Things and Height.
+2. **Two sides of one set of rows.** The directory and the card board sit side by side beside a thin icon spine. One is open and the other is tucked; **it opens with the board open**, and clicking the tucked side swaps them. There is no toggle anywhere (`v` is only the key for the same swap).
 3. **Unix is the grammar, not the costume.** `ls -l`, `mv`, `rm -r`, pipes, `tail -f`, `man` are used because they are exact and short. No green-on-black, no phosphor, no CRT, no terminal skin. The field stays light.
 4. **The lack of costume is the position.** Character comes from three places a costume can't reach: who wrote it (§4), raw seams (§6), and the voice, rationed (§8).
 5. **Desktop first** (~1440), one column below 900px. Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
@@ -45,7 +45,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 | --- | --- | --- |
 | Light field | The plate. Ground, white panels, hairlines, 8px radius | Grey soup, nested boxes, card-in-card, shadows doing a border's job |
 | Quiet type | Three faces, each with one job (§3.2) | Billboard headings, letterspaced body, four weights in a row |
-| One accent | The signal. Blue for live, cursor, found, primary | Rainbow chips, a second brand colour, coloured fills as decoration |
+| Signal colours | Five, each with one job (§3.1): blue Claude, red late, green active, purple r&d, yellow search marks | Rainbow chips, a sixth colour, coloured fills as decoration |
 | Terse machine voice | The attitude, in the words | Slogans, emoji, "Welcome back", apologetic empty states, AI talk |
 
 ---
@@ -58,36 +58,36 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 | Token | Job |
 | --- | --- |
-| ground | The field. The tree and the board sit on it |
-| surface | Panels: top bar, rail, drawer, status line, cards |
-| ink | Primary text; the cursor's reverse-video plate |
-| ink-2 | Secondary text: subtasks, meta, counts, the status line |
-| ink-3 | The faintest **word**: hints, `_`, done rows, path lines. Word-safe (≥4.5:1) |
-| tint | **Marks only, never a word**: stems `│ ├── └──`, rules drawn as glyphs, the `░` rot edge |
-| line / line-2 | Hairlines, two strengths |
-| accent | Live, cursor caret, found, primary, drop target |
-| accent-deep | The accent when it is **text** on the ground or a wash (a blue word) |
-| accent-wash / accent-line | The accent at panel strength: hover, drop zone, draft border |
-| urgent | `^` urgent, `!` late, `4/3` over cap, strike |
-| status inks | pending · r&d · active · done · dusted — spent on the **status word** only |
+| ground | The field. The directory's tucked side, the board and the gaps sit on it |
+| sheet | Panels: the directory pane, cards, the task card |
+| ink | Primary text; the cursor's reverse-video plate and the cursor card |
+| night | The spine and the prompt line: the two dark strips |
+| quiet | Secondary text: counts, meta, path lines, hints. Word-safe (≥4.5:1) |
+| line | Hairlines and drawn stems. **Marks only, never a word** (3:1) |
+| edge | A card's edge and the directory's right rule |
+| claude | Claude wrote it and you haven't touched it: its cards, its marker, focus rings, the caret's mark |
+| late | Late, over cap (`4 of 3`), urgent |
+| active · rnd | The ACTIVE and R&D status **words** (green, purple) |
+| mark | The search match highlight. **Search marks only**; yellow is used for nothing else |
+| raised · icon · caret | The spine's tile, its resting icon, and the prompt caret and focus rule. Named in `DESIGN.md` |
 
 **The ink law (reconciled, audit 10).**
-1. A **word** holds 4.5:1 on the ground, the surface *and* the wash. ink, ink-2 and ink-3 all clear it.
-2. A **mark that carries meaning** holds 3:1. That is the tint's floor, and it is below what a word may be set in.
-3. The tint never spells. Find every use of `tint`: if one is a word, it is the wrong token.
-4. The old shell broke rule 1: its `ink-3` was the tint and ended up carrying words at ~3.6:1. In the new home `ink-3` is a word-safe grey and the old value is renamed `tint`. Don't port the old `ink-3` value into a word.
+1. A **word** holds 4.5:1 on the ground it is set on (the field, a sheet, the dark strips). `DESIGN.md` lists the measured ratios.
+2. A **mark that carries meaning** holds 3:1. That is `line`'s floor, and it is below what a word may be set in.
+3. `line` never spells. Find every use of `line`: if one is a word, it is the wrong token.
+4. The old shell broke rule 1: its `ink-3` carried words at ~3.6:1. The new home has no such grey: `quiet` is the faintest word. Don't port the old `ink-3` value into a word.
 
-**One accent.** Blue is the signal. Red is urgent/late/over. Status inks name a state in a word. That is the whole palette; there is no third signal colour.
+**Five signal colours, no more** *(this replaces "one accent")*. Blue means Claude wrote it and you haven't touched it. Red means late. Green is active, purple is r&d. Yellow marks search matches and nothing else. Anything else saturated is a sixth colour: cut it.
 
-**Status colour lives on the word, never on the plate.** The status inks may colour the `ls -l` status column, a lane plaque, a rail slot's plaque and the drawer's plaque. Never a card fill, a card border, a row background or a chip. The board stays monochrome plates; the lane says the state.
+**Status keeps its colour, on the word.** *(This replaces "status by weight alone": flat monotone was the complaint.)* Green and purple colour the status **word**: a lane plaque, a status word in the directory, the task card's plaque. Never a card fill, a card border, a row background or a chip. Claude's untouched cards are the one filled card, and the fill says who wrote it, not what state it is in.
 
 ### 3.2 Type — three faces, one job each
 
 | Face | This instance | Job |
 | --- | --- | --- |
-| UI sans | Public Sans Variable | **What a person typed**: titles, subtasks, descriptions, notes, inputs |
-| Plaque | Sofia Sans Semi Condensed Variable | **Names in caps**: task names, lane names, drawer labels, the wordmark. Nothing else shouts |
-| Mono | JetBrains Mono Variable | **What the machine wrote, and the directory's structure**: stems, `ls -l` columns, counts, timestamps, trail lines, receipts, the shell, the status line, and every task Claude pushed until you touch it |
+| UI sans | Public Sans Variable | **Anything typed at length**: descriptions, notes, the task card's fields |
+| Plaque | Sofia Sans Semi Condensed Variable | **Names in caps**: task names on cards, lane names, the task card's labels. Nothing else shouts |
+| Mono | JetBrains Mono Variable | **The whole directory** (stems, names, markers), the prompt line, counts, timestamps, trail lines, receipts, and every card Claude filed until you touch it |
 
 1. No display faces, no fourth face.
 2. Caps are names. `PENDING` is a name; `+ new` is not.
@@ -99,58 +99,68 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 1. **One radius.** 8px on anything you can see the edge of (panels, cards, controls, slots, drafts). 4px on chrome inside it (kbd, the row plate). Circles only where a thing is a dot. Nothing else.
 2. **Hairlines separate.** 1px. Not a shadow, not a heavy border.
 3. **Nothing at rest casts a shadow.** A dragged row is reverse video (ink plate, surface text) — that is how it reads as lifted. If a production drag ghost needs a shadow, it gets the one airborne shadow and only while airborne.
-4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, an empty rail slot. Nothing else is dashed.
+4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, the tucked board's free slot. Nothing else is dashed.
 5. No gradients, glass, blur, grain, scan lines, texture, watermarks.
 
 ---
 
-## 4. Who wrote it decides the face
+## 4. Who wrote it decides the look
 
-1. **Sans = Jake typed it.** Any title, subtask, description or note a person typed is set in the UI sans (task names in the plaque, which is the sans family's caps voice).
-2. **Mono = the machine wrote it.** Trail lines, timestamps, counts, receipts, exit codes, the status line, the shell — and **every row Claude pushed, until Jake touches it**.
-3. **Touching takes ownership.** Rename, retick, move, set status or edit a Claude row and it becomes Jake's: it drops to the sans and loses its `← claude` marker. The trail keeps who wrote it.
-4. No badge, no avatar, no sparkle, no "AI" label. The face is the whole signal, plus the plain `← claude` marker on rows that arrived and haven't been touched.
+1. **On the board, the face says it.** Jake's cards carry the name in the plaque. Claude's untouched cards are **blue** with a mono lower-case name.
+2. **In the directory, everything is mono**, so colour carries it: a row Claude wrote and Jake hasn't touched is marked in blue, with the plain `← claude` marker.
+3. **Touching takes ownership.** Rename, retick, move, set status or edit a Claude row and it becomes Jake's: it loses the blue and the marker. The trail keeps who wrote it.
+4. Timestamps, trail lines, counts, receipts and the prompt line are the machine's: mono.
+5. No badge, no avatar, no sparkle, no "AI" label. Blue is the whole signal.
 
 ---
 
-## 5. Composition: one set of rows, two arrangements
+## 5. Composition: one set of rows, two sides
+
+Layout: the spine, then the directory and the board (one open, one tucked), the prompt line across the foot. Numbers are in `DESIGN.md`.
 
 ### 5.1 The graph
 
 1. One graph: every node has `id`, `title`, `status` (`pending|rnd|active|done|dusted|none`), `parent`, ordered children, and the optional fields in `src/model/types.ts`. Depth 0 is a **folder**, depth 1 a **task**, depth 2+ a **subtask**. IDs stay in source, not on the surface.
 2. Folders have no status. Tasks and subtasks do.
 
-### 5.2 The tree (home)
+### 5.2 The spine
 
-1. Full height. `ls -l` columns at the right of each task row: **status** (a word), **progress** (`2/5`, text), **due** (`fri`, `today`, `3d late`). `c` toggles the columns.
-2. A **reverse-video cursor**: the row under it is an ink plate with surface text and a `_` caret after the title.
-3. Folders end in `/` (`r1i/`) with a count at the right (`_` when empty). Subtasks carry `[ ]` / `[x]`.
-4. **`.dusted/`** sits at the foot of each folder that has dust, hidden until `ls -a` (`a`). DUSTED is not a lane.
-5. **`tonight/`** is pinned at the very top while it holds anything: up to three rows picked for tonight (`t`), shown as links — the rows stay where they live *(call: G4; it replaces the old shelf above the lanes)*.
-6. **`inbox/`** sits below it: captured lines, pasted or pushed drafts (dashed, editable, not yet filed) and Claude's proposals (`y` takes, `n` drops).
-7. The **status rail** stands beside the tree: PENDING · R&D · ACTIVE `n/3` · DONE `↓ today n` · `.dusted/ n`. It is a drop target and a count, nothing more.
-8. The **drawer docks** beside the tree as a live preview of the row under the cursor. Enter goes into it.
-9. The **status line** is the foot: the `$` prompt, the last message, the exit code. `tail -f` (`F`) opens a live strip above it showing writes as they land.
+1. A dark strip, icons only: the `_` mark (top of the vault), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet and the way to `/classic/`. Trail, day/night and settings come in Phase 4.
+2. No numbers, no labels, no toggle. Every button has a full accessible name (`docs/VOICE.md` §4).
 
-**The tree may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, `ls -l` columns, the cursor and `_`, a hover strip (`+ → x`), `← claude`, `^` and `!` marks, `.dusted/`, dashed drafts.
-**The tree may not show:** cards, boxes around filed rows, plaques on folders, status colour on a plate, progress bars, avatars.
+### 5.3 The directory
 
-### 5.3 The board (the pivot, `v`)
+1. **All mono**, hard thin lines, branching sideways like a printed `tree`: `~/`, folders, tasks, subtasks, each level in its own column.
+2. The path from `~/` to the cursor is drawn heavier. The cursor is a plain reverse-video block ending in `_`.
+3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `← claude`. Marks: `^` urgent, `!` late.
+4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds captured lines now; drafts and proposals come with later phases.
+5. **`.dusted/`** is hidden until the spine's dusted button (`a`) shows it. DUSTED is not a lane.
+6. **Tucked**, it keeps folders and task names only; subtasks fold away. It still edits: rename, add, delete and drag all work in the narrow strip. A click on a folder name focuses the board; a click anywhere else on the strip opens the directory.
+7. It is a full editor: add, rename, move, reorder, status, due, delete, all by mouse, key or command (`docs/ACTIONS.md`). A new or renamed row is a text field in place.
 
-1. **Three live lanes**: PENDING · R&D · ACTIVE. The ACTIVE head shows `n/3`; a fourth card still goes in and the head turns red (`4/3`) with `no. finish something.` on the status line. `ulimit active 0` turns the cap off.
-2. **DONE is a chute**, not a lane: a card dropped (or `d`'d) there falls in and feeds the `done today` counter. `n all time` sits underneath.
-3. A card: mono path line (`r1i/`), the name (plaque for Jake, mono for Claude), a mono meta line (`2/5 · fri · ^ · ← claude`). Nothing else.
-4. The drawer slides over the board's right edge; the lanes never reshuffle.
+**The directory may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, the cursor and `_`, a hover strip (`+ x`), `← claude`, `^` and `!` marks, `.dusted/`, a drop outline during a drag.
+**The directory may not show:** cards, boxes around filed rows, plaques on folders, status colour on a plate, progress bars, avatars. (`ls -l` columns wait for slice 2; `/classic/` has them.)
 
-**The board may show:** lanes, the chute, cards, the path line (it replaces stems), progress as text, due, `^`, `← claude`.
-**The board may not show:** stems, `[ ]` ticks, `ls -l` columns, DONE or DUSTED as lanes, status colour on a card, progress bars.
+### 5.4 The board
 
-### 5.4 Shared by both
+1. **Three live lanes**: PENDING · R&D · ACTIVE. The ACTIVE head shows `2 of 3`; a fourth card still goes in and the head turns red (`4 of 3`) with `no. finish something.` on the prompt line. With everything showing, each lane groups its cards by project in directory order; the folder name sits once above its group.
+2. **DONE is a sunken chute**, not a lane, with today's count.
+3. A card: a mono path line only for a subtask pulled out as its own card (`loose`), the name (plaque for Jake, mono for Claude), a mono meta line. Soft depth belongs to cards only; the spine, directory and prompt line are flat.
+4. **Tucked**, the board has its own layout: ACTIVE in full as slim cards plus the free slot; R&D and pending as piles (the top card, the edges of the rest beneath); done as a slot.
+5. **Connectors** show only for the card you're on: a solid line to a subtask pulled out of it. The dotted "waits on" line waits for Phase 4.
+6. **Focus on a project:** click a folder name or `cd r1i`; the board shows only that project, the prompt reads `~/r1i $`; `cd ~` clears. There are no project toggles.
+7. The task card (420px) slides in from the right **over the board**, from either side; the lanes never reshuffle.
 
-1. Same rows, same cursor, same marks, same keys. A card **is** its row: the pivot morphs each row into its card and back.
-2. Drag works in both: onto a folder, above a row, onto a lane or a rail slot, into the chute.
-3. A subtask sent to a lane is pulled out as its own card (`loose`); its path line names its parent (`r1i/network map/`). The path line is the leash; the drawn leash retires with `/classic`.
-4. The old board survives at `/classic` after Phase 2 until Jake kills it. Nothing new is built in it.
+**The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`.
+**The board may not show:** stems, `[ ]` ticks, DONE or DUSTED as lanes, status colour on a card, progress bars.
+
+### 5.5 Shared by both sides
+
+1. Same rows, same cursor, same keys. Clicking a row or card moves the cursor on both sides.
+2. **Point at either side.** Hover a card and its row lights in the directory; hover a row and its card lifts, coming to the top of its pile if it was buried. Hovering a folder keeps its cards lit and dims the rest.
+3. **Drag across.** A row from the open directory onto a tucked pile, the active list or done changes its status; on the open board, cards drag between lanes and into the chute. Drop targets outline while you drag.
+4. Every move is one undo step, offered as `undo` at the right end of the prompt line.
+5. The old board survives at `/classic/` until Jake kills it. Nothing new is built in it.
 
 ---
 
@@ -178,19 +188,19 @@ Box-drawing stems `│ ├── └──` (and the draft's dashed `┆ ├╌�
 
 ### 6.3 The old glyph rule, reconciled
 
-The old law said "no Unicode glyph characters as icons" because a `▸` beside drawn chrome read as a different system. The tree-first home has no drawn chrome to clash with: **the characters are the system.** The rule becomes:
+The old law said "no Unicode glyph characters as icons" because a `▸` beside drawn chrome read as a different system. The new home has no drawn chrome in its directory, board or prompt line to clash with: **the characters are the system.** The rule becomes:
 
-1. Every icon is a character from §6.1, set in mono. No drawn SVG icons in the new home, no icon font, no emoji.
-2. Nothing outside §6.1–6.2. No `▸ ⇄ ⇢ × ✓ ★ ⚑` or any other decorative Unicode. (The prototype's `⇄`, `⇢`, `×` and `::` grip are replaced: `/` between `tree` and `board`, ` →` after a loose row, `x` on a draft line, the whole head row as the draft's handle.)
-3. The retiring shell keeps its drawn SVG icons until it is deleted. Don't add new ones.
+1. Every icon in the directory, the board and the prompt line is a character from §6.1, set in mono. **The spine is the one place with drawn icons** *(overturned 10 Dec: "icons only" in the core design)*: small inline SVG line icons, no icon font, no emoji.
+2. Nothing outside §6.1–6.2 in text. No `▸ ⇄ ⇢ × ✓ ★ ⚑` or any other decorative Unicode. (The prototype's `⇄`, `⇢`, `×` and `::` grip are replaced: `/` between `tree` and `board`, ` →` after a loose row, `x` on a draft line, the whole head row as the draft's handle.)
+3. The retiring shell keeps its drawn SVG icons until it is deleted. Don't add new ones there.
 4. Vendored design skills (e.g. `.agents/skills/impeccable`) say icons must be drawn and Unicode glyphs are a defect. For VAULT this section wins.
 
 ### 6.4 Plaque, card, cursor, tick
 
-- **Plaque** — uppercase condensed caps on a name. Lane names, task names, drawer labels, rail slots.
-- **Card** — white plate, hairline, 8px radius, path line, plaque name, meta line. Not a deal card: no avatar, no assignee, no progress bar.
+- **Plaque** — uppercase condensed caps on a name. Lane names, task names on cards, the task card's labels.
+- **Card** — a sheet with an edge and soft depth, the plaque name, a meta line. Not a deal card: no avatar, no assignee, no progress bar.
 - **Cursor** — reverse video (ink plate, surface text) with the `_` caret.
-- **Tick** — `[x]` is the whole signal. A done subtask in the tree is struck with a `line-2` rule and set in ink-3; in the drawer it keeps full-strength text, because greying the sentence there reads as cancelled.
+- **Tick** — `[x]` is the whole signal. A done subtask in the tree is struck with a `line` rule and set in `quiet`; on the task card it keeps full-strength text, because greying the sentence there reads as cancelled.
 - **`_`** — every empty thing: an empty lane, an empty folder's count, the ghost row that writes.
 
 ---
@@ -201,7 +211,7 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 
 1. Every action has a **mouse path**, a **key** and a **command**, listed in `docs/ACTIONS.md`. A test parses that table; an action without all three does not ship.
 2. **The mouse teaches the keys.** Hovering a row shows what it can do (`+ → x`, each with its key in the tooltip). Right-click lists every action for that row with its key. Nobody needs to know a key; everyone learns them.
-3. **One grammar, two inputs.** The shell prompt (`:`, or click `$`) and the palette (Ctrl+K, or `/`) run the same lines. Claude's captures use the same grammar. (This replaces the old "no second input" rule: there are two inputs and one language.)
+3. **One grammar, one line.** Find (`/`), the prompt (`:`) and the palette (`Ctrl+K`) are all the same line along the bottom: typing filters both sides, a verb and a space runs a command. Claude's captures use the same grammar. (This replaces the old "no second input" rule, and the core design folds the separate palette and search box into this line.)
 
 ### 7.2 Focus decides what a key does
 
@@ -209,11 +219,11 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 | --- | --- |
 | **Tree** (the stage has focus, no text field) | The single keys in `ACTIONS.md`, on the cursor row or on the marked rows |
 | **Board** | The same keys on the same rows; `h`/`l` cross lanes instead of folding |
-| **Drawer** | The same keys on the focused line of the drawer (a subtask is a row anywhere), or on the drawer's task when focus is on its head |
-| **Text field** (rename, new row, drawer fields, palette, prompt, draft line) | Only the field's own keys. Enter commits. Esc leaves (§7.3). Ctrl+Z is the field's own undo |
+| **Task card** (the drawer) | The same keys on the focused line of the card (a subtask is a row anywhere), or on the card's task when focus is on its head |
+| **Text field** (rename, new row, task-card fields, the prompt line) | Only the field's own keys. Enter commits. Esc leaves (§7.3). Ctrl+Z is the field's own undo |
 | **Menu or sheet** (right-click menu, `m` picker, `?`, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes |
-| **Anywhere but a text field** | `/` find, `:` prompt, `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Ctrl+V pastes a tree into `inbox/` as a draft (undoable) |
-| **Anywhere** | Ctrl+K palette, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Ctrl+S export, Ctrl+O import, Esc |
+| **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Ctrl+V pastes a tree into `inbox/` as a draft (undoable) |
+| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Ctrl+S export, Ctrl+O import, Esc |
 
 A single key that changes data acts **only** when the tree, the board or the drawer has focus — never while typing, never from a key pressed elsewhere on the page. (This replaces "no global single-key shortcut changes data".)
 
@@ -222,15 +232,15 @@ A single key that changes data acts **only** when the tree, the board or the dra
 1. **Esc backs out one level**: confirm or menu → text field (keeping what you typed; an empty new row is dropped) → drawer → marks → find/filter → cursor.
 2. **Ctrl+Z undoes anything**, and a batch, a pipe, a paste or a filed draft is one step.
 3. **Only one thing asks "are you sure"**: `rm -r` on a folder with things in it — `this takes 14 things with it. sure?` (`y` / `n`, focus starts on `n`). Deleting a task, a subtask, an empty folder or a marked batch never asks; it says `gone. undo`.
-4. Every write prints what it did, in mono, on the status line. A key you didn't mean is visible and one Ctrl+Z away.
+4. Every write prints what it did, in mono, on the prompt line. A key you didn't mean is visible and one Ctrl+Z away.
 
 ### 7.4 Typing creates, and says so first
 
-The palette and the prompt may run commands, including ones that make things. That is how it stays unscary:
+The prompt line may run commands, including ones that make things. That is how it stays unscary:
 
 1. **Plain words search.** They never create on their own.
-2. **A verb runs.** A line that starts with a verb and a space (`touch …`, `mv …`), or with `>`, is a command. The row under the input shows the exact line it will run before Enter.
-3. **No match offers a create, visibly.** When plain words match nothing, the one row offered is `+ touch <here>/<WORDS>`, spelled out. Enter runs that line and nothing else; Ctrl+Z takes it back.
+2. **A verb runs.** A line that starts with a verb and a space (`touch …`, `mv …`), or with `>`, is a command. The right end of the line says what Enter will do before you press it; Esc clears.
+3. **No match offers a create, visibly.** When plain words match nothing, the line says `+ touch <here>/<WORDS>`, spelled out. Enter runs that line and nothing else; Ctrl+Z takes it back.
 4. **When anything matches, the match is the default**, never the create row.
 5. **One-line capture** sets fields as it creates: `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero` (due, urgent, next action). The inline new row in the tree reads the same sigils.
 
@@ -260,16 +270,16 @@ The `_` is the one mark to remember. Used everywhere, never decorated:
 ## 10. Motion
 
 1. Motion says **what moved**, and nothing else. No entrance animations, no parallax, no attention loops.
-2. **The pivot** morphs each row into its card and back. It is interruptible (a second `v` reverses it from where it is) and stays inside the speed budget; past ~90 visible rows the rest appear without morphing.
+2. **The swap** takes 0.6s (`cubic-bezier(.22,.8,.2,1)`): the tucked side widens while subtasks unfold out of each task, and the other side slides into its tucked form. It is interruptible and stays inside the speed budget.
 3. **Done falls into the chute**; the counter bumps once.
-4. **The one new motion:** when a push from Claude lands, its rows type into the directory top to bottom, once, like `tail -f`.
-5. Under `prefers-reduced-motion`, every duration is zero and the caret doesn't blink. The same code arrives instantly.
+4. **The one new motion:** when a push from Claude lands, its rows type into the directory top to bottom, once, like `tail -f` (Phase 3).
+5. Under `prefers-reduced-motion`, the swap and every transition and animation are instant, and the caret doesn't blink.
 
 ---
 
 ## 11. Night
 
-Night mode is **the same field inverted**: ink ground, light ink, the same one blue lifted to hold contrast. No phosphor green, no second theme, no amber. A stored choice wins; with none, the system's dark preference does. `I` inverts.
+Night mode is **the same layout on a dark ground**, the signal colours lifted to hold contrast. No phosphor green, no second theme, no amber. A stored choice wins; with none, the system's dark preference does. `I` inverts. **Night is Phase 4:** it has not been mocked for the new home, and the home ships day only.
 
 ---
 
@@ -298,7 +308,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 **Product**
 - Assignees, avatars, teams, mentions, presence, "shared with", client status pages
 - Estimates, story points, velocity, burndown, KPI rows, dashboards (the pulse sparkline is one line in the top bar, not a dashboard)
-- Progress bars. Progress is the text `2/5` in the `ls -l` column and on the card
+- Progress bars. Progress is text (`2/5`, `2 of 3`), never a fill
 - A settings app. Settings are commands (`theme`, `ulimit`, `wire`)
 - A calendar or month view; month-as-OS; DateBlocks
 - CRDT; a database (the Wire is one file)
@@ -307,11 +317,11 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 - Demo fluff: `BUY MILK`, lorem, fake dashboards
 
 **Surface**
-- Status colour on a plate; rainbow chips; a second accent; harvest amber; cobalt; power red `#E10600`; live orange `#FF5C1A`; phosphor green
+- Status colour on a plate; rainbow chips; a sixth colour (beyond blue, red, green, purple, yellow); harvest amber; cobalt; power red `#E10600`; live orange `#FF5C1A`; phosphor green
 - The tint carrying a word; any word under 4.5:1; any meaningful mark under 3:1
 - Shadows at rest; shadows doing a border's job; card-in-card; a third radius
 - Gradients, glass, blur, grain, scan lines, texture, watermarks
-- Drawn icons, icon fonts, emoji, decorative Unicode (§6.3)
+- Drawn icons outside the spine, icon fonts, emoji, decorative Unicode (§6.3)
 - Billboards, kickers, eyebrows, letterspaced body; Oswald as work type; VT323, Orbitron, any "sci-fi" display face; green-on-black or amber terminals
 
 **Whole dead worlds** — each shipped once and was rejected. Don't revive them, and don't revive them renamed:
@@ -325,7 +335,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 - Rave-flyer maximalism as the brand system; Tailwind / v0 "editorial binder" templates; 2×3 card dashboards in a terminal skin
 - BLACK LANTERN as maker
 
-**Overturned at Jake's request (no longer law):** "no second input", "pointer-first / no typed commands", "FIND searches only", "no backend", "two languages don't share chrome / unix stems never on a card", "no global single-key shortcut that changes data" (replaced by §7.2), "five lanes", "no Unicode glyph characters as icons" (replaced by §6.3), the fold cue under the board, the drawn leash.
+**Overturned at Jake's request (no longer law):** "tree first, the directory is home, with a toggle" (the core design, 10 Dec: it opens on the board, a swap replaces the toggle), "one accent only" (five signal colours, §3.1), "status by weight alone" (status words keep their colours), "no second input", "pointer-first / no typed commands", "FIND searches only", "no backend", "two languages don't share chrome / unix stems never on a card", "no global single-key shortcut that changes data" (replaced by §7.2), "five lanes", "no Unicode glyph characters as icons" (replaced by §6.3), the fold cue under the board, the drawn leash.
 
 ---
 
@@ -340,9 +350,9 @@ Steal mechanics and craft, not costumes.
 
 ## 16. Porting this to another project
 
-1. Copy this file. Keep §0, the ink law, one accent, the three-face split, one radius, shadows-never-at-rest, the ASCII set, the focus model and the vetoes.
+1. Copy this file. Keep §0, the ink law, the signal colours, the three-face split, one radius, shadows-never-at-rest, the ASCII set, the focus model and the vetoes.
 2. Change world content only: what the rows are, what the folders hold.
-3. If it can't live as one graph seen as a tree and a pivot, with one grammar behind every input, it is a different language.
+3. If it can't live as one graph seen as a directory and a board, with one grammar behind every input, it is a different language.
 4. Point `.cursorrules` at this file and keep it short. `DESIGN.md` carries measured values and is written from a build.
 
 ---

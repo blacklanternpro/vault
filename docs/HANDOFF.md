@@ -1,6 +1,25 @@
 # VAULT — handoff for the Phase 2 build
 
-Written 18 Nov 2026 at the end of the planning session. Read this, then the plan.
+Written 18 Nov 2026 at the end of the planning session; the current-phase section below was refreshed on 10 Dec. Read this, then the plan.
+
+## Right now (10 Dec): Phase 2, slice 1, the new home
+
+The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plan is [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
+
+**Branches.** `phase2/base` (tasks 1–7: model, state, actions, the frame) · `phase2/dir` (the directory) · `phase2/board` (the board) · `phase2/law` (docs, a11y and speed specs) · later `phase2/prompt` (prompt line, menu, picker) · `phase2/card` (the task card) · `phase2/home` (the join, journey spec and Jake's feel check). Nothing merges to `main` without Jake's yes.
+
+**Previews.** Every pushed branch: `vault-git-<branch with / as ->-jake1987king-1642s-projects.vercel.app`, e.g. `vault-git-phase2-law-jake1987king-1642s-projects.vercel.app` for `phase2/law`.
+
+**Routes.** `/` is the new home (`src/home/`); `/classic/` is the old five-lane board, kept until Jake says kill it. Both read and write the same saved board (`vault:doc`).
+
+**What the home does about sync and notices.** It keeps PC-helper sync running if it was already switched on, but it has one status line (the prompt line's say). A newer message replaces the last, so the `restore mine` offer is replaced by the next message; the old board at `/classic/` kept it sticky. Export, import, snapshots and the sync switch itself live at `/classic/` until slice 2.
+
+**Slice 2 holds** (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3** holds proposals in `inbox/` and the folder mapping for the Cowork link. **Phase 4** holds night, the dotted "waits on" connector, and the trail and settings icons in the spine.
+
+**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; run with `npm run perf`; meant to pass fully once the tracks are joined).
+
+---
+
 
 ## Where things are
 
@@ -14,7 +33,7 @@ Written 18 Nov 2026 at the end of the planning session. Read this, then the plan
 
 ## Decisions already made (don't re-ask)
 
-- **Tree first.** The directory is home; the board is a pivot of it (`v`), each row morphing into its card. Three live lanes (PENDING, R&D, ACTIVE); DONE is a chute feeding a `done today` counter; DUSTED is a hidden `.dusted/` per folder. The drawer docks beside the tree.
+- **Tree first** *(superseded 10 Dec by the core design, see "Right now")*. The directory is home; the board is a pivot of it (`v`), each row morphing into its card. Three live lanes (PENDING, R&D, ACTIVE); DONE is a chute feeding a `done today` counter; DUSTED is a hidden `.dusted/` per folder. The drawer docks beside the tree.
 - **ACTIVE cap:** 3, as a nudge (shows `4/3` in red, still allows the move).
 - **The board moves to Vercel** once the Wire is built (Blob, versioned writes, OAuth login). Local-first stays: the Wire is a switch.
 - **"vault it"** is the phrase. Asked writes land; automatic writes go to `inbox/` as proposals. Claude never deletes or renames Jake's work.
