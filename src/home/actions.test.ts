@@ -233,6 +233,14 @@ describe('text-taking actions work in two steps', () => {
   it('link refuses what is not http', () => {
     expect(perform('link', ctx(), { id: 8, text: 'javascript:alert(1)' })).toEqual({ say: { text: 'not a link. http or https only.', code: 1 } })
   })
+  it('link-remove takes one link off as one change, and says what it cannot find', () => {
+    const doc = updateNode(seedDoc(), 8, { links: [{ label: 'repo', url: 'https://github.com/x/y' }, { label: 'preview', url: 'https://p.example.com' }] })
+    const out = perform('link-remove', ctx(doc), { id: 8, text: 'https://github.com/x/y' })
+    expect(byId(out.doc!, 8)?.links).toEqual([{ label: 'preview', url: 'https://p.example.com' }])
+    expect(out.say).toEqual({ text: 'NAV RESTRUCTURE unlinked repo', code: 0 })
+    expect(perform('link-remove', ctx(doc), { id: 8, text: 'figma' })).toEqual({ say: { text: 'figma: no such link', code: 1 } })
+    expect(perform('link-remove', ctx(doc), { id: 8 })).toEqual({})
+  })
 })
 
 describe('menus', () => {

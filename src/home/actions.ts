@@ -33,7 +33,7 @@ import {
   updateNode,
 } from '../model/doc'
 import { nestOrder } from '../model/nest'
-import { pathOf } from '../model/shell'
+import { findLink, pathOf, withoutLink } from '../model/shell'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import { keyName, matches, type KeyLike } from './keys'
@@ -381,6 +381,16 @@ function link(ctx: Ctx, t: Target): Outcome {
   const label = rest.join(' ') || hostOf(url)
   const next = updateNode(ctx.doc, node.id, { links: [...(node.links ?? []), { label, url }] })
   return { doc: mine(next, node.id, ctx.now), say: ok(`${name(node)} linked ${label}`), ui: [{ type: 'edit', edit: null }] }
+}
+
+/** Takes one link off a row: `t.text` is its url or label (a unique prefix will do). */
+function linkRemove(ctx: Ctx, t: Target): Outcome {
+  const node = nodeOf(ctx, t)
+  if (!isRow(node) || t.text === undefined) return NOTHING
+  const found = findLink(node, t.text)
+  if (!found.ok) return refuse(found.error)
+  const label = node.links![found.at].label
+  return { doc: mine(withoutLink(ctx.doc, node, found.at), node.id, ctx.now), say: ok(`${name(node)} unlinked ${label}`) }
 }
 
 function urgent(ctx: Ctx, t: Target): Outcome {
@@ -736,6 +746,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'set-next', keys: ['>'], focus: 'field', label: 'next', when: notFolder, run: setText('next') },
   { id: 'left-off', keys: ['<'], focus: 'field', label: 'left off', when: notFolder, run: setText('leftOff') },
   { id: 'link', keys: ['@'], focus: 'field', label: 'add a link', when: notFolder, run: link },
+  // `x` reaches it only from a focused link line in the task card (Drawer), never from the row keys.
+  { id: 'link-remove', keys: ['x'], focus: 'drawer', label: 'remove a link', when: () => false, run: linkRemove },
   { id: 'set-body', keys: [';'], focus: 'field', label: 'description', when: aCard, run: setText('body') },
   { id: 'set-prompt', keys: ["'"], focus: 'field', label: 'prompt', when: aCard, run: setText('prompt') },
   { id: 'brief', keys: ['B'], focus: 'field', label: 'copy as brief', when: notFolder, run: brief },

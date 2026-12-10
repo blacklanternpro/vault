@@ -422,6 +422,17 @@ describe('fields', () => {
     expect(go('link nav javascript:alert(1)')).toMatchObject({ ok: false, code: 1 })
     expect(go('link nav')).toMatchObject({ ok: false, code: 1 })
   })
+  it('unlink takes one link off by url, label or a unique prefix, and names what it cannot find', () => {
+    let doc = go('link nav https://github.com/x/y repo').doc!
+    doc = go('link nav https://example.com/report report', doc).doc!
+    const off = go('unlink nav repo', doc)
+    expect(off).toMatchObject({ ok: true, text: 'NAV RESTRUCTURE unlinked repo', code: 0 })
+    expect(byId(off.doc!, 8)?.links).toEqual([{ label: 'report', url: 'https://example.com/report' }])
+    expect(byId(go('unlink nav https://example.com/report', off.doc!).doc!, 8)?.links).toBeUndefined()
+    expect(go('unlink nav rep', doc)).toMatchObject({ ok: false, text: 'rep: which one? repo, report', code: 1 })
+    expect(go('unlink nav figma', doc)).toMatchObject({ ok: false, text: 'figma: no such link', code: 1 })
+    expect(go('unlink nav')).toMatchObject({ ok: false, text: 'unlink path LINK', code: 1 })
+  })
   it('tonight toggles and holds three', () => {
     let doc = seedDoc()
     for (const p of ['nav', 'site', 'tech']) doc = go(`tonight ${p}`, doc).doc!

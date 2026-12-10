@@ -64,7 +64,8 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | set-urgent | toggle urgent | action | right-click → urgent · drawer `^` | `^` | field | `urgent PATH` | P2 | part | y | today: `urgent`, drawer flag |
 | set-next | set the next action | action | drawer NEXT field | `>` then type | field | `next PATH "TEXT"` | P2 | part | y | today: drawer only |
 | left-off | set the left-off note | action | drawer LEFT OFF field · answer `where did you get to?` | `<` then type | field | `leftoff PATH "TEXT"` | P2 | part | y | today: asked on close after ten minutes, kept |
-| link | add a link | action | drawer LINKS `+` | `@` then paste | field | `link PATH URL [LABEL]` | P2 | part | y | remove: `x` on the link line in the drawer |
+| link | add a link | action | drawer LINKS `+` | `@` then paste | field | `link PATH URL [LABEL]` | P2 | part | y | remove: `link-remove`, the next row |
+| link-remove | remove a link | action | `x` on the link line in the card (on hover or focus) | `x` on a focused link line | drawer | `unlink PATH LINK` | P2 | no | y | LINK is the url or the label; a unique prefix will do. `figma: no such link` · `rep: which one? repo, report` when it cannot tell |
 | set-body | write the description | action | drawer DESCRIPTION field | `;` then type | field | `body PATH "TEXT"` | P2 | part | y | opens the task card on that field; saved when you leave it |
 | set-prompt | write or paste the saved prompt | action | drawer PROMPT field | `'` then type | field | `prompt PATH "TEXT"` | P2 | no | y | at most 20,000 characters; in Phase 3 Claude saves here through the connector |
 | brief | copy the task as a brief | action | drawer HANDOFF → copy as brief | `B` | field | `brief PATH` | P2 | part | - | `brief -o PATH` downloads `.md`. Format unchanged (`src/model/brief.ts`) |
@@ -140,7 +141,7 @@ anything else            search words
 
 The home's verbs are `HOME_VERBS` in `src/model/shell.ts`; the table test holds every command in the table to that list.
 Old board and home alike (`VERBS`): `ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear`.
-The home adds: `man start defer due next leftoff link tonight brief cowork body prompt fold unfold close pivot undo redo grep`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
+The home adds: `man start defer due next leftoff link unlink tonight brief cowork body prompt fold unfold close pivot undo redo grep`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
 Slice 2 adds (still at `/classic/` meanwhile, or not yet built): `mark yank put find time review paste export import snapshots restore take drop tail theme`.
 Later: `wire bridge` (P3), `ulimit ln log blame receipt crontab` (P4).
 

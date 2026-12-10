@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { stampOf } from '../model/brief'
 import { thinBrief } from '../model/cowork'
-import { byId, cardOf, daysUntil, linesOf, projectOf, trailOf } from '../model/doc'
+import { dueWord } from '../model/dates'
+import { byId, cardOf, linesOf, projectOf, trailOf } from '../model/doc'
 import { MAX_PROMPT, type Node } from '../model/types'
-import { dateOf } from '../shell/time'
 import type { Edit } from './state'
 import { useVault } from './useVault'
 import './drawer.css'
@@ -19,28 +19,13 @@ import './drawer.css'
 
 type FieldName = Extract<Edit, { kind: 'field' }>['field']
 
-const WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-const MONTH = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const STATUS: Record<string, string> = {
-  pending: 'pending',
-  rnd: 'r&d',
-  active: 'active',
-  done: 'done',
-  dusted: 'dusted',
-}
+const STATUS: Record<string, string> = { pending: 'pending', rnd: 'r&d', active: 'active', done: 'done', dusted: 'dusted' }
 const TRAIL = 8
 
-/** VOICE late-today / overdue, as the directory prints them: `today` `tmrw` `fri` `12 dec` `2d late`. */
+/** VOICE late-today / overdue, as the directory prints them (`dueWord`): `today` `tmrw` `fri` `12 dec` `2d late`. */
 function dayWord(iso: string, today: string): { text: string; late: boolean } {
-  const days = daysUntil(iso, dateOf(today))
-  if (days < 0) return { text: `${-days}d late`, late: true }
-  if (days === 0) return { text: 'today', late: false }
-  if (days === 1) return { text: 'tmrw', late: false }
-  const d = dateOf(iso)
-  return {
-    text: days < 7 ? WEEKDAY[d.getDay()] : `${d.getDate()} ${MONTH[d.getMonth()]}`,
-    late: false,
-  }
+  const text = dueWord(iso, new Date(`${today}T00:00:00`))
+  return { text, late: text.endsWith(' late') }
 }
 
 /** The task card while one is open; it gives focus back to the row or card it came from when it closes. */
@@ -60,7 +45,13 @@ export function Drawer() {
         (opener.current?.isConnected ? opener.current : null) ??
         document.querySelector<HTMLElement>(`[data-testid="card-${before}"], [data-testid="row-${before}"] [data-part="name"]`)
       opener.current = null
-      back?.focus()
+      if (back) back.focus()
+      else {
+        // The row and card are gone (another tab deleted the task): keep focus in the home, not on <body>.
+        const root = document.querySelector<HTMLElement>('[data-testid="home"]')
+        if (root && !root.hasAttribute('tabindex')) root.tabIndex = -1
+        root?.focus()
+      }
     }
   }, [ui.open])
 
@@ -102,6 +93,10 @@ function Sheet({ id }: { id: number }) {
   const release = () => {
     const edit = ctx().ui.edit
     if (edit?.kind === 'field' && edit.id === id) send({ type: 'edit', edit: null })
+  }
+  const unlink = (url: string) => {
+    run('link-remove', { id, text: url })
+    sheet.current?.focus()
   }
   const keep = (field: FieldName) => (el: HTMLElement | null) => {
     fields.current[field] = el
@@ -194,10 +189,23 @@ function Sheet({ id }: { id: number }) {
         <Part label="links">
           <ul className="dw-links">
             {(node.links ?? []).map((l, i) => (
-              <li key={i}>
+              <li
+                key={`${i}-${l.url}`}
+                className="dw-link"
+                onKeyDown={(e) => {
+                  // `x` on a focused link line removes it; the row keys never see it.
+                  if (e.key !== 'x' || e.ctrlKey || e.metaKey || e.altKey) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  unlink(l.url)
+                }}
+              >
                 <a href={l.url} target="_blank" rel="noopener noreferrer">
                   {l.label}
                 </a>
+                <button type="button" className="dw-x" aria-label={`Remove the link ${l.label}`} data-testid={`drawer-unlink-${i}`} onClick={() => unlink(l.url)}>
+                  x
+                </button>
               </li>
             ))}
           </ul>
@@ -396,7 +404,7 @@ function Line(p: LineProps) {
           if (draft == null || skipped) {
             p.release()
             p.after?.()
-          } else commit()
+          } else if (!commit()) p.release() // refused: the error and the draft stay, but the keys are free again
         }}
         onKeyDown={onKey}
       />
@@ -426,7 +434,17 @@ type LongProps = {
 function Long(p: LongProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const el = useRef<HTMLTextAreaElement | null>(null)
-  const dropped = useRef(false)
+  /** What is typed and not saved yet, and the save to use: read when the card goes away with focus still inside. */
+  const pending = useRef<{ text: string | null; save: (text: string) => void; was: string }>({ text: null, save: p.save, was: p.value })
+  pending.current.save = p.save
+  pending.current.was = p.value
+  useEffect(
+    () => () => {
+      const { text, save, was } = pending.current
+      if (text != null && text !== was) save(text)
+    },
+    [],
+  )
   const value = draft ?? p.value
   useLayoutEffect(() => {
     const t = el.current
@@ -447,19 +465,19 @@ function Long(p: LongProps) {
       placeholder={p.placeholder}
       maxLength={p.max}
       value={value}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        pending.current.text = e.target.value
+      }}
       onBlur={() => {
-        const keep = !dropped.current
-        dropped.current = false
-        if (keep && draft != null && draft !== p.value) p.save(draft)
+        pending.current.text = null
+        if (draft != null && draft !== p.value) p.save(draft)
         else p.release()
         setDraft(null)
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        dropped.current = true
-        setDraft(null)
-        p.back()
+        // Esc keeps what was typed: focus goes back to the sheet, and the blur saves it as one undo step.
+        if (e.key === 'Escape') p.back()
       }}
     />
   )
@@ -475,7 +493,7 @@ function SubLine({ line, depth, cursor, run }: { line: Node; depth: number; curs
         className="dw-tick"
         role="checkbox"
         aria-checked={done}
-        aria-label={line.title}
+        aria-label={`${done ? '[x]' : '[ ]'} ${line.title}`}
         data-testid={`drawer-tick-${line.id}`}
         onClick={() => run('tick', { id: line.id })}
       >

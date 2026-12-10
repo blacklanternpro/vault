@@ -106,6 +106,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | body | `NETWORK MAP body set` · `NETWORK MAP body cleared` | `;` / `body` | status line | — |
 | prompt-saved | `NETWORK MAP prompt saved` · `NETWORK MAP prompt cleared` | `'` / `prompt PATH "TEXT"` | status line | — |
 | link | `NETWORK MAP linked repo` | `@` / `link` | status line | — |
+| unlink | `NETWORK MAP unlinked repo` | `x` on a link line in the task card / `unlink` | status line | — |
 | fold | `folded r1i` · `unfolded r1i` | `fold` / `unfold` on the prompt line | prompt output | — |
 | left-off-ask | `where did you get to?` | drawer closed after ten minutes open | drawer foot | `Where did you get to?` |
 | tonight | `→ tonight 2/3` · `off tonight 1/3` | put on / taken off Tonight | status line | — |
@@ -128,6 +129,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing) | status line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | status line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | status line, prompt output | — |
+| no-link | `figma: no such link` · `rep: which one? repo, report` | `unlink` with a word that matches no link, or several | status line, prompt output | — |
 | needs-name | `needs a name.` | a capture line with sigils and no name | status line, prompt output | — |
 | no-manual | `no manual for frob.` | `man` with an unknown verb | prompt output | — |
 | grep-what | `grep what? grep WORD` | `grep` alone | prompt output | — |
@@ -257,7 +259,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | prompt | `$` | `$` |
 | help | `?` → sheet titled `man vault` | `Keyboard shortcuts` |
 | old board | `classic` (spine link to `/classic/`) | — |
-| drawer sections | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` | `Description` · `Subtasks` · `Links` · `Handoff` · `Trail` |
+| drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
 | ⋯ menu items | lower-case verbs: `export`, `import`, `snapshots`, `review`, `night`, `wire`, `man` | `Export to file…`, `Night mode`, `Local agent bridge`, … |
@@ -328,6 +330,35 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | loose card | `r1i/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
 | a free ACTIVE slot | `free` | — | board, active lane and the tucked pile |
 | empty pile | `_` | — | tucked board |
+
+### 4.3 The task card: drawn words and names
+
+The card reads like a printed sheet: section labels are lower-case mono in quiet text; what you type is Public Sans; dates, the brief, the prompt and the trail are mono. Names (`aria-label`) are sentence case.
+
+| Thing | Drawn | Name | Where |
+| --- | --- | --- | --- |
+| the sheet | — | the task's name (`NETWORK MAP`), a dialog | `Drawer.tsx` |
+| folder above the name | `r1i/` | — | head |
+| close | `x` | `Close the task card` | head, right |
+| the name | `NETWORK MAP` (Sofia caps; mono blue while Claude wrote it) | the field while renaming: `Rename` | head |
+| status word | `pending` · `r&d` · `active` · `done` · `dusted` (quiet, purple, green, quiet, quiet) | — | head |
+| toggles | `^` · `tonight` (on: ink, `^` in red; off: quiet) | `Urgent` · `On tonight` (pressed or not) | head, right |
+| claude mark | `← claude` (blue) | — | head, a subtask line |
+| section labels | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` | the label is the field's name | each part |
+| an empty field | `_` | — | description, next, left off, due, starts |
+| due, starts | the `late-today` word: `today` · `tmrw` · `fri` · `12 dec`; late: `2d late` in red | — | due, starts |
+| a refused word | `not a date. try fri, tmrw, +3d, 2026-12-05` · `not a link. http or https only.` (red, under the field) | — | under the field |
+| tick box | `[x]` · `[ ]` | `[x] wireframes` | subtasks |
+| delete a line | `x` (on hover or focus) | `Delete wireframes` | subtasks |
+| add a line | `_` | `New subtask` (the field has the same name) | subtasks, foot |
+| a link | its label, underlined | the label | links |
+| remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
+| add a link | `+` | `Add a link`; the field: `New link` | links, foot |
+| the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
+| buttons | `open in cowork` (the one dark control) · `copy as brief` | same | handoff |
+| no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
+| copy the prompt | `copy` | same | prompt, once one is saved |
+| no trail | `_` | — | trail |
 
 ---
 

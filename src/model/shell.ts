@@ -21,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -278,6 +278,29 @@ export function listing(doc: Doc, root: number | null): string {
   return lines.map((l) => (l.status ? (l.stem + l.label).padEnd(width) + l.status : l.stem + l.label)).join('\n')
 }
 
+/* ------------------------------------------------------------------- links */
+
+/**
+ * One of a row's links by its url or label: an exact match first (case does
+ * not matter), else a unique prefix of either. The index into `node.links`.
+ */
+export function findLink(node: Node, word: string): { ok: true; at: number } | { ok: false; error: string } {
+  const w = word.trim().toLowerCase()
+  const links = node.links ?? []
+  if (!w) return { ok: false, error: 'unlink path LINK' }
+  const exact = links.findIndex((l) => l.url.toLowerCase() === w || l.label.toLowerCase() === w)
+  if (exact >= 0) return { ok: true, at: exact }
+  const fits = links.flatMap((l, i) => (l.url.toLowerCase().startsWith(w) || l.label.toLowerCase().startsWith(w) ? [i] : []))
+  if (fits.length === 1) return { ok: true, at: fits[0] }
+  if (fits.length > 1) return { ok: false, error: `${word}: which one? ${fits.map((i) => links[i].label).join(', ')}` }
+  return { ok: false, error: `${word}: no such link` }
+}
+
+/** The row without that link. */
+export function withoutLink(doc: Doc, node: Node, at: number): Doc {
+  return updateNode(doc, node.id, { links: (node.links ?? []).filter((_, i) => i !== at) })
+}
+
 /* ------------------------------------------------------------------- lanes */
 
 const LANE_WORDS: Record<string, Lane> = { 'r&d': 'rnd', rd: 'rnd', research: 'rnd', todo: 'pending', doing: 'active' }
@@ -315,7 +338,7 @@ export const HOME_HELP = [
   'defer path DATE    hide it until DATE (defer path - to show it again)',
   'due path DATE      set the due date (due path - clears it)',
   'next path "TEXT"   the one next action · leftoff path "TEXT" where you got to',
-  'link path URL [LABEL]  add a link',
+  'link path URL [LABEL]  add a link · unlink path LINK takes one off (its url or label)',
   'tonight path       on or off tonight (three at most)',
   'brief path         copy the task as a brief',
   'cowork path        copy a thin brief + grill-me, open it in cowork',
@@ -453,6 +476,15 @@ function exec(line: string, ctx: ShellContext): Out {
       const label = args.slice(at + 1).join(' ').trim() || hostOf(url)
       const next = updateNode(doc, hit.node.id, { links: [...(hit.node.links ?? []), { label, url }] })
       return { ok: true, text: `${name(hit.node)} linked ${label}`, doc: changed(hit.node.id, next), select: hit.node.id }
+    }
+    case 'unlink': {
+      if (args.length < 2) return fail('unlink path LINK')
+      const hit = row(args.slice(0, -1).join(' '), 'unlink')
+      if (!hit.ok) return fail(hit.error)
+      const found = findLink(hit.node, args[args.length - 1])
+      if (!found.ok) return fail(found.error)
+      const label = hit.node.links![found.at].label
+      return { ok: true, text: `${name(hit.node)} unlinked ${label}`, doc: changed(hit.node.id, withoutLink(doc, hit.node, found.at)), select: hit.node.id }
     }
     case 'tonight': {
       const hit = row(rest, 'tonight')
