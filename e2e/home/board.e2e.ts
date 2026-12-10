@@ -343,3 +343,37 @@ test('Review Focus 2: a 90-character name keeps the card 88px tall and carries t
   // Never wider than its neighbours.
   expect((await card(page, 31).boundingBox())!.width).toBeCloseTo((await card(page, 24).boundingBox())!.width, 0)
 })
+
+test.describe('nothing on the open board is clipped by the lanes', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('the first tray edge, a focused first-lane card ring and a lifted card shadow stay inside the lanes paint box', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    const lanes = (await page.locator('.bk-lanes').boundingBox())!
+    const tray = (await page.getByTestId('tray-pending').boundingBox())!
+    expect(tray.x).toBeGreaterThanOrEqual(lanes.x)
+    // A focused card's ring: 2px wide, 2px off the card, on every side.
+    const first = card(page, 10)
+    await first.focus()
+    const ring = await first.evaluate((e) => {
+      const s = getComputedStyle(e)
+      return parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+    })
+    expect(ring).toBe(4)
+    const box = (await first.boundingBox())!
+    expect(box.x - ring).toBeGreaterThanOrEqual(lanes.x)
+    expect(box.y - ring).toBeGreaterThanOrEqual(lanes.y)
+    // The last card of the longest lane, lifted by hover: its shadow (0 18px 24px -16px) reaches 26px below it.
+    const last = card(page, 31)
+    await last.hover()
+    await expect(last).toHaveClass(/bk-hot/)
+    const low = (await last.boundingBox())!
+    expect(low.y + low.height + 26).toBeLessThanOrEqual(lanes.y + lanes.height)
+    // The rightmost lane (the chute) keeps its own right edge too.
+    const chute = (await page.getByTestId('chute').boundingBox())!
+    expect(chute.x + chute.width).toBeLessThanOrEqual(lanes.x + lanes.width)
+  })
+})

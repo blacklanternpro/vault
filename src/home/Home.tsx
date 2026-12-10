@@ -78,7 +78,11 @@ function Frame() {
     const onDown = (e: PointerEvent) => {
       const at = e.target instanceof Element ? e.target : null
       if (latest().ui.open == null || !at || at.closest('[data-testid="drawer"]')) return
-      if (at.closest('[data-testid^="row-"], [data-card]')) send({ type: 'open', id: null })
+      if (!at.closest('[data-testid^="row-"], [data-card]')) return
+      // Blur first, so a field in the card saves what was typed as it would on any other click (a refused one writes nothing and frees the keys).
+      const field = document.activeElement
+      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"]')) field.blur()
+      send({ type: 'open', id: null })
     }
     document.addEventListener('pointerdown', onDown, true)
     return () => document.removeEventListener('pointerdown', onDown, true)

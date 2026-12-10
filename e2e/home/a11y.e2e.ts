@@ -94,14 +94,11 @@ async function ready(page: Page) {
   await page.waitForTimeout(800)
 }
 
-test.beforeEach(async ({ context }, info) => {
-  // A screen may ask for its own board (the full task card); every other test plants the sample.
-  await plant(context, (SCREENS.find((s) => s.name === info.title)?.doc ?? sample)())
-})
-
 test.describe('axe: no serious or critical violations at /', () => {
   for (const screen of SCREENS) {
-    test(screen.name, async ({ page }, info) => {
+    test(screen.name, async ({ page, context }, info) => {
+      // Each screen plants its own board (the full task card asks for one); the rest the sample.
+      await plant(context, (screen.doc ?? sample)())
       await ready(page)
       await screen.open(page)
       await page.waitForTimeout(800)
@@ -115,7 +112,8 @@ test.describe('axe: no serious or critical violations at /', () => {
   }
 })
 
-test('the + new folder button is at least 24px tall (WCAG 2.2 target size)', async ({ page }) => {
+test('the + new folder button is at least 24px tall (WCAG 2.2 target size)', async ({ page, context }) => {
+  await plant(context, sample())
   await ready(page)
   // The directory must be open: tucked, its first column is 0px wide and there is no box to measure.
   await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
@@ -127,6 +125,10 @@ test('the + new folder button is at least 24px tall (WCAG 2.2 target size)', asy
 })
 
 test.describe('keyboard only', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
   const REGIONS = [
     ['spine', '[data-testid="spine"]'],
     ['directory', '[data-testid="dir"]'],
@@ -208,6 +210,10 @@ test.describe('keyboard only', () => {
 })
 
 test.describe('reduced motion', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
   test.use({ reducedMotion: 'reduce' })
   test('the swap is instant', async ({ page }) => {
     await ready(page)

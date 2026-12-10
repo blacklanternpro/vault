@@ -186,3 +186,64 @@ test('a filter marks its matches in the search yellow (#ffe27a)', async ({ page 
   await expect(mark).toHaveText('hero')
   expect(await mark.evaluate((m) => getComputedStyle(m).backgroundColor)).toBe('rgb(255, 226, 122)')
 })
+
+test.describe('an outside click on an open task card keeps what was typed', () => {
+  test('typed NEXT, then a click on a row: NEXT is kept', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 4).click()
+    await page.getByTestId('drawer-next').fill('call marty')
+    await row(page, 14).locator('[data-part="name"]').click()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(card(page, 4)).toContainText('call marty')
+  })
+
+  test('typed NEXT, then a click on another card: kept on the first task, and the second card opens', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 4).click()
+    await page.getByTestId('drawer-next').fill('call marty')
+    await card(page, 14).click()
+    await expect(page.getByTestId('drawer')).toContainText('NAV RESTRUCTURE')
+    await expect(page.getByTestId('drawer-next')).toHaveValue('')
+    await expect(card(page, 4)).toContainText('call marty')
+  })
+
+  test('a rename typed in the head, then a click outside: the new name is kept', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 4).click()
+    await page.getByTestId('drawer').getByRole('button', { name: 'NETWORK MAP' }).click()
+    await page.getByRole('textbox', { name: 'Rename' }).fill('NETWORK MAPS')
+    await row(page, 14).locator('[data-part="name"]').click()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(card(page, 4)).toContainText('NETWORK MAPS')
+  })
+
+  test('a bad date typed, then a click outside: the card closes, nothing is written, the keys work', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 4).click()
+    const due = await page.getByTestId('drawer-due').inputValue()
+    await page.getByTestId('drawer-due').fill('soonish')
+    await row(page, 14).locator('[data-part="name"]').click()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(card(page, 4).locator('.bk-chip')).toHaveText(due)
+    await page.keyboard.press('j')
+    await expect(row(page, 14)).not.toHaveAttribute('data-cursor', '')
+  })
+})
+
+test('closing the task card puts the lanes back where they were, across and down', async ({ page }) => {
+  // Short enough that PHONE APP (the foot of pending) is below the lanes' view; opened by Enter on its row, so no click scrolls first.
+  await page.setViewportSize({ width: 1280, height: 520 })
+  await page.goto('/')
+  const scroll = page.locator('.bk-scroll')
+  await expect(card(page, 31)).toBeAttached()
+  const below = async () => (await card(page, 31).boundingBox())!.y > (await scroll.boundingBox())!.y + (await scroll.boundingBox())!.height
+  expect(await below()).toBe(true)
+  await row(page, 31).locator('[data-part="name"]').click()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('drawer')).toBeVisible()
+  await expect.poll(() => scroll.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(below).toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('drawer')).toHaveCount(0)
+  await expect.poll(() => scroll.evaluate((e) => [e.scrollLeft, e.scrollTop])).toEqual([0, 0])
+})

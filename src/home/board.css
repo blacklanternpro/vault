@@ -14,10 +14,10 @@
 .bk-scroll { margin: 0 -8px; padding: 0 8px; height: calc(100% - 28px); overflow: hidden auto; transition: opacity 0.25s; }
 [data-face='board'] .bk-scroll { overflow-x: auto; }
 [data-face='tree'] .bk-scroll { opacity: 0; }
-.bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; padding: 30px 0 24px; width: max-content; }
+.bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; margin: 0 -8px; padding: 30px 8px 32px; width: max-content; }
 /* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. */
 .bk-scroll, .bk-tuck { will-change: opacity, transform; }
-.bk-lanes { contain: layout paint; }
+.bk-lanes { contain: layout paint; } /* paint stops at its padding: 8px each side and 32px below keep tray edges, rings and a lifted card's shadow inside */
 /* The task card is open over the lanes: room for it on the right, so every card can scroll clear (Board). */
 .bk-scroll[data-room='1'] .bk-lanes { padding-right: 420px; }
 .bk-lane { width: 244px; display: flex; flex-direction: column; gap: 10px; }

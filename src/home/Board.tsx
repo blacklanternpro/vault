@@ -141,14 +141,14 @@ const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: red
 function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, face: 'board' | 'tree'): boolean {
   const over = open != null && face === 'board'
   const [room, setRoom] = useState(over)
-  const was = useRef<number | null>(null)
+  const was = useRef<{ left: number; top: number } | null>(null)
   if (over && !room) setRoom(true)
 
   // Opened: remember where the lanes were, then bring the card out from under the sheet.
   useLayoutEffect(() => {
     const box = scroller.current
     if (!over || !box) return
-    if (was.current == null) was.current = box.scrollLeft
+    if (was.current == null) was.current = { left: box.scrollLeft, top: box.scrollTop }
     const el = box.querySelector<HTMLElement>(`[data-card="${open}"]`)
     if (!el) return
     const r = el.getBoundingClientRect()
@@ -163,13 +163,13 @@ function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open:
   useEffect(() => {
     const box = scroller.current
     if (over || !room) return
-    const left = was.current ?? 0
+    const { left, top } = was.current ?? { left: 0, top: box?.scrollTop ?? 0 }
     was.current = null
-    if (!box || Math.abs(box.scrollLeft - left) < 1) return void setRoom(false)
+    if (!box || (Math.abs(box.scrollLeft - left) < 1 && Math.abs(box.scrollTop - top) < 1)) return void setRoom(false)
     const done = () => setRoom(false)
     box.addEventListener('scrollend', done, { once: true })
     const late = window.setTimeout(done, 700)
-    box.scrollTo({ left, behavior: behavior() })
+    box.scrollTo({ left, top, behavior: behavior() })
     return () => {
       box.removeEventListener('scrollend', done)
       window.clearTimeout(late)
