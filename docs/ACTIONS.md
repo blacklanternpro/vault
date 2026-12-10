@@ -8,7 +8,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 
 - The header row is fixed: `id | verb | kind | mouse | key | focus | command | phase | today | undo | notes`.
 - One row per action. `id` is kebab-case and stable: tests and code refer to it, so never rename one; retire it with a note instead.
-- **kind**: `action` (must have mouse, key and command) or `entry` (a way in itself — the palette, the prompt, the right-click menu; must have mouse and key, command is `—`).
+- **kind**: `action` (must have mouse, key and command) or `entry` (a way in itself — the prompt line, the right-click menu; must have mouse and key, command is `—`). Find, palette and prompt are three ways to focus the same one line at the bottom (core design, 10 Dec), so their rows stay separate but do the same thing.
 - **key**: one or more keys in backticks, alternatives separated by ` · `. `Shift+`, `Ctrl+`, `Alt+` are written out. `then` means a second step (`m` then pick).
 - **focus**: where the key works — `tree`, `board`, `field` (tree, board or drawer), `drawer`, `inbox` (cursor on a row in `inbox/`), `any` (anywhere except a text field), `all` (anywhere), `notice` (a notice is showing).
 - **command**: the shell/palette line, in backticks. Capitals are placeholders (`PATH`, `DEST/`, `NAME`). A literal pipe is written `\|`.
@@ -103,8 +103,8 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 The same rules as `LANGUAGE.md` §7.2, restated for builders:
 
 1. **Field focus** (tree, board or drawer has focus; no text field is focused): single keys act on the cursor row, or on every marked row when any are marked.
-2. **Tree vs board:** identical keys on identical rows. Only `h`/`l` differ (tree: fold and parent/child; board: cross lanes). Tree-only actions (indent, outdent, fold) on the board print `tree only. v` and change nothing.
-3. **Drawer:** a subtask in the drawer is a row; keys act on the focused line. With focus on the drawer's head, keys act on its task. Esc returns focus to the row in the tree or the card on the board.
+2. **Directory vs board:** identical keys on identical rows; there is no toggle, only which side is open (clicking the tucked side, or `v`, swaps them). Only `h`/`l` differ (directory: fold and parent/child; board: cross lanes). Directory-only actions (indent, outdent, fold) with the board open print `tree only. v` and change nothing.
+3. **Task card** (the drawer, which slides over the board from the right): a subtask on it is a row; keys act on the focused line. With focus on its head, keys act on its task. Esc returns focus to the row in the directory or the card on the board.
 4. **inbox:** with the cursor on a proposal, `y` takes and `n` drops; on a draft's head, `x` discards and `m` files. Everywhere else `y` yanks and `n` does nothing.
 5. **Text field:** only the field's keys. Enter commits; Esc leaves keeping what was typed (an empty new row is dropped); Ctrl+Z is the field's own undo. Ctrl+K, Ctrl+S and Ctrl+O still work.
 6. **Menu or sheet:** ↑↓ or `j`/`k` move, Enter picks, Esc closes. The one confirm starts on `n`.
@@ -114,7 +114,7 @@ The same rules as `LANGUAGE.md` §7.2, restated for builders:
 
 ## Grammar (the shell and the palette)
 
-One grammar, two inputs: the prompt (`:` or click `$`) and the palette (`Ctrl+K` or `/`). Claude's `vault_capture` lines use the same grammar.
+One grammar, one line: the prompt line along the bottom takes find (`/`), the prompt (`:` or a click) and the palette (`Ctrl+K`) alike. There is no separate search box or palette overlay. Claude's `vault_capture` lines use the same grammar.
 
 ### What a line is
 
@@ -127,8 +127,9 @@ anything else            search words
 ```
 
 - Plain words **search**. They never create on their own.
-- When search words match nothing, the palette's only row is `+ touch HERE/WORDS`, spelled out; Enter runs exactly that line and Ctrl+Z takes it back. When anything matches, a match is the default row, never the create row.
-- The row under the input always shows the exact line Enter will run.
+- Typing filters the directory and dims the cards that don't match, with matches marked. When search words match nothing, the line offers `+ touch HERE/WORDS`, spelled out; Enter runs exactly that line and Ctrl+Z takes it back. When anything matches, filtering is the default, never the create.
+- The right end of the line always says what Enter will do before you press it; Esc clears.
+- Three verbs take loose names (`mv <task> <lane>`, `done <task>`, `start <task>`); lanes complete from their first letter (`mv nav a`).
 - Every line ends with an exit code on the status line: `0` done, `1` refused, `127` not a verb (call: G4).
 
 ### Paths
@@ -137,8 +138,10 @@ anything else            search words
 
 ### Verbs
 
-Today (`src/model/shell.ts`, keep): `ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear`.
-Phase 2 adds: `fold unfold close mark yank put pivot grep find due next leftoff link brief report clock time tonight review paste export import snapshots restore take drop tail man undo redo theme`.
+The home's verbs are `HOME_VERBS` in `src/model/shell.ts`; the table test holds every command in the table to that list.
+Old board and home alike (`VERBS`): `ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear`.
+The home adds: `man start defer due next leftoff link tonight brief cowork body prompt fold unfold close pivot undo redo grep`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
+Slice 2 adds (still at `/classic/` meanwhile, or not yet built): `mark yank put find time review paste export import snapshots restore take drop tail theme`.
 Later: `wire bridge` (P3), `ulimit ln log blame receipt crontab` (P4).
 
 - `mv PATH DEST/` — a destination ending in `/` is always a folder or task. A bare lane word (`pending rnd r&d active done dusted .dusted`) is a lane. `mv PATH .` outdents. `mv PATH --above ROW` reorders.
@@ -176,3 +179,4 @@ What `paste` reads and `export --tree` prints: an indented list (tabs or spaces)
 
 Keys the plan left open: `g`/`G`, `i`, `N`, `o`, `r`, `1` `2` `3`, `D`, `T`, `st PATH next/prev`, `u`, `:`, `c`, `F`, `=`, `I`, `w`, `M`, `b`, `e`, `$`, `mv --above`, the exit codes, refusing short numeric dates, filing a line replacing the note hitch.
 Conflicts resolved against today's keys: Enter opens (was rename in the tree), `o` adds a row (was open on the board), `x` deletes everywhere (was tick in the tree), `d` ticks and finishes (was `x`), urgent's sigil is `^` (the palette used `!`), `ls -l` is `c` (the prototype used `l`).
+Overturned by the core design (10 Dec): the top-bar tree/board pivot is gone (the swap is a click on the tucked side, or `v`); find, palette and prompt are one line; the drawer slides over the board. Pipes, marks, yank/put and the other slice 2 verbs keep their rows but wait (see "Verbs").

@@ -4,9 +4,11 @@ Instructions for any agent (Claude Code, Cursor, Codex, a Phase 2 build track) w
 
 ## What VAULT is now
 
-One person's ledger that Jake (BAD FORM) and every Claude write to. **Tree first:** the directory is home, with `ls -l` columns and a reverse-video cursor; the board is a pivot of the same rows (`v`) with three live lanes (PENDING, R&D, ACTIVE, cap 3 as a nudge), a DONE chute and a hidden `.dusted/` per folder; the drawer docks beside the tree; `inbox/` holds drafts and proposals. Three ways in to every action — mouse, key, command — with one grammar behind the shell prompt and the Ctrl+K palette. Local-first; the Wire (Vercel Blob + a remote MCP door, "vault it") is a switch, coming in Phase 3.
+One person's ledger that Jake (BAD FORM) and every Claude write to. **Three columns:** a 52px icon spine, the directory and the card board. It opens with the **board open and the directory tucked** at 300px; clicking the tucked side swaps them (0.6s, instant under reduced motion). There is no tree/board toggle anywhere. The directory is all mono with a reverse-video cursor and the path to it drawn heavier; the board has three live lanes (pending, r&d, active, cap 3 as a nudge) and a done chute, and folds to piles and slim cards when tucked. Find, palette and prompt are **one line** along the bottom: typing filters both sides, `mv`, `done` and `start` run on Enter. The task card slides over the board from the right. Colour: blue means Claude wrote it and you haven't touched it, red is late, green is active, purple is r&d, yellow marks search matches only. Three ways in to every action (mouse, key, command). Local-first; the Wire (Vercel Blob + a remote MCP door, "vault it") is a switch, coming in Phase 3.
 
-The current screen (`src/shell/*`, `src/index.css`) is the **old five-lane board**. It is retired by Phase 2, not refactored: the new home is built in new files beside it, and the old board moves to `/classic`.
+The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md) (revision 22, approved 10 Dec); the build is [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md). Where they disagree with an older doc, they win.
+
+The new home lives in `src/home/` and is served at `/`. The old five-lane board (`src/shell/*`, `src/index.css`) is **retired by Phase 2, not refactored**: it moved to `/classic/` and stays there until Jake says kill it.
 
 ## Where the law lives
 
@@ -19,7 +21,9 @@ The current screen (`src/shell/*`, `src/index.css`) is the **old five-lane board
 | [`docs/VOICE.md`](docs/VOICE.md) | Every string the app shows, and how to write a new one |
 | [`docs/ACTIONS.md`](docs/ACTIONS.md) | Every action × mouse × key × command. Machine-parsed by a test |
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Where things are, what's decided, the current phase (the chief keeps it) |
-| [The plan](https://claude.ai/artifact/RG53xfnrCoBXJaKAEqmA73) | "VAULT — Phase 2 build plan": the source of truth for scope |
+| [The core design](docs/superpowers/specs/2026-12-10-vault-core-design.md) | The look and layout Jake approved (10 Dec). Where it and an older doc disagree, it wins |
+| [The new-home plan](docs/superpowers/plans/2026-12-10-new-home.md) | Phase 2 slice 1: global constraints, file ownership, what is in and what waits |
+| [The Phase 2 plan](https://claude.ai/artifact/RG53xfnrCoBXJaKAEqmA73) | "VAULT — Phase 2 build plan": scope across all four phases |
 
 ## Commands
 
@@ -44,7 +48,7 @@ When several agents share a machine: run e2e under a lock (`flock /tmp/vault-e2e
 2. **One owner per file per run.** If you need a change in a file you don't own, ask for it; don't make it.
 3. **A feature ships with its tests and its row in `docs/ACTIONS.md`** (mouse, key, command). No row, no merge.
 4. **Strings come from `docs/VOICE.md`.** A new string gets a row there in the same commit.
-5. **Anything that fails the §0 test or the speed budget is cut, not argued for.** Keypress to paint under 50 ms; the pivot at 60 fps on a 1,000-item board.
+5. **Anything that fails the §0 test or the speed budget is cut, not argued for.** Keypress to paint under 50 ms; the swap at 60 fps on a 1,000-item board.
 6. **Nothing merges to `main` without Jake's yes.** Every branch gets a preview (`vault-git-<branch>-jake1987king-1642s-projects.vercel.app`); Jake does a feel check there.
 7. **Commit as `BAD-FORM <blacklanternpro@users.noreply.github.com>`**, small and well described, ending with whatever attribution lines your session gives. The repo is public: never commit a secret, token or passphrase.
 8. **Don't extend the retiring shell.** Fix only what blocks a phase; build new things in new files.
@@ -55,4 +59,4 @@ When several agents share a machine: run e2e under a lock (`flock /tmp/vault-e2e
 
 DateBlocks; month-as-OS as home; the paper sheet with power-red oval and salt organs (CAL / SEAL / SKULL); the charcoal cassette theatre (housing, jacks, RECORD, VU, CRT wells, Oswald, orange `#FF5C1A`); beige/cream hi-fi or the beige UN seal; NEXUS HUD; the paper/IMP canvas; cobalt, harvest amber, power red; phosphor-green or amber terminals; the dump-parser dock; DOS `#id` ledgers; a codebook you must learn to sit down; assignees, teams, estimates, progress bars, dashboards, a settings app; AI inside the app; BLACK LANTERN as maker. Full list: `docs/LANGUAGE.md` §14.
 
-Overturned at Jake's request, so don't enforce them: "no second input", "pointer-first", "FIND searches only", "no backend", "five lanes", "unix stems never on a card", "no Unicode glyphs as icons".
+Overturned at Jake's request, so don't enforce them: "no second input", "pointer-first", "FIND searches only", "no backend", "five lanes", "unix stems never on a card", "no Unicode glyphs as icons"; and, by the core design (10 Dec), "tree first, the directory is home" (it opens on the board, and a swap replaces the toggle), "one accent only" (blue for Claude, red late, green active, purple r&d, yellow for search marks), "status told by weight alone" (status words keep their colours) and "one radius, no shadows at rest" (cards carry soft depth; radii 12 / 10 / 6).

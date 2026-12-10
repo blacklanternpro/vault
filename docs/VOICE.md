@@ -258,6 +258,38 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
 | ⋯ menu items | lower-case verbs: `export`, `import`, `snapshots`, `review`, `night`, `wire`, `man` | `Export to file…`, `Night mode`, `Local agent bridge`, … |
 
+### 4.1 The home's frame: accessible names and frame strings
+
+Sentence case, as the paragraph below says. "Code today" is the string in `src/home` at `phase2/base`; where it differs from the row, the code gets fixed at the join.
+
+| Thing | Name or string | Code today |
+| --- | --- | --- |
+| spine (the nav) | `Main` | same |
+| spine: the `_` mark | `Go to the top of the vault` | same |
+| spine: find | `Find` | same |
+| spine: inbox | `Go to the inbox` | same |
+| spine: tonight | `Go to tonight` | same |
+| spine: dusted | `Show or hide what was dusted` | same |
+| spine: keys | `Keys and man pages` | same |
+| spine: old board (link to `/classic/`) | `Open the old board` | same |
+| tucked directory's ground | `Open the directory` | `open the directory` |
+| tucked board's ground | `Open the board` | `open the board` |
+| directory pane | `Directory` | same |
+| board pane | `Board` | same |
+| new-folder field | `New folder name` | same |
+| prompt line input | `Command` | same |
+| prompt path | `~/r1i $` (drawn, mono) | same |
+| task card (the drawer) | `Task card` | same |
+| right-click menu | `Actions` | same |
+| keys sheet | `Keys and man pages` (drawn title: `man vault`) | `man vault` |
+| move picker | `Move to` | same |
+| `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
+| held-save notice action | `save over it` (a bare word) | same |
+| delete confirm | `this takes 14 things with it. sure?` (the real count) | same |
+| write refused | `not saved: this browser refused the write. export now` | same |
+
+The boot notices (`src/model/store.ts`: `This browser won't let VAULT save…`, `Your saved board couldn't be read…`) are written in sentence case with capitals, unlike §3.6 `save-failed` and `unreadable`. They are in `src/model`, not `src/home`; they differ from the rows and need a pass at the join.
+
 Accessible names (`aria-label`) stay full English sentences in sentence case (`Delete SITE REDESIGN`). The terse voice is for what is drawn, not for what a screen reader says.
 
 ---
