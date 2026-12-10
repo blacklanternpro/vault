@@ -632,6 +632,33 @@ describe('clock', () => {
   })
 })
 
+describe('time and review', () => {
+  it('time [MONTH] and review are verbs of the home that name no row', () => {
+    expect(home('time nov').call).toEqual({ verb: 'do', action: 'timesheet', text: 'nov' })
+    expect(home('time 2026-11').call).toEqual({ verb: 'do', action: 'timesheet', text: '2026-11' })
+    expect(home('time').call).toEqual({ verb: 'do', action: 'timesheet' })
+    expect(home('review').call).toEqual({ verb: 'do', action: 'review' })
+    expect(home('time nov').doc).toBeUndefined()
+  })
+  it('review takes no words; time takes one month word, else it is refused', () => {
+    expect(home('review the week')).toMatchObject({ ok: false, code: 1, text: 'review takes no words' })
+    for (const l of ['time 13', 'time soon', 'time nov dec', 'time sheet design']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('time 13').text).toBe('not a month. try nov, 2026-11')
+  })
+  it('have their help lines, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    for (const line of ['time [MONTH]       hours by folder for a month (nov, 2026-11)', 'review             the week: done, stuck, due, rotting']) {
+      expect(lines).toContain(line)
+      expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    }
+    expect(HELP).not.toMatch(/review|time \[/)
+    expect(runShell('review', top()).code).toBe(127)
+  })
+})
+
 describe('paste, drafts in inbox/, export --tree', () => {
   const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
   it('the brief’s calls', () => {

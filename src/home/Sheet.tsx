@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { formatDuration } from '../model/brief'
+import { projectOf } from '../model/doc'
+import { reviewOf, rotLine } from '../model/review'
 import { exportText, sizeLabel, snapStamp } from '../model/store'
-import type { Doc } from '../model/types'
+import { hoursOf, monthOf, timesheetRows } from '../model/timesheet'
+import type { Doc, Node } from '../model/types'
+import { dueWord } from '../shell/time'
 import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
 import { typed } from './keys'
 import type { SheetView } from './state'
@@ -160,12 +165,129 @@ function Wire() {
   )
 }
 
+/** The month's hours by folder beside all time: a table, never a list the keys walk. */
+function Time({ view }: { view: SheetView }) {
+  const { doc } = useVault()
+  const month = monthOf(view.kind === 'time' ? view.month : undefined, Date.now()) ?? monthOf(undefined, Date.now())!
+  const { rows, month: spent, all } = timesheetRows(doc, month)
+  const time = (s: number) => (s ? formatDuration(s) : '\u2014')
+  return (
+    <SheetFrame kind="time" name={SHEET_NAME.time} title={`time \u00b7 ${month.label}`}>
+      {rows.length ? (
+        <table className="sh-table">
+          <thead>
+            <tr>
+              <th scope="col">folder</th>
+              <th scope="col">this month</th>
+              <th scope="col">hours</th>
+              <th scope="col">all time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.project.id}>
+                <th scope="row">{r.project.title.trim() || '_'}</th>
+                <td>{time(r.month)}</td>
+                <td>{hoursOf(r.month)}</td>
+                <td>{time(r.all)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">total</th>
+              <td>{time(spent)}</td>
+              <td>{hoursOf(spent)}</td>
+              <td>{time(all)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      ) : (
+        <SheetEmpty />
+      )}
+    </SheetFrame>
+  )
+}
+
+/** The task card's opener, handed over before the sheet goes: a pick in the sheet leaves focus on <body>, so closing the card would have nowhere to return to. */
+function focusTaskOf(id: number) {
+  // The side that is open first: its row or card is where the eye is.
+  const card = `[data-testid="card-${id}"]`
+  const row = `[data-testid="row-${id}"] [data-part="name"]`
+  const tree = document.querySelector('[data-testid="home"]')?.getAttribute('data-face') === 'tree'
+  for (const sel of tree ? [row, card] : [card, row]) {
+    const at = document.querySelector<HTMLElement>(sel)
+    at?.focus()
+    if (at && document.activeElement === at) return
+  }
+  document.querySelector<HTMLElement>('[data-testid="home"]')?.focus()
+}
+
+/** The week: what got done, what stopped moving, what is due, what was left to rot. A line opens its task card; stuck and rotting lines carry `dust`. */
+function Review() {
+  const { doc, send, run } = useVault()
+  const r = reviewOf(doc, Date.now())
+  const open = (id: number) => {
+    focusTaskOf(id)
+    send({ type: 'open', id })
+  }
+  /** The line goes with its task: focus stays in the list, on the row that takes its place. */
+  const dustIt = (from: HTMLElement, id: number) => {
+    const frame = from.closest('aside')
+    const at = [...(frame?.querySelectorAll('[data-row]') ?? [])].indexOf(from.previousElementSibling as Element)
+    run('set-dusted', { id })
+    setTimeout(() => {
+      const rows = frame?.querySelectorAll<HTMLElement>('[data-row]')
+      if (rows?.length) rows[Math.min(Math.max(at, 0), rows.length - 1)].focus()
+      else frame?.focus()
+    })
+  }
+  const folder = (n: Node) => {
+    const p = projectOf(doc, n.id)
+    return p && p.id !== n.id ? p.title.trim() || '_' : ''
+  }
+  const meta = (n: Node, tail?: string) => [folder(n), tail].filter(Boolean).join(' \u00b7 ')
+  const now = Date.now()
+  const line = (n: Node, tail: string | undefined, dust: boolean, id = `review-${n.id}`) => {
+    const name = n.title.trim() || '_'
+    return (
+      <div className="sh-pair" key={id}>
+        <SheetRow id={id} label={name} value={meta(n, tail)} onPick={() => open(n.id)} />
+        {dust && (
+          <button type="button" className="sh-dust" aria-label={`Dust ${name}`} onClick={(e) => dustIt(e.currentTarget, n.id)}>
+            dust
+          </button>
+        )}
+      </div>
+    )
+  }
+  const idle = (n: Node) => `untouched ${Math.floor((now - (n.touched ?? now)) / 86_400_000)}d`
+  const section = (head: string, count: number, lines: ReactNode[]) => (
+    <section className="sh-section" aria-label={head}>
+      <h3 className="sh-sub">
+        {head} <span className="sh-count">{count}</span>
+      </h3>
+      {lines.length ? lines : <SheetEmpty />}
+    </section>
+  )
+  return (
+    <SheetFrame kind="review" name={SHEET_NAME.review} title="what actually happened">
+      {section('DONE THIS WEEK', r.done.length, r.done.map(({ node }) => line(node, undefined, false)))}
+      {section('STUCK', r.stuck.length, r.stuck.map((n) => line(n, idle(n), true)))}
+      {section('DUE NEXT 7 DAYS', r.due.length, r.due.map((n) => line(n, dueWord(n.due!), false, `review-due-${n.id}`)))}
+      {section('ROTTING', r.rotting.length, r.rotting.map((n) => line(n, rotLine(n), true)))}
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
   settings: Settings,
   snapshots: Snapshots,
   wire: Wire,
+  time: Time,
+  review: Review,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

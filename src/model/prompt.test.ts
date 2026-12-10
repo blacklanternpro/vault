@@ -137,4 +137,12 @@ describe('readLine', () => {
     expect(readLine('> pwd', { doc: seedDoc(), cwd: null })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ ~' })
     expect(readLine(':pwd', { doc: seedDoc(), cwd: null }).kind).toBe('command')
   })
+
+  it('time and review: a line that matches rows stays a filter when the verb would refuse it', () => {
+    const doc = sanitizeDoc({ nodes: [{ id: 1, title: 'time sheet design', status: 'none', parent: null }], notes: [] })
+    expect(readLine('time sheet design', { doc, cwd: null })).toMatchObject({ kind: 'filter', hits: 1 })
+    expect(readLine('review the week', { doc: seedDoc(), cwd: null })).toEqual({ kind: 'command', ok: false, hint: 'review takes no words' })
+    expect(readLine('time 13', { doc: seedDoc(), cwd: null })).toEqual({ kind: 'command', ok: false, hint: 'not a month. try nov, 2026-11' })
+    expect(readLine('time nov', { doc: seedDoc(), cwd: null })).toMatchObject({ kind: 'command', ok: true })
+  })
 })

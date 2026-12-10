@@ -48,3 +48,19 @@
 
 /* The cog is white while the settings sheet is open, as find is while the prompt line has focus. */
 .home:has([data-sheet='settings']) [data-to='settings'] { color: #ffffff; }
+
+/* The timesheet: a real table in the sheet's mono. */
+.sh-table { width: 100%; border-collapse: collapse; font: 13px/30px var(--mono); }
+.sh-table th, .sh-table td { padding: 0 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+.sh-table th:first-child { text-align: left; }
+.sh-table thead th { color: var(--quiet); border-bottom: 1px solid var(--edge); }
+.sh-table tfoot th, .sh-table tfoot td { border-top: 1px solid var(--edge); font-weight: 700; }
+
+/* The review: four headed lists; a stuck or rotting line carries its own quiet `dust`. */
+.sh-sub { margin: 18px 0 4px; padding: 0 8px; font: 700 12px/20px var(--mono); }
+.sh-section:first-child .sh-sub { margin-top: 0; }
+.sh-count { margin-left: 6px; font-weight: 400; color: var(--quiet); }
+.sh-pair { display: flex; align-items: center; }
+.sh-pair .sh-row { flex: 1; min-width: 0; width: auto; }
+.home .sh-dust { flex: none; height: 24px; margin-left: 4px; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 12px var(--mono); color: var(--quiet); }
+.home .sh-dust:hover, .home .sh-dust:focus-visible { background: var(--ink); color: #ffffff; }

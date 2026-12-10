@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test'
+import { plant, sample } from '../helpers/home'
+
+/*
+ * The timesheet and the weekly review, in the one sheet: `T` shows the month
+ * by folder, `W` what actually happened. A line of the review opens its task
+ * card, and closing that card puts focus back on the task. Sample ids: r1i 1,
+ * NETWORK MAP 4, redraw the hero 10, NAV RESTRUCTURE 14 (late).
+ */
+
+const DAY = 86_400_000
+const home = (page: Page) => page.getByTestId('home')
+const say = (page: Page) => page.getByTestId('say')
+const sheet = (page: Page) => page.getByTestId('sheet')
+const card = (page: Page, id: number) => page.getByTestId(`card-${id}`)
+const exec = (page: Page, line: string) => page.evaluate((l) => window.__vault!.exec(l), line)
+
+type Saved = { id: number; status: string }
+const nodeOf = (page: Page, id: number) =>
+  page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id)
+
+test('T shows this month by folder; a bad month is refused', async ({ page, context }) => {
+  const doc = sample()
+  doc.nodes.find((n) => n.id === 4)!.spent = 3720
+  doc.events.push({ at: Date.now(), kind: 'note', node: 4, text: 'session 1h 02m' })
+  await plant(context, doc)
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+
+  await page.keyboard.press('Shift+T')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'time')
+  const r1i = sheet(page).getByRole('row', { name: /r1i/ })
+  await expect(r1i).toContainText('1h 02m')
+  await expect(r1i).toContainText('1.03')
+  await expect(sheet(page).getByRole('columnheader')).toHaveText(['folder', 'this month', 'hours', 'all time'])
+
+  await page.keyboard.press('Escape')
+  await expect(sheet(page)).toHaveCount(0)
+  await exec(page, 'time 13')
+  await expect(say(page)).toHaveText(/not a month\. try nov, 2026-11/)
+  await expect(sheet(page)).toHaveCount(0)
+})
+
+test('time nov names another month; this month holds none of it', async ({ page, context }) => {
+  const doc = sample()
+  doc.nodes.find((n) => n.id === 4)!.spent = 3720
+  doc.events.push({ at: Date.now(), kind: 'note', node: 4, text: 'session 1h 02m' })
+  await plant(context, doc)
+  await page.goto('/')
+  await exec(page, 'time 2001-01')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'time')
+  await expect(page.getByRole('heading', { name: 'time · jan 2001' })).toBeVisible()
+  const r1i = sheet(page).getByRole('row', { name: /r1i/ })
+  await expect(r1i).toContainText('—')
+  await expect(r1i).toContainText('1h 02m')
+})
+
+test('W opens what actually happened; Enter on a row opens its task card, and closing it comes back', async ({ page, context }) => {
+  const doc = sample()
+  doc.nodes.find((n) => n.id === 14)!.touched = Date.now() - 9 * DAY
+  await plant(context, doc)
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+
+  await page.keyboard.press('Shift+W')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'review')
+  await expect(sheet(page)).toContainText('what actually happened')
+  await expect(sheet(page)).toContainText('STUCK')
+  await expect(sheet(page).getByTestId('sheet-review-14')).toContainText('untouched 9d')
+
+  await sheet(page).getByTestId('sheet-review-14').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'NAV RESTRUCTURE' })).toBeVisible()
+  await expect(sheet(page)).toHaveCount(0)
+
+  // The card's opener was handed over: closing it lands on the task, not <body>.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'NAV RESTRUCTURE' })).toHaveCount(0)
+  await expect(card(page, 14)).toBeFocused()
+})
+
+test('dust on a stuck line shelves the task and the line goes', async ({ page, context }) => {
+  const doc = sample()
+  doc.nodes.find((n) => n.id === 14)!.touched = Date.now() - 9 * DAY
+  await plant(context, doc)
+  await page.goto('/')
+  await exec(page, 'review')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'review')
+  await sheet(page).getByRole('button', { name: 'Dust NAV RESTRUCTURE' }).click()
+  await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('dusted')
+  await expect(sheet(page).getByTestId('sheet-review-14')).toHaveCount(0)
+  await expect(sheet(page)).toBeVisible()
+})
+
+test('a Sunday offers the review once, and `open` opens it', async ({ page, context }) => {
+  await context.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }))
+  await plant(context, sample())
+  await page.clock.setFixedTime(new Date(2026, 11, 13, 9, 0))
+  await page.goto('/')
+  await expect(say(page)).toHaveText('sunday. review the week? open')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('vault:review-offered'))).toBe('2026-12-13')
+  await page.getByTestId('undo').click()
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'review')
+  await page.reload()
+  await expect(home(page)).toBeVisible()
+  await expect(say(page)).not.toContainText('sunday')
+})

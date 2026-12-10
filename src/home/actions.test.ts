@@ -1195,4 +1195,22 @@ describe('the session clock', () => {
     expect(batches('clock', clocked(null, { marks: [8, 13] }), { id: 8 })).toBe(false)
     expect(LATER).not.toContain('clock')
   })
+
+describe('timesheet and review', () => {
+  it('open the sheet on the month asked for, or say why not', () => {
+    expect(perform('timesheet', ctx()).ui).toEqual([{ type: 'sheet', sheet: { kind: 'time', month: '2026-12' } }])
+    expect(perform('timesheet', ctx(), { text: 'nov' }).ui).toEqual([{ type: 'sheet', sheet: { kind: 'time', month: '2026-11' } }])
+    expect(perform('timesheet', ctx(), { text: '2025-02' }).ui).toEqual([{ type: 'sheet', sheet: { kind: 'time', month: '2025-02' } }])
+    expect(perform('timesheet', ctx(), { text: '13' })).toEqual({ say: { text: 'not a month. try nov, 2026-11', code: 1 } })
+    expect(perform('review', ctx()).ui).toEqual([{ type: 'sheet', sheet: { kind: 'review' } }])
+  })
+  it('T and W, from any focus, never on a row; out of the menu; no longer LATER', () => {
+    expect(actionForKey(key('T', { shiftKey: true }), ctx(seedDoc(), { cursor: 8, zone: 'tree' }))?.id).toBe('timesheet')
+    expect(actionForKey(key('W', { shiftKey: true }), ctx(seedDoc(), { zone: 'board' }))?.id).toBe('review')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('timesheet')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('review')
+    expect(LATER).not.toContain('timesheet')
+    expect(LATER).not.toContain('review')
+  })
+})
 })

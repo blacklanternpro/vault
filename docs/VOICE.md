@@ -261,8 +261,12 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | --- | --- | --- | --- | --- |
 | review-offer | `sunday. review the week? open` | first open on a Sunday | prompt line | `Sunday. Weekly review?` + Open |
 | review-sections | `DONE THIS WEEK` · `STUCK` · `DUE NEXT 7 DAYS` · `ROTTING` | review sheet | plaques | `Done this week` · `Stuck` · `Due next 7 days` |
+| time-head | `time · dec 2026` | the timesheet sheet's title: the month it shows, lower-case | sheet heading | `Time this month` |
+| time-cols | `folder` · `this month` · `hours` · `all time` · `total` | the timesheet's column heads and its foot row; a folder with none in the month reads `—`, an empty month `_` | sheet table | `Project` · `This month` · `Hours` · `All time` · `Total` |
+| not-a-month | `not a month. try nov, 2026-11` | `time` with a word that is no month (`time 13`) | prompt line | — |
+| review-dust | `dust` (name `Dust NAV RESTRUCTURE`) | a stuck or rotting line in the review sheet: puts the task in `.dusted/` | sheet row, quiet | `→ DUSTED` |
 | since | `since 14 Nov: 4 moved, 2 done · show` | first open after a gap | prompt line | `Since last time (3 days): …` |
-| grey | `untouched 15d` | two weeks (tooltip only) | row hover | `Untouched for 15 days` |
+| grey | `untouched 15d` | two weeks (tooltip only) | row hover, review, stuck lines | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
 | late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | due column, card chip | `Fri 7 Nov` / `11.20` |

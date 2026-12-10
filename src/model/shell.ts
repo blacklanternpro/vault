@@ -2,6 +2,7 @@ import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
 import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
 import { draftsOf } from './draft'
+import { monthOf } from './timesheet'
 import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 
 /*
@@ -20,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -356,6 +357,9 @@ export function laneFrom(word: string): { ok: true; lane: Lane } | { ok: false; 
 
 /* -------------------------------------------------------------------- help */
 
+/** VOICE `not-a-month`: `time` with a word that is no month. */
+export const NOT_A_MONTH = 'not a month. try nov, 2026-11'
+
 export const HOME_HELP = [
   'ls [path]          list a project or task as a tree',
   'cd [path]          narrow to a project (cd .. or cd / to clear)',
@@ -391,6 +395,8 @@ export const HOME_HELP = [
   'yank path          copy a row and what is in it · put dest/ pastes the copies',
   "paste              the clipboard's list becomes a draft in inbox/",
   'clock path         start or stop the session clock on a task · clock stop',
+  'time [MONTH]       hours by folder for a month (nov, 2026-11)',
+  'review             the week: done, stuck, due, rotting',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -580,6 +586,7 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'settings':
     case 'snapshots':
     case 'paste':
+    case 'review':
       // `export --tree [PATH]`: the row, else the working folder, else the whole board. A path that names nothing is refused, so it stays a search.
       if (word === 'export' && args[0]?.toLowerCase() === '--tree') {
         const hit = args.length > 1 ? find(args.slice(1).join(' ')) : { ok: true as const, node: cwd == null ? null : (byId(doc, cwd) ?? null) }
@@ -589,6 +596,12 @@ function exec(line: string, ctx: ShellContext): Out {
       // Else they take no words. Refused, a search that starts with one (`import contacts`) stays a search.
       if (args.length) return fail(`${word} takes no words`)
       return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word === 'paste' ? 'paste-tree' : word })
+    case 'time': {
+      // Nothing, or exactly one month word monthOf reads; else refused, so `time sheet design` stays a search.
+      if (!args.length) return calls({ verb: 'do', action: 'timesheet' })
+      if (args.length === 1 && monthOf(args[0], (ctx.now ?? new Date()).getTime())) return calls({ verb: 'do', action: 'timesheet', text: args[0] })
+      return fail(NOT_A_MONTH)
+    }
     case 'restore':
       // `restore mine` answers the bridge's offer; else one whole number, else refused: `restore the old hero` stays a search.
       if (args.length === 1 && args[0].toLowerCase() === 'mine') return calls({ verb: 'do', action: 'restore-mine' })

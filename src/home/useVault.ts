@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { byId, markSeen } from '../model/doc'
 import { bookSession, followSession, type Session } from '../model/session'
+import { reviewOffer } from '../model/review'
 import { runShell, type ShellResult } from '../model/shell'
 import { DOC_KEY, backupsStamp, listBackups, load, save, snapshot, subscribe, type Backup } from '../model/store'
 import type { Doc } from '../model/types'
@@ -99,6 +100,9 @@ function writeFolded(folded: readonly number[]) {
     /* folds are a nicety; a refused write loses nothing else */
   }
 }
+
+/** The week the Sunday review was last offered for; the old board's key too. */
+const REVIEW_OFFERED_KEY = 'vault:review-offered'
 
 /** Today, re-read just after each midnight. */
 function useToday(): string {
@@ -481,6 +485,19 @@ export function useVaultSession(): Vault {
   useEffect(() => {
     pasted.current = (text) => run('paste-tree', { text })
   }, [run])
+
+  // Sunday's first open offers the weekly review, once a week; the key is /classic/'s too, so a week is offered once across both. A test runner is never offered it, and a notice already up is not pushed aside.
+  useEffect(() => {
+    if (navigator.webdriver || uiRef.current.say) return
+    try {
+      const key = reviewOffer(new Date(), localStorage.getItem(REVIEW_OFFERED_KEY))
+      if (!key) return
+      localStorage.setItem(REVIEW_OFFERED_KEY, key)
+      send({ type: 'say', say: { text: 'sunday. review the week? open', code: 0, act: { label: 'open', run: () => run('review') } } })
+    } catch {
+      /* storage refused: no offer, no harm */
+    }
+  }, [run, send])
 
   const exec = useCallback(
     (line: string) => {

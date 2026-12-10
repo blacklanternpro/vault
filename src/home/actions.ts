@@ -37,7 +37,8 @@ import {
 import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
 import { nestOrder } from '../model/nest'
 import { bookSession, type Session } from '../model/session'
-import { findLink, pathOf, withoutLink } from '../model/shell'
+import { NOT_A_MONTH, findLink, pathOf, withoutLink } from '../model/shell'
+import { monthOf } from '../model/timesheet'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
@@ -820,6 +821,12 @@ function snapshots(ctx: Ctx, t: Target): Outcome {
   return { doc: pick.doc, swap: true, say: ok(`restored the ${snapStamp(pick.at)} snapshot · undo puts the newer one back`) }
 }
 
+/** Bare, this month's timesheet in the sheet; a word (`nov`, `2026-11`) names another; any other is refused. VOICE `not-a-month`. */
+function timesheet(ctx: Ctx, t: Target): Outcome {
+  const month = monthOf(t.text?.trim() || undefined, ctx.now)
+  return month ? { ui: [{ type: 'sheet', sheet: { kind: 'time', month: month.key } }] } : refuse(NOT_A_MONTH)
+}
+
 /** The host and port, as the bridge prints them (`localhost:7331`). */
 function wireHost(url: string): string {
   try {
@@ -1464,14 +1471,14 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
   { id: 'wire', keys: ['w'], focus: 'any', label: 'wire', when: always, run: wire },
+  { id: 'timesheet', keys: ['T'], focus: 'any', label: 'time', when: always, run: timesheet },
+  { id: 'review', keys: ['W'], focus: 'any', label: 'review', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'review' } }] }) },
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
   'report',
-  'timesheet',
-  'review',
   'file-line',
   'take',
   'drop',
@@ -1482,7 +1489,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'jump-inbox', 'file-draft', 'discard-draft'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

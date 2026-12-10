@@ -70,6 +70,32 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'timesheet open',
+    doc: () => {
+      const d = sample()
+      d.nodes.find((n) => n.id === 4)!.spent = 3720
+      d.events.push({ at: Date.now(), kind: 'note', node: 4, text: 'session 1h 02m' })
+      return d
+    },
+    open: async (page) => {
+      await page.keyboard.press('Shift+T')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'time')
+    },
+  },
+  {
+    name: 'review open',
+    doc: () => {
+      const d = sample()
+      d.nodes.find((n) => n.id === 14)!.touched = Date.now() - 9 * 86_400_000
+      d.nodes.find((n) => n.id === 10)!.touched = Date.now() - 40 * 86_400_000
+      return d
+    },
+    open: async (page) => {
+      await page.keyboard.press('Shift+W')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'review')
+    },
+  },
+  {
     name: 'keys sheet open',
     open: async (page) => {
       await page.locator('body').press('?')
