@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addTrees, childrenOf, sanitizeDoc, updateNode } from './doc'
-import { clipOf } from './clip'
+import { clipOf, isClipText } from './clip'
 import { seedDoc } from './seed'
 import { treeText } from './tree'
 
@@ -46,5 +46,25 @@ describe('clipOf', () => {
     const made = addTrees(seedDoc(), clip.seeds, 9)
     expect(treeText(made.doc, made.ids[0])).toBe(treeText(seedDoc(), 2))
     expect(childrenOf(made.doc, made.ids[0])).toHaveLength(5)
+  })
+})
+
+describe('isClipText', () => {
+  it('a paste of the yank: line endings (Windows writes \\r\\n) and one trailing newline aside, the same text', () => {
+    const clip = clipOf(seedDoc(), [2, 13])
+    expect(clip.text.split('\n').length).toBeGreaterThan(2)
+    expect(isClipText(clip, clip.text)).toBe(true)
+    expect(isClipText(clip, clip.text.replace(/\n/g, '\r\n'))).toBe(true)
+    expect(isClipText(clip, clip.text.replace(/\n/g, '\r\n') + '\r\n')).toBe(true)
+    expect(isClipText(clip, clip.text + '\n')).toBe(true)
+    expect(isClipText(clip, clip.text.replace(/\n/g, '\r'))).toBe(true)
+  })
+  it('anything else is not: another text, a line more or less, two trailing newlines, no clip', () => {
+    const clip = clipOf(seedDoc(), [2])
+    expect(isClipText(clip, clip.text + '\n\n')).toBe(false)
+    expect(isClipText(clip, clip.text.split('\n').slice(1).join('\n'))).toBe(false)
+    expect(isClipText(clip, clip.text.replace('SITE', 'SIDE'))).toBe(false)
+    expect(isClipText(clip, ` ${clip.text}`)).toBe(false)
+    expect(isClipText(null, clip.text)).toBe(false)
   })
 })

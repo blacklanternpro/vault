@@ -22,8 +22,18 @@ export type DraftLine = { level: number; text: string; done?: boolean }
 /** `cut`: the lines left off past DRAFT_MAX. */
 export type Draft = { name: string; lines: DraftLine[]; cut: number }
 
+/** A draft with no one root folder `name/` to name it. VOICE `untitled`. */
 const UNTITLED = 'untitled'
-const TREE_GLYPHS = /^[\s│├└─┆╌|`\\-]*/
+/**
+ * A `tree` branch and the stem columns before it: `├── `, `│   └── `, and the
+ * ASCII shapes `|-- `, `` `-- ``, `\-- `, `+-- `, `|   |-- `. An ASCII `|` is a
+ * stem column only before such a branch; on any other line `|`, `` ` `` and
+ * `\` are the name's own.
+ */
+const BRANCH = /^(?:[ \t]|[│┆╌]|\|(?=[ \t]))*(?:[├└][─-]+|[|`\\+][─-]{2,})[ \t]*/
+/** Indent without a branch: spaces, and box-drawing stems (never typed in a name). */
+const INDENT = /^[\s│├└─┆╌]*/
+/** A bullet is a mark and a space: `- x`, `* x`, `1. x`. `-r flag` and `--force` are names. */
 const BULLET = /^(?:[-*+•]|\d+[.)])\s+/
 const TICK = /^\[([ xX]?)\]\s*/
 
@@ -45,13 +55,17 @@ const line = (level: number, text: string, done?: boolean): DraftLine => (done =
  * not a tree. Past DRAFT_MAX lines the rest are cut.
  */
 export function parseTree(text: string): Draft | null {
-  const raw = text.replace(/\r/g, '').split('\n').filter((l) => l.trim())
-  if (raw.length < 2) return null
+  const all = nonBlank(text)
+  if (all.length < 2) return null
+  // Only what can be kept is read (a root line and DRAFT_MAX lines); the rest is counted, never parsed.
+  const raw = all.slice(0, DRAFT_MAX + 1)
+  const beyond = all.length - raw.length
   const rows = raw.map((l) => {
     const expanded = l.replace(/\t/g, '  ')
-    const lead = expanded.match(TREE_GLYPHS)?.[0] ?? ''
-    // Box-drawing prefixes count four columns a level, as `tree` prints them.
-    const width = /[│├└┆]/.test(lead) ? Math.round(lead.length / 4) * 4 + 2 : lead.length
+    const branch = BRANCH.exec(expanded)?.[0]
+    const lead = branch ?? INDENT.exec(expanded)![0]
+    // `tree` prefixes count four columns a level, as `tree` prints them.
+    const width = branch !== undefined || /[│├└┆]/.test(lead) ? Math.round(lead.length / 4) * 4 + 2 : lead.length
     const { text: body, done } = tickOf(expanded.slice(lead.length).trim().replace(BULLET, ''))
     return { width, text: body.trim(), done }
   })
@@ -69,8 +83,11 @@ export function parseTree(text: string): Draft | null {
   }
   lines = lines.filter((l) => l.text)
   if (!lines.length) return null
-  return { name, lines: lines.slice(0, DRAFT_MAX), cut: Math.max(0, lines.length - DRAFT_MAX) }
+  return { name, lines: lines.slice(0, DRAFT_MAX), cut: Math.max(0, lines.length - DRAFT_MAX) + beyond }
 }
+
+/** The text's lines that hold anything, `\r\n` and `\r` read as line ends. */
+const nonBlank = (text: string): string[] => text.split(/\r\n?|\n/).filter((l) => l.trim())
 
 /** The draft as tree text, as its note holds it: `name/`, then each line two spaces a level deeper. */
 function noteText(draft: Draft): string {
@@ -85,8 +102,11 @@ function noteText(draft: Draft): string {
  * is, and failing that each line is a task.
  */
 function readDraft(text: string): Draft {
-  const raw = text.replace(/\r/g, '').split('\n').filter((l) => l.trim())
-  const [head, ...rest] = raw
+  const raw = nonBlank(text)
+  const [head] = raw
+  // Only what can be kept is read; the rest is counted, never parsed.
+  const rest = raw.slice(1, DRAFT_MAX + 1)
+  const beyond = Math.max(0, raw.length - 1 - DRAFT_MAX)
   const out: DraftLine[] = []
   let ok = head !== undefined && /^\S.*\/$/.test(head) && rest.length > 0
   for (let i = 0; ok && i < rest.length; i++) {
@@ -96,12 +116,10 @@ function readDraft(text: string): Draft {
     const { text: body, done } = tickOf(rest[i].slice(spaces))
     out.push(line(level, body, done))
   }
-  if (ok && out.every((l) => l.text)) {
-    return { name: head.replace(/\/+$/, '').trim() || UNTITLED, lines: out.slice(0, DRAFT_MAX), cut: Math.max(0, out.length - DRAFT_MAX) }
-  }
+  if (ok && out.every((l) => l.text)) return { name: head.replace(/\/+$/, '').trim() || UNTITLED, lines: out, cut: beyond }
   const tree = parseTree(text)
   if (tree) return tree
-  return { name: UNTITLED, lines: raw.slice(0, DRAFT_MAX).map((l) => line(0, l.trim())), cut: 0 }
+  return { name: UNTITLED, lines: raw.slice(0, DRAFT_MAX).map((l) => line(0, l.trim())), cut: Math.max(0, raw.length - DRAFT_MAX) }
 }
 
 /** A note that holds a draft. */

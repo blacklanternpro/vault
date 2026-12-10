@@ -326,8 +326,12 @@ function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: bool
           e.currentTarget.removeAttribute('data-dragging')
           endDrag()
         }}
+        // A click anywhere on the head puts the keys on the draft (its x drops it instead); the name is the keyboard's way in.
+        onClick={(e) => {
+          if (!(e.target instanceof Element && e.target.closest('.dr-handles'))) send({ type: 'draft', id })
+        }}
       >
-        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name" onClick={() => send({ type: 'draft', id })}>
+        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name">
           {draft.name}/{on && <span className="dr-cc">_</span>}
         </button>
         <em className="dr-meta">

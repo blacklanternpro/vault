@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isClipText } from '../model/clip'
 import { actionForKey, fits, perform } from './actions'
 import { matches, typed } from './keys'
 import { Board } from './Board'
@@ -110,7 +111,8 @@ function Frame() {
 
   /*
    * Ctrl+V, wherever Ctrl+V's key works (never in a text field): your own yank
-   * back from the clipboard is a put after the cursor row, as `p`; any other
+   * back from the clipboard (as Windows gives it, `\r\n` and all) is a put
+   * after the cursor row, as `p`; any other
    * text is read as a tree into inbox/. The text is only ever read into names.
    */
   useEffect(() => {
@@ -120,7 +122,7 @@ function Frame() {
       if (!fits('any', ctx.ui)) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
       e.preventDefault()
-      if (ctx.ui.clip && text === ctx.ui.clip.text) run('put', { text: 'p' })
+      if (isClipText(ctx.ui.clip, text)) run('put', { text: 'p' })
       else run('paste-tree', { text })
     }
     window.addEventListener('paste', onPaste)

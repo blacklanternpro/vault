@@ -31,3 +31,11 @@ export function clipOf(doc: Doc, ids: readonly number[]): Clip {
   const tops = topRows(doc, ids).map((id) => byId(doc, id)!)
   return { seeds: tops.map((n) => seedOf(doc, n)), text: tops.map((n) => treeText(doc, n.id)).join('\n'), count: tops.length }
 }
+
+/** Line ends as `\n`, one trailing line end dropped: the clipboard of an OS (Windows writes `\r\n`) gives the text back so. */
+const plain = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+
+/** Is a pasted text this clip's own tree text back from the clipboard? Line endings and one trailing newline aside, it must be the same. */
+export function isClipText(clip: Clip | null, text: string): boolean {
+  return clip != null && plain(text) === plain(clip.text)
+}

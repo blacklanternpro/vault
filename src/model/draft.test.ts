@@ -96,9 +96,58 @@ describe('parseTree, the home’s', () => {
     expect(back.cut).toBe(0)
   })
 
+  it('a leading - or * is a bullet only with a space after it; flags and dashes stay as typed', () => {
+    expect(parseTree('deploy\n-r flag\n--force push')!.lines).toEqual([
+      { level: 0, text: 'deploy' },
+      { level: 0, text: '-r flag' },
+      { level: 0, text: '--force push' },
+    ])
+    expect(parseTree('deploy\n  -r flag\n  *nix only\n  - real bullet')!.lines).toEqual([
+      { level: 0, text: 'deploy' },
+      { level: 1, text: '-r flag' },
+      { level: 1, text: '*nix only' },
+      { level: 1, text: 'real bullet' },
+    ])
+  })
+
+  it('| ` and \\ are stems only in tree output shapes; elsewhere they are names', () => {
+    const ascii = parseTree('site/\n|-- HERO\n|   |-- [x] copy\n|   `-- art\n`-- NAV')!
+    expect([ascii.name, ascii.lines.map((l) => [l.level, l.text])]).toEqual([
+      'site',
+      [
+        [0, 'HERO'],
+        [1, 'copy'],
+        [1, 'art'],
+        [0, 'NAV'],
+      ],
+    ])
+    expect(parseTree('pipes\n|grep hero\n`code` block\n\\escaped')!.lines.map((l) => [l.level, l.text])).toEqual([
+      [0, 'pipes'],
+      [0, '|grep hero'],
+      [0, '`code` block'],
+      [0, '\\escaped'],
+    ])
+  })
+
   it('names stay as typed; with no one root folder the draft is untitled', () => {
     const d = parseTree('Launch the Site\n  write Copy')!
     expect([d.name, d.lines[0].text]).toEqual(['untitled', 'Launch the Site'])
+  })
+})
+
+describe('a huge paste or note is cut before it is read', () => {
+  it('50,000 lines: the first 500 kept, the true number cut', () => {
+    const lines = Array.from({ length: 50_000 }, (_, i) => `line ${i}`)
+    expect(parseTree(lines.join('\n'))).toMatchObject({ name: 'untitled', cut: 49_500 })
+    expect(parseTree(['big/', ...lines.map((l) => `  ${l}`)].join('\n'))).toMatchObject({ name: 'big', cut: 49_500 })
+    expect(parseTree(['big/', ...lines.map((l) => `  ${l}`)].join('\n'))!.lines).toHaveLength(DRAFT_MAX)
+  })
+  it('a draft note grown past 500 lines elsewhere reads its first 500, and says how many more', () => {
+    const made = addDraft(seedDoc(), parseTree('big/\n  a\n  b')!)
+    const text = ['big/', ...Array.from({ length: 50_000 }, (_, i) => `  line ${i}`)].join('\n')
+    const grown = { ...made.doc, notes: made.doc.notes.map((n) => (n.id === made.id ? { ...n, text } : n)) }
+    const [read] = draftsOf(grown)
+    expect([read.draft.name, read.draft.lines.length, read.draft.lines[499].text, read.draft.cut]).toEqual(['big', DRAFT_MAX, 'line 499', 49_500])
   })
 })
 

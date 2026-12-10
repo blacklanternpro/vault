@@ -183,6 +183,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
 | draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
 | draft-more | `… 492 more` | under a draft's head, after its first eight lines | `inbox/` |
+| untitled | `untitled` | the name of a pasted tree with no one top line `name/` holding the rest: its head `untitled/`, the filing picker's `+ new folder untitled/`, and the folder it becomes there | `inbox/`, the filing picker, the directory |
 | report-applied | `report: 2 ticked, 1 added · undo` | a report applied | prompt line (keeps `report.ts` summary) |
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
 
@@ -294,7 +295,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine (the nav) | `Main` | same |
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox` (a small dot on the icon, drawn and hidden from screen readers, while a draft waits) | same |
+| spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |

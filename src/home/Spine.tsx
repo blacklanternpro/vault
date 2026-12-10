@@ -56,7 +56,7 @@ const Icons = memo(function Icons({ dusted, waiting, run, exec, send }: { dusted
         type="button"
         className="spine-btn"
         data-to="inbox"
-        aria-label="Go to the inbox"
+        aria-label={waiting ? 'Go to the inbox, drafts waiting' : 'Go to the inbox'}
         onClick={() => {
           run('jump-inbox')
           toPlace('inbox')

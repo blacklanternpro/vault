@@ -49,7 +49,9 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
   await expect(head(page)).toContainText('2 tasks · 4 lines · drag onto a folder')
   await expect(head(page)).toContainText('untitled/')
   await expect(dir(page)).toContainText('[x] book venue')
-  await expect(page.locator('.spine-dot')).toHaveCount(1) // the inbox icon carries a dot while a draft waits
+  // The inbox icon carries a dot while a draft waits, and its name says so.
+  await expect(page.locator('.spine-dot')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Go to the inbox, drafts waiting', exact: true })).toBeVisible()
   await expect.poll(() => count(page)).toBe(31)
 
   await page.keyboard.press('m')
@@ -76,6 +78,7 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
   await expect(dir(page)).toContainText('nothing waiting')
   await expect(head(page)).toHaveCount(0)
   await expect(page.locator('.spine-dot')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Go to the inbox', exact: true })).toBeVisible()
 })
 
 test('text that looks like commands only makes a draft (Review Focus 3); a paste of your own yank is a put', async ({ page }) => {
@@ -85,6 +88,12 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   await expect(row(page, 1)).toBeVisible()
   await expect(dir(page)).toContainText(':rm -r r1i')
   await expect.poll(() => count(page)).toBe(31)
+  // A click anywhere on the head puts the keys on the draft, not only on its name.
+  await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14, zone: 'tree' }))
+  await expect(head(page).locator('[data-part="name"]')).not.toHaveClass(/dr-cur/)
+  await head(page).locator('.dr-meta').click()
+  await expect(head(page).locator('[data-part="name"]')).toHaveClass(/dr-cur/)
+  await expect(row(page, 14)).not.toHaveAttribute('data-cursor', '')
   expect((await saved(page)).find((n) => n.id === 14)!.status).toBe('pending')
 
   await page.evaluate(() => window.__vault!.run('export-tree', { id: 2 }))
@@ -100,6 +109,17 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   await expect(say(page)).toHaveText('put 1 row → estate-os/')
   await expect(head(page)).toHaveCount(1)
   await expect.poll(() => count(page)).toBe(32)
+
+  // Windows gives a yank of several lines back as \r\n, often with one more at the end: still your own yank, still a put.
+  await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 20, zone: 'tree' }))
+  await page.keyboard.press('y')
+  await expect(say(page)).toHaveText('yanked 1 row')
+  const yanked = await page.evaluate(() => navigator.clipboard.readText())
+  expect(yanked.split('\n')).toHaveLength(4)
+  await paste(page, yanked.replace(/\n/g, '\r\n') + '\r\n')
+  await expect(say(page)).toHaveText('put 1 row → estate-os/')
+  await expect(head(page)).toHaveCount(1)
+  await expect.poll(() => count(page)).toBe(36)
 })
 
 test('a draft dragged onto a folder files there, onto + new folder it is a folder of its own; /classic/ shows a draft among its notes', async ({ page }) => {
