@@ -4,7 +4,7 @@ import { seedDoc } from './seed'
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
 import { NOT_A_DATE } from './dates'
-import { HELP, VERBS, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, quote, resolveLoose, resolvePath, runShell, tokenize } from './shell'
+import { HELP, LEGACY_HELP, VERBS, isHomeVerb, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, quote, resolveLoose, resolvePath, runShell, tokenize } from './shell'
 import type { Doc } from './types'
 
 /*
@@ -327,7 +327,7 @@ const r1iDoc = (): Doc =>
     notes: [],
   })
 const NOW = new Date(2026, 11, 10) // Thu 10 Dec 2026
-const go = (line: string, doc: Doc = seedDoc(), cwd: number | null = null) => runShell(line, { doc, cwd, now: NOW })
+const go = (line: string, doc: Doc = seedDoc(), cwd: number | null = null) => runShell(line, { doc, cwd, now: NOW, home: true })
 
 describe('exit codes', () => {
   it('carry 0 when ok and 1 when refused', () => {
@@ -507,7 +507,55 @@ describe('man', () => {
     expect(go('man frobnicate')).toMatchObject({ ok: false, code: 1 })
   })
   it('every verb has a HELP line, and man is a verb', () => {
-    expect(isVerb('man')).toBe(true)
+    expect(isHomeVerb('man')).toBe(true)
     for (const v of VERBS) expect(go(`man ${v}`).ok, v).toBe(true)
+  })
+})
+
+describe('the old board is unchanged without home', () => {
+  const old = (line: string, doc: Doc = seedDoc()) => runShell(line, { doc, cwd: null, now: NOW })
+  it('home-only words are not commands for the palette', () => {
+    for (const l of ['next steps', 'start page', 'body copy', 'link to x', 'grep hero']) expect(paletteKind(l)).toBe('search')
+    expect(isVerb('next')).toBe(false)
+    expect(isHomeVerb('next')).toBe(true)
+  })
+  it('a home verb is unknown', () => {
+    expect(old('next x "y"')).toMatchObject({ ok: false, text: 'not a thing.', code: 127 })
+    expect(old('undo')).toMatchObject({ ok: false, code: 127 })
+    expect(old('man mv').code).toBe(127)
+  })
+  it('no loose names, no ls -a, no st next, no --above, no lane word in mv', () => {
+    expect(old('mv nav a').ok).toBe(false)
+    expect(old('ls -a').effect).toBeUndefined()
+    expect(old('st homepage/nav next').ok).toBe(false)
+    expect(old('mv homepage/nav --above homepage/site').ok).toBe(false)
+    expect(byId(old('mv homepage/nav a').doc!, 8)).toMatchObject({ parent: 20, status: 'pending' }) // `a` is the archive folder, as before
+  })
+  it('touch reads no sigils', () => {
+    const r = old('touch homepage/X !fri ^urgent')
+    expect(byId(r.doc!, r.select!)).toMatchObject({ title: 'X !fri ^urgent' })
+  })
+  it('does not claim a by:claude row', () => {
+    expect(byId(old('st r1i/hero a', r1iDoc()).doc ?? r1iDoc(), 4)?.by).toBe('claude')
+    expect(byId(runShell('st r1i/hero a', { doc: r1iDoc(), cwd: null }).doc!, 4)?.by).toBe('claude')
+  })
+  it('help is the old sheet', () => {
+    expect(old('help').text).toBe(LEGACY_HELP)
+    expect(LEGACY_HELP).not.toContain('tonight')
+    expect(LEGACY_HELP).toContain('open path')
+  })
+})
+
+describe('an unquoted multi-word name never writes', () => {
+  it('prompt NAV RESTRUCTURE copies the saved prompt', () => {
+    const s = go('prompt nav "keep me"')
+    const r = go('prompt NAV RESTRUCTURE', s.doc!)
+    expect(r.effect).toEqual({ kind: 'copy', text: 'keep me' })
+    expect(r.doc).toBeUndefined()
+  })
+  it('body NAV RESTRUCTURE refuses', () => {
+    const r = go('body NAV RESTRUCTURE')
+    expect(r).toMatchObject({ ok: false, code: 1 })
+    expect(r.doc).toBeUndefined()
   })
 })

@@ -1,5 +1,5 @@
 import { searchIds, byId } from './doc'
-import { isVerb, runShell, tokenize, type ShellContext } from './shell'
+import { isHomeVerb, runShell, tokenize, type ShellContext } from './shell'
 
 /*
  * What a typed line will do before Enter, for the prompt's hint. Pure: a
@@ -16,14 +16,14 @@ export type Reading =
 function isCommand(line: string): boolean {
   if (/^\s*[>:]/.test(line)) return true
   const [verb] = tokenize(line.trim())
-  return Boolean(verb) && isVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
+  return Boolean(verb) && isHomeVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
 }
 
 export function readLine(line: string, ctx: ShellContext): Reading {
   const text = line.trim()
   if (!text) return { kind: 'empty' }
   if (isCommand(line)) {
-    const r = runShell(line, ctx)
+    const r = runShell(line, { ...ctx, home: true })
     if (!r.ok) return { kind: 'command', ok: false, hint: r.text }
     const said = r.text.split('\n')[0] || text.replace(/^[>:]\s*/, '')
     return { kind: 'command', ok: true, hint: `⏎ ${said}` }
