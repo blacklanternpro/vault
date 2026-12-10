@@ -38,7 +38,7 @@ function hintOf(r: Reading): { text: string; tone: Tone } | null {
 }
 
 export function Prompt() {
-  const { doc, ui, exec, send, run, ctx, canUndo, canRedo, reading, read } = useVault()
+  const { doc, ui, exec, send, run, ctx, canUndo, canRedo, reading, read, held } = useVault()
   const field = useRef<HTMLInputElement>(null)
   const back = useRef<number | null>(null)
   const [choices, setChoices] = useState<string[] | null>(null)
@@ -159,6 +159,14 @@ export function Prompt() {
         }}
         onKeyDown={onKey}
       />
+      {held && (
+        <span className="pr-held" data-testid="held" data-tone="wr" role="status" title={held.text}>
+          <span className="pr-held-text">{held.text}</span>
+          <button type="button" className="pr-act" onClick={held.act.run}>
+            {held.act.label}
+          </button>
+        </span>
+      )}
       {hint ? (
         <span className="pr-hint" data-testid="prompt-hint" data-tone={hint.tone} aria-live="polite">
           {hint.text}

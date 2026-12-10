@@ -39,6 +39,21 @@
   color: #ff8a7a;
 }
 
+/* A held save: its own mark, late-red, until it is answered. */
+.pr-held {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 45%;
+}
+
+.pr-held-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* An action word in a say: the mock's undo button. */
 .pr .pr-act {
   height: 24px;

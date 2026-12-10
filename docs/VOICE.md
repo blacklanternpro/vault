@@ -216,6 +216,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | --- | --- | --- | --- | --- |
 | save-failed | `not saved: this browser refused the write. export now` | `localStorage` write failed | notice, sticky | `VAULT couldn't save your last change to this browser.` |
 | unreadable | `the saved board couldn't be read. set aside as vault:unreadable:…; loaded the 21:04 snapshot` | load found a broken save | notice, sticky | — |
+| held-save | `not saving: the saved board couldn't be read or set aside. export first` · `save over it` | the unreadable save could not be set aside (storage full), so saving waits for a yes | the prompt line, left of the hint: its own mark, late-red, that no other message replaces, until `save over it` | — |
 | exported | `wrote vault-2026-11-18.json · 184 KB` | export | prompt line | `Exported vault-….json` |
 | imported | `read board.json · 212 rows · undo puts yours back` | import | prompt line | `Imported N items from file` |
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |

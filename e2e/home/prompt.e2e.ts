@@ -440,3 +440,33 @@ test.describe('the right-click menu and the picker', () => {
     expect((await nodeOf(page, 1))?.parent).toBe(null)
   })
 })
+
+test('a held save keeps its own mark on the prompt line until it is answered', async ({ context, page }) => {
+  // An unreadable save, and storage too full to set it aside: VAULT must not save over it until told.
+  await context.addInitScript(() => {
+    if (sessionStorage.getItem('e2e:planted')) return
+    sessionStorage.setItem('e2e:planted', '1')
+    localStorage.clear()
+    localStorage.setItem('vault:doc', '{not a board')
+    localStorage.setItem('vault:test', '1')
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('vault:unreadable:')) throw new DOMException('full', 'QuotaExceededError')
+      return set.call(this, key, value)
+    }
+  })
+  await open(page)
+  const held = page.getByTestId('held')
+  await expect(held).toContainText("not saving: the saved board couldn't be read or set aside")
+  // Other messages come and go; the mark stays, and nothing is written.
+  await type(page, 'mkdir acme')
+  await page.keyboard.press('Enter')
+  await expect(say(page)).toContainText('mkdir acme/')
+  await expect(held).toBeVisible()
+  await type(page, 'zzzz')
+  await expect(held).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe('{not a board')
+  await held.getByRole('button', { name: 'save over it' }).click()
+  await expect(held).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('vault:doc')?.includes('acme'))).toBe(true)
+})

@@ -36,6 +36,12 @@ export type Vault = {
   reading: Reading
   /** The same reading for the latest line, ahead of the render (for Enter). */
   read: () => Reading
+  /**
+   * Saving is held (the saved board could not be read or set aside) until the
+   * owner says save over it: its own mark on the prompt line, which no other
+   * message replaces.
+   */
+  held: { text: string; act: { label: string; run: () => void } } | null
 }
 
 export const VaultContext = createContext<Vault | null>(null)
@@ -113,21 +119,7 @@ export function useVaultSession(): Vault {
   const [ui, setUi] = useState<Ui>(() => ({
     ...INITIAL_UI,
     folded: readFolded(),
-    say: boot.notice
-      ? {
-          text: boot.notice,
-          code: 1,
-          act: boot.holdSave
-            ? {
-                label: 'save over it',
-                run: () => {
-                  setHoldSave(false)
-                  send({ type: 'say', say: null })
-                },
-              }
-            : undefined,
-        }
-      : null,
+    say: boot.notice ? { text: boot.notice, code: 1 } : null,
   }))
   /** Always the latest ui, ahead of the render, so several events in one handler compose. */
   const uiRef = useRef(ui)
@@ -354,8 +346,11 @@ export function useVaultSession(): Vault {
   const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd }, today, now: Date.now() }), [readOf, doc, line, cwd, today])
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
+  // VOICE `held-save`.
+  const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
+
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, reading, read }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, reading, read, held }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held],
   )
 }
