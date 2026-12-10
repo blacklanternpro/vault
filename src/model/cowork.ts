@@ -36,7 +36,11 @@ export function thinBrief(doc: Doc, id: number): string {
 /** The thin brief, then the grill-me text. A long brief is cut; the instruction never is. */
 export function coworkText(doc: Doc, id: number): string {
   const tail = `\n\n${GRILL}`
-  return thinBrief(doc, id).slice(0, Math.max(0, COWORK_MAX - tail.length)) + tail
+  const brief = thinBrief(doc, id)
+  let cut = Math.max(0, COWORK_MAX - tail.length)
+  // Never split a surrogate pair: a lone half would make encodeURIComponent throw.
+  if (cut > 0 && cut < brief.length && /[\uD800-\uDBFF]/.test(brief[cut - 1])) cut -= 1
+  return brief.slice(0, cut) + tail
 }
 
 export function coworkLink(text: string): string {

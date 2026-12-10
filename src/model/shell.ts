@@ -465,7 +465,8 @@ function exec(line: string, ctx: ShellContext): Out {
       return { ok: true, text: on ? `→ tonight ${held + 1}/3` : `off tonight ${held - 1}/3`, doc: next, select: hit.node.id }
     }
     case 'brief': {
-      const hit = need(rest)
+      // At the home a folder is refused, as cowork does; the old board's brief is unchanged.
+      const hit = home ? row(rest, 'brief') : need(rest)
       if (!hit.ok) return fail(hit.error)
       const text = briefOf(doc, hit.node.id, ctx.now?.getTime())
       return { ok: true, text: `brief copied · ${text.split('\n').length} lines`, effect: { kind: 'copy', text } }

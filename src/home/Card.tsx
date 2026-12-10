@@ -1,6 +1,7 @@
 import { memo, type DragEvent, type MouseEvent } from 'react'
 import { daysUntil } from '../model/doc'
-import { dateOf, dayMonth, dueTone } from '../shell/time'
+import { dueWord } from '../model/dates'
+import { dateOf } from '../shell/time'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 
@@ -16,7 +17,7 @@ export type CardView = {
   project: number
   title: string
   next?: string
-  /** A loose card: the task it was pulled out of. */
+  /** A loose card (a subtask pulled onto the board): the path of the task it came out of, `r1i/network map`. */
   from?: string
   /** `2/5`, or empty with no subtasks. */
   progress: string
@@ -33,23 +34,17 @@ export type CardActs = {
 
 type Props = CardView & { slim?: boolean; cursor: boolean; dim: boolean; today: string; acts: CardActs }
 
-const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
-
-/** The due chip's word (VOICE `overdue`, `late-today`): `2d late`, `today`, `tmrw`, `fri`, `21 Nov`. */
+/** The due chip: the shared due word (VOICE `overdue`, `late-today`), red once late. */
 function dueChip(due: string, today: string): { text: string; late: boolean } {
   const now = dateOf(today)
-  const days = daysUntil(due, now)
-  if (dueTone(days) === 'overdue') return { text: `${-days}d late`, late: true }
-  if (days === 0) return { text: 'today', late: false }
-  if (days === 1) return { text: 'tmrw', late: false }
-  if (days < 7) return { text: WEEK[dateOf(due).getDay()], late: false }
-  return { text: dayMonth(dateOf(due), now), late: false }
+  return { text: dueWord(due, now), late: daysUntil(due, now) < 0 }
 }
 
 function CardImpl(p: Props) {
   const hot = useHot(p.id)
   const chip = p.due ? dueChip(p.due, p.today) : null
-  const cls = ['bk-card', p.slim ? 'bk-slim live' : 'bk-full', p.claude && 'bk-claude', p.cursor && 'bk-dark', hot && 'bk-hot', p.dim && 'bk-dim']
+  const loose = p.from != null
+  const cls = ['bk-card', p.slim ? 'bk-slim live' : 'bk-full', loose && 'bk-loose', p.claude && 'bk-claude', p.cursor && 'bk-dark', hot && 'bk-hot', p.dim && 'bk-dim']
   const right = chip ? <span className={chip.late ? 'bk-chip bk-late' : 'bk-chip'}>{chip.text}</span> : null
   return (
     <button
@@ -99,7 +94,8 @@ function CardImpl(p: Props) {
             {p.next && <span className="bk-next">{p.next}</span>}
           </span>
           <span className="bk-foot">
-            <span className="bk-prog">{p.progress}</span>
+            {/* VOICE `loose-foot` */}
+            <span className="bk-prog">{loose ? 'pulled out of its task' : p.progress}</span>
             <span className="bk-marks">
               {p.urgent && <span className="bk-urgent">^</span>}
               {p.claude && !chip?.late ? <span>← claude</span> : right}

@@ -42,7 +42,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | empty | `_` | an empty lane, folder count, Tonight slot, search with nothing | lane, row, slot |
 | deleted | `gone. undo` | a task, subtask, empty folder, note, draft or batch is deleted | status line, after the echo |
 | overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | `ls -l` due column, card meta |
-| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4/3` in red | status line |
+| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | status line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | status line, prompt output |
 | rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside) | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
@@ -70,6 +70,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | cap | `2 of 3` · `4 of 3` (red) | ACTIVE head and rail slot | lane head, rail | — |
 | free | `free` | an open ACTIVE slot (fewer than three) | ACTIVE head, under the cards | — |
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
+| loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
 | inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
 | tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | status line, right edge, ink-3 *(call: G4)* | — |
@@ -235,7 +236,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | grey | `untouched 15d` | two weeks (tooltip only) | row hover | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
-| late-today | `today` · `tmrw` · `fri` · `21 Nov` | due column words: weekday within a week, else day and month as in `left to rot since 2 Oct` (never MM.DD) *(call: G4)* | due column, card | `Fri 7 Nov` / `11.20` |
+| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | due column, card chip | `Fri 7 Nov` / `11.20` |
 
 ---
 
@@ -272,8 +273,8 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
 | spine: old board (link to `/classic/`) | `Open the old board` | same |
-| tucked directory's ground | `Open the directory` | `open the directory` |
-| tucked board's ground | `Open the board` | `open the board` |
+| tucked directory's ground | `Open the directory` | same |
+| tucked board's ground | `Open the board` | same |
 | directory pane | `Directory` | same |
 | board pane | `Board` | same |
 | new-folder field | `New folder name` | same |
@@ -281,7 +282,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | prompt path | `~/r1i $` (drawn, mono) | same |
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
-| keys sheet | `Keys and man pages` (drawn title: `man vault`) | `man vault` |
+| keys sheet | `Keys and man pages` (drawn title: `man vault`) | `man vault` (Menu.tsx, Track C's file) |
 | move picker | `Move to` | same |
 | `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
 | held-save notice action | `save over it` (a bare word) | same |
@@ -291,6 +292,32 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 The boot notices (`src/model/store.ts`: `This browser won't let VAULT save…`, `Your saved board couldn't be read…`) are written in sentence case with capitals, unlike §3.6 `save-failed` and `unreadable`. They are in `src/model`, not `src/home`; they differ from the rows and need a pass at the join.
 
 Accessible names (`aria-label`) stay full English sentences in sentence case (`Delete SITE REDESIGN`). The terse voice is for what is drawn, not for what a screen reader says.
+
+### 4.2 The directory and the board: drawn words and names
+
+Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) are sentence case.
+
+| Thing | Drawn | Name | Where |
+| --- | --- | --- | --- |
+| directory pane head | `directory` | (the pane is `Directory`) | `Directory.tsx` |
+| board pane head | `board` | (the pane is `Board`) | `Board.tsx` |
+| the top of the tree | `~/` | — | directory, open |
+| status words on a row | `pending` · `r&d` · `active` · `done` · `dusted` (each in its colour: quiet, purple, green, quiet, quiet) | — | directory row meta |
+| due on a row | `!fri` · `!19 dec` (the `late-today` word after `!`); late: `2d late` in red | — | directory row meta |
+| waiting on a row | `waits till fri` (the `late-today` word) | — | directory row meta |
+| row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
+| tick box | `[x]` · `[ ]` | `[x] wireframes` (the drawn box and the name: axe wants the visible text in the name) | directory subtask |
+| ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
+| new-folder ghost | `+ new folder` | same | directory foot |
+| row fields | placeholder `due` · `start` · `next` · `left off` · `link` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Rename` · `New row` · `New folder name` | directory, typed in place |
+| lane heads | `pending` · `r&d` · `active` · `done` | — | board lane head, tucked pile head |
+| lane foot | `_` | `New task in pending` · `New task in r&d` · `New task in active` (the field has the same name) | board, foot of a lane |
+| folder group | `r1i/` | — | board, above a folder's cards in a lane (not while focused on one folder) |
+| done chute | `done today 3` (`done-today`) | — | board, the chute |
+| done slot (tucked) | **`done`** `today 3` | — | tucked board, foot |
+| loose card | `r1i/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
+| a free ACTIVE slot | `free` | — | board, active lane and the tucked pile |
+| empty pile | `_` | — | tucked board |
 
 ---
 

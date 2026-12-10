@@ -484,3 +484,41 @@ describe('actionForKey', () => {
     expect(pick(key('x'), { cursor: 1, face: 'tree', zone: 'tree' })).toBe('delete')
   })
 })
+
+describe('fix wave: reorder, dock, body on a subtask, the delete trail', () => {
+  it('reorder with a `before` under another parent is refused: not siblings', () => {
+    // Create wireframes (5, in SITE REDESIGN) above NAV RESTRUCTURE (8, in homepage).
+    const out = perform('reorder', ctx(), { id: 5, before: 8 })
+    expect(out.doc).toBeUndefined()
+    expect(out.say).toEqual({ text: 'Create wireframes and NAV RESTRUCTURE are not siblings. mv it there first', code: 1 })
+  })
+  it('move with a `before` lands in the new parent, above that row, in one step', () => {
+    const out = perform('move', ctx(), { id: 5, parent: 1, before: 8 })
+    expect(byId(out.doc!, 5)?.parent).toBe(1)
+    const sibs = childrenOf(out.doc!, 1).map((n) => n.id)
+    expect(sibs.indexOf(5)).toBe(sibs.indexOf(8) - 1)
+  })
+  it('m on a loose card picked back onto its own parent docks it', () => {
+    const loose = perform('set-rnd', ctx(), { id: 5 }).doc!
+    const out = perform('move', ctx(loose), { id: 5, parent: 2 })
+    expect(byId(out.doc!, 5)?.loose).toBeUndefined()
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'moved', text: 'docked “Create wireframes”', node: 2 })
+  })
+  it('body and prompt on a subtask open the card it belongs to, and edit the card', () => {
+    for (const [action, field] of [
+      ['set-body', 'body'],
+      ['set-prompt', 'prompt'],
+    ] as const) {
+      expect(perform(action, ctx(), { id: 5 }).ui, action).toEqual([
+        { type: 'open', id: 2 },
+        { type: 'cursor', id: 5, zone: 'drawer' },
+        { type: 'edit', edit: { kind: 'field', id: 2, field } },
+      ])
+    }
+  })
+  it('the delete trail names an untitled row `_`, as everything else does', () => {
+    const doc = updateNode(seedDoc(), 8, { title: '   ' })
+    const out = perform('delete', ctx(doc), { id: 8 })
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'deleted', text: 'deleted “_”' })
+  })
+})

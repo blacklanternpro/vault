@@ -11,6 +11,11 @@ describe('parseCapture', () => {
     })
   })
 
+  it('reads ^urgent in any case', () => {
+    expect(parseCapture('hero ^URGENT', now)).toEqual({ ok: true, title: 'hero', urgent: true })
+    expect(parseCapture('hero ^Urgent', now)).toEqual({ ok: true, title: 'hero', urgent: true })
+  })
+
   it('takes a bare ^ as urgent, with sigils in any order', () => {
     expect(parseCapture('hero ^ !tmrw', now)).toEqual({ ok: true, title: 'hero', due: '2026-12-11', urgent: true })
   })
