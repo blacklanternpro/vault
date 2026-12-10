@@ -188,6 +188,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | token-saved | `bridge token saved` · `bridge token saved. turn the bridge on in the menu to connect` | the app read `#bridge-token=` from the link | prompt line | — |
 | token-missing | `bridge refused: no token. run vault-agent token (or serve) for the link` | 401 with no stored token | notice | — |
 | token-wrong | `bridge refused: wrong token. run vault-agent token (or serve) for the link` | 401 with a stored token | notice | — |
+| agent-old | `bridge refused: vault-agent is older than this page. restart it from the latest code` | `/health` names an older board format, or none | notice | — |
 | token-server | `missing or wrong bridge token. Run vault-agent token on this PC and open the link it prints …` | the helper's own 401 body (for scripts and curl, not the app) | HTTP response | — |
 | merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice | `An agent changed the board first; took their version` |
 | merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice | — |

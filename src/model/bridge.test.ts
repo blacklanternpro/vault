@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BridgeAuthError, bridgeHealth, intakeBridgeToken, newer, ping, pullDoc, pullInbox, pushDoc, readBridgeBase, readBridgeSettings, removeInbox, splitBridgeToken, writeBridgeBase, writeBridgeSettings } from './bridge'
-import { addNode } from './doc'
+import { DOC_SCHEMA, addNode } from './doc'
 import { sameDoc } from './merge'
 import { seedDoc } from './seed'
 
@@ -110,23 +110,39 @@ describe('bridge client', () => {
 
   it('asks /health (no token needed) whether the bridge is there and whether it knows us', async () => {
     const urls: string[] = []
-    let body: unknown = { app: 'vault-agent', version: 1, authorized: false }
+    let body: unknown = { app: 'vault-agent', version: 1, schema: DOC_SCHEMA, authorized: false }
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
       urls.push(String(url))
       return respond(200, body)
     })
     expect(await bridgeHealth({ url: 'http://x/' })).toEqual({ up: true, authorized: false })
     expect(urls).toEqual(['http://x/health'])
-    body = { app: 'vault-agent', version: 1, authorized: true, rev: 3 }
+    body = { app: 'vault-agent', version: 1, schema: DOC_SCHEMA, authorized: true, rev: 3 }
     expect(await bridgeHealth({ url: 'http://x', token: 't' })).toEqual({ up: true, authorized: true })
     // An older agent says nothing about authorization: take it as yes.
     body = { app: 'vault-agent', version: 1 }
-    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true })
+    expect(await bridgeHealth('http://x')).toMatchObject({ up: true, authorized: true })
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => respond(401))
     expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: false })
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
     expect(await bridgeHealth('http://x')).toEqual({ up: false, authorized: false })
     expect(await ping('http://x')).toBe(false)
+  })
+
+  it('tells a helper on an older board format apart: it would strip the newer fields', async () => {
+    let body: unknown = { app: 'vault-agent', version: 1, schema: DOC_SCHEMA, authorized: true }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => respond(200, body))
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true })
+    body = { app: 'vault-agent', version: 1, schema: DOC_SCHEMA + 1, authorized: true }
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true })
+    body = { app: 'vault-agent', version: 1, schema: DOC_SCHEMA - 1, authorized: true }
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true, old: true })
+    // The helper from before the format had a number says nothing about it.
+    body = { app: 'vault-agent', version: 1, authorized: false }
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: false, old: true })
+    // Something else answering /health makes no claim either way.
+    body = { ok: true }
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true })
   })
 
   it('a refused token reads as an auth failure, not a dead bridge', async () => {

@@ -96,6 +96,32 @@ describe('done today', () => {
     })
     expect(doneToday(doc, now)).toBe(2)
   })
+  it('counts a card the helper finished today, even one that was done once before', () => {
+    const now = new Date(2026, 11, 10, 15, 0, 0).getTime()
+    const yesterday = new Date(2026, 11, 9, 12, 0, 0).getTime()
+    const morning = new Date(2026, 11, 10, 9, 0, 0).getTime()
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'p', status: 'none', parent: null },
+        { id: 2, title: 'helper finished it again', status: 'done', parent: 1, touched: morning },
+        { id: 3, title: 'helper finished it yesterday, renamed today', status: 'done', parent: 1, touched: now },
+        { id: 4, title: 'reopened, then done again with no trail line', status: 'done', parent: 1, touched: morning },
+        { id: 5, title: 'a title that says → DONE', status: 'active', parent: 1, touched: now },
+      ],
+      notes: [],
+      events: [
+        { at: yesterday, kind: 'moved', node: 2, text: '→ DONE' },
+        { at: yesterday + 1, kind: 'moved', node: 2, text: 'moved to ACTIVE' },
+        { at: morning, kind: 'moved', node: 2, text: 'moved to DONE' },
+        { at: yesterday, kind: 'moved', node: 3, text: 'moved to DONE' },
+        { at: now, kind: 'renamed', node: 3, text: 'renamed from “x”' },
+        { at: yesterday, kind: 'moved', node: 4, text: '→ DONE' },
+        { at: yesterday + 1, kind: 'moved', node: 4, text: '→ PENDING' },
+        { at: now, kind: 'moved', node: 1, text: 'docked “a title that says → DONE”' },
+      ],
+    })
+    expect(doneToday(doc, now)).toBe(2)
+  })
 })
 
 describe('lane groups at size', () => {

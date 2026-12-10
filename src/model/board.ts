@@ -1,4 +1,5 @@
 import { byId, childrenOf, isCard, isWaiting, laneOf, projectOf, projectsOf } from './doc'
+import { LANE_LABEL } from './types'
 import type { Doc, Lane, Node } from './types'
 
 /** The most cards the ACTIVE lane is meant to hold at once. */
@@ -38,23 +39,32 @@ export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: strin
   return sum
 }
 
+/** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE`. */
+const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})$`)
+
 /**
  * Cards that went to DONE since local midnight. When a card went is its trail's
- * last `→ DONE` line (the registry, the old board and the chute all write
- * one); a done card with no such line (a writer that keeps no trail) counts by
+ * last lane move, if that move was to DONE (the registry, the old board, the
+ * chute and vault-agent all write one). A done card whose last lane move went
+ * somewhere else, or that has none (a writer that keeps no trail), counts by
  * its `touched` stamp. A done card only renamed today, done long before, does
  * not count.
  */
 export function doneToday(doc: Doc, now: number): number {
   const d = new Date(now)
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const wentDone = new Map<number, number>()
+  const last = new Map<number, { at: number; done: boolean }>()
   for (const e of doc.events) {
-    if (e.kind === 'moved' && e.node != null && e.text.endsWith('→ DONE') && e.at > (wentDone.get(e.node) ?? -Infinity)) wentDone.set(e.node, e.at)
+    if (e.kind !== 'moved' || e.node == null) continue
+    const to = LANE_MOVE.exec(e.text)?.[1]
+    if (to === undefined) continue
+    const seen = last.get(e.node)
+    if (!seen || e.at >= seen.at) last.set(e.node, { at: e.at, done: to === LANE_LABEL.done })
   }
   return doc.nodes.filter((n) => {
     if (!isCard(doc, n) || n.status !== 'done') return false
-    const at = wentDone.get(n.id) ?? n.touched
+    const move = last.get(n.id)
+    const at = move?.done ? move.at : n.touched
     return at !== undefined && at >= midnight
   }).length
 }

@@ -86,6 +86,8 @@ type Options = {
 const POLL_MS = 5000
 const PUSH_DEBOUNCE_MS = 800
 const TOKEN_HINT = 'run vault-agent token (or serve) for the link'
+/** VOICE `agent-old`: a helper started before the board gained fields would strip them from every copy it writes. */
+const OLD_AGENT = 'bridge refused: vault-agent is older than this page. restart it from the latest code'
 
 /** When this browser last saved the board (0 for a board never saved, such as the first-run sample). */
 function localSavedAt(): number {
@@ -172,12 +174,14 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
     if (!settings.enabled) return
     let stopped = false
     let authWarned = false
+    let oldWarned = false
     const url = settings.url
     const target = { url, token: settings.token }
 
     const online = () => {
       setStatus('online')
       authWarned = false
+      oldWarned = false
       if (!wasOnline.current) {
         wasOnline.current = true
         notifyRef.current(`bridge on · ${hostOf(url)}`)
@@ -196,6 +200,14 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       if (authWarned) return
       authWarned = true
       notifyRef.current(`bridge refused: ${target.token ? 'wrong token' : 'no token'}. ${TOKEN_HINT}`, undefined, true)
+    }
+
+    const outdated = () => {
+      setStatus('offline')
+      wasOnline.current = false
+      if (oldWarned) return
+      oldWarned = true
+      notifyRef.current(OLD_AGENT, undefined, true)
     }
 
     let pending: { text: string; on: Doc; action?: Action } | null = null
@@ -247,6 +259,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
     const contact = async () => {
       const outcome = await engine.run()
       if (stopped) return
+      if (outcome === 'old') return outdated()
       if (outcome === 'auth') return refused()
       if (outcome === 'offline') return offline()
       online()

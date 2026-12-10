@@ -300,22 +300,31 @@ export function useVaultSession(): Vault {
     [redo, send, undo],
   )
 
+  /** `copied.` only once the browser took it, and only if nothing newer was said while it decided. */
+  const copyThenSay = useCallback(
+    (text: string, said: Say | null) => {
+      const showing = uiRef.current.say
+      void copy(text).then((ok) => {
+        if (uiRef.current.say === showing) send({ type: 'say', say: ok ? said : NOT_COPIED })
+      })
+    },
+    [send],
+  )
+
   const apply = useCallback(
     (out: Outcome) => {
       if (out.history) back(out.history)
       const changed = put(out.doc)
       out.ui?.forEach(send)
       if (out.copy != null) {
-        // `copied.` only once the browser took it.
-        const said = out.say
-        void copy(out.copy).then((ok) => send({ type: 'say', say: ok ? (said ?? null) : NOT_COPIED }))
+        copyThenSay(out.copy, out.say ?? null)
         if (out.open) follow(out.open)
         return
       }
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [back, history.ref, put, sayWithUndo, send],
+    [back, copyThenSay, history.ref, put, sayWithUndo, send],
   )
 
   const run = useCallback((id: string, target?: Target) => apply(perform(id, ctx(), target)), [apply, ctx])
@@ -345,8 +354,7 @@ export function useVaultSession(): Vault {
         else if (fx.kind === 'fold') send({ type: 'fold', id: fx.id, folded: fx.folded })
         else if (fx.kind === 'filter') send({ type: 'line', text: fx.text })
         else if (fx.kind === 'copy') {
-          const said: Say = { text: r.text, code: r.code }
-          void copy(fx.text).then((ok) => send({ type: 'say', say: ok ? said : NOT_COPIED }))
+          copyThenSay(fx.text, { text: r.text, code: r.code })
           if (fx.open) follow(fx.open)
           return
         }
@@ -358,7 +366,7 @@ export function useVaultSession(): Vault {
       const say: Say = { text: r.text, code: r.code }
       send({ type: 'say', say: changed ? sayWithUndo(say, now) : say })
     },
-    [apply, back, ctx, history.ref, put, sayWithUndo, send],
+    [apply, back, copyThenSay, ctx, history.ref, put, sayWithUndo, send],
   )
 
   /** The prompt line's reading: a command's hint is what the registry would say. */

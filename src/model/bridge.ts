@@ -1,4 +1,4 @@
-import { sanitizeDoc } from './doc'
+import { DOC_SCHEMA, sanitizeDoc } from './doc'
 import type { Agreed } from './sync'
 import type { Doc } from './types'
 
@@ -95,12 +95,19 @@ function parseEnvelope(raw: unknown): PullResult {
   return { doc: sanitizeDoc(raw), savedAt: 0, rev: 0 }
 }
 
+/** What `GET /health` told us. `old`: a vault-agent on an older board format than this page. */
+export type BridgeHealth = { up: boolean; authorized: boolean; old?: true }
+
 /**
- * Is the bridge there, and does it take our token? `GET /health` answers
- * without a token (vault-agent from Phase 1 says `authorized: false` then);
- * an older agent that says nothing about it counts as authorized. Never throws.
+ * Is the bridge there, does it take our token, and does it keep every field
+ * this page writes? `GET /health` answers without a token (vault-agent from
+ * Phase 1 says `authorized: false` then); an older agent that says nothing
+ * about it counts as authorized. `old`: a vault-agent whose board format
+ * (`schema`) is behind this page's, or that names none (the helper from before
+ * the format had a number): it would strip the newer fields from every copy it
+ * writes, so nothing is sent to it or taken from it. Never throws.
  */
-export async function bridgeHealth(url: BridgeTarget): Promise<{ up: boolean; authorized: boolean }> {
+export async function bridgeHealth(url: BridgeTarget): Promise<BridgeHealth> {
   try {
     const r = await withTimeout((signal) => fetch(`${base(url)}/health`, { headers: auth(url), signal }), 1500)
     if (r.status === 401 || r.status === 403) return { up: true, authorized: false }
@@ -111,8 +118,9 @@ export async function bridgeHealth(url: BridgeTarget): Promise<{ up: boolean; au
     } catch {
       /* not JSON: something answered */
     }
-    const said = body && typeof body === 'object' ? (body as { authorized?: unknown }).authorized : undefined
-    return { up: true, authorized: said !== false }
+    const said = body && typeof body === 'object' ? (body as { app?: unknown; schema?: unknown; authorized?: unknown }) : {}
+    const old = said.app === 'vault-agent' && !(typeof said.schema === 'number' && said.schema >= DOC_SCHEMA)
+    return { up: true, authorized: said.authorized !== false, ...(old ? { old: true as const } : {}) }
   } catch {
     return { up: false, authorized: false }
   }

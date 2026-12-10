@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BRIDGE_KEY, readBridgeBase, readBridgeSettings, writeBridgeBase, writeBridgeSettings } from '../model/bridge'
-import { addNode, byId, sanitizeDoc, setStatus, updateNode } from '../model/doc'
+import { DOC_SCHEMA, addNode, byId, sanitizeDoc, setStatus, updateNode } from '../model/doc'
 import { sameDoc } from '../model/merge'
 import { BACKUP_KEY, DOC_KEY } from '../model/store'
 import type { Doc } from '../model/types'
@@ -39,6 +39,8 @@ function fakeAgent(doc: Doc, rev: number, inbox: Item[] = [], token = 'tok') {
     inbox,
     puts: [] as Array<{ base: unknown; doc: Doc }>,
     token,
+    /** What `/health` says the helper's board format is; undefined is the helper from before it said. */
+    schema: DOC_SCHEMA as number | undefined,
     agent(fn: (d: Doc) => Doc) {
       s.doc = sanitizeDoc(fn(s.doc))
       s.rev += 1
@@ -49,7 +51,7 @@ function fakeAgent(doc: Doc, rev: number, inbox: Item[] = [], token = 'tok') {
     const method = init?.method ?? 'GET'
     const authed = new Headers(init?.headers).get('authorization') === `Bearer ${s.token}`
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-    if (u.pathname === '/health') return json(200, { app: 'vault-agent', version: 1, authorized: authed })
+    if (u.pathname === '/health') return json(200, { app: 'vault-agent', version: 1, ...(s.schema === undefined ? {} : { schema: s.schema }), authorized: authed })
     if (!authed) return json(401, { error: 'run vault-agent token' })
     if (u.pathname === '/doc' && method === 'GET') return json(200, { app: 'vault', version: 1, savedAt: 1, rev: s.rev, doc: s.doc })
     if (u.pathname === '/doc' && method === 'PUT') {
@@ -319,6 +321,17 @@ describe('useBridge', () => {
     const h = mount(board())
     await until(() => h.toasts.length > 0)
     expect(h.toasts[0]).toMatchObject({ text: 'bridge refused: wrong token. run vault-agent token (or serve) for the link', notice: true })
+  })
+
+  it('a helper started before the board gained fields: offline, nothing sent, and says to restart it', async () => {
+    writeBridgeSettings({ enabled: true, url: URL_, token: 'tok' })
+    const agent = fakeAgent(board(), 1)
+    agent.schema = undefined
+    const h = mount(board())
+    await until(() => h.toasts.length > 0)
+    expect(h.bridge.status).toBe('offline')
+    expect(h.toasts[0]).toMatchObject({ text: 'bridge refused: vault-agent is older than this page. restart it from the latest code', notice: true })
+    expect(agent.puts).toEqual([])
   })
 
   it('a missing token: offline, and says how to get one', async () => {

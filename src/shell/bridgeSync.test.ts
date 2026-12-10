@@ -245,6 +245,31 @@ describe('bridge sync: every contact compares', () => {
     expect(pulls).toBe(0)
   })
 
+  it('does not pull from or push to a helper on an older board format', async () => {
+    const server = fakeServer(board(), 4)
+    let contacts = 0
+    const sync = createBridgeSync({
+      transport: {
+        health: async () => ({ up: true, authorized: true, old: true }),
+        pull: async () => {
+          contacts += 1
+          return server.pull()
+        },
+        push: (d, base) => {
+          contacts += 1
+          return server.push(d, base)
+        },
+      },
+      mine: () => board(),
+      mineUnsaved: () => false,
+      agreed: null,
+      saveAgreed: () => {},
+      adopt: () => {},
+    })
+    expect(await sync.run()).toBe('old')
+    expect(contacts).toBe(0)
+  })
+
   it('after a reload the stored base still merges (a delete on the agent side is honoured, not resurrected)', async () => {
     const server = fakeServer(board(), 4)
     const first = browser(board(), server, { agreed: { rev: 4, doc: board() } })
