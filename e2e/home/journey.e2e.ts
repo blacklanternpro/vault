@@ -247,3 +247,29 @@ test('closing the task card puts the lanes back where they were, across and down
   await expect(page.getByTestId('drawer')).toHaveCount(0)
   await expect.poll(() => scroll.evaluate((e) => [e.scrollLeft, e.scrollTop])).toEqual([0, 0])
 })
+
+test('start, prompt and by survive a real edit at /classic/', async ({ context, page }) => {
+  // Its own board (the file's beforeEach planted the plain sample first; this tab has not loaded yet).
+  await context.addInitScript(() => {
+    const raw = localStorage.getItem('vault:doc')
+    if (!raw || sessionStorage.getItem('e2e:fields')) return
+    sessionStorage.setItem('e2e:fields', '1')
+    const env = JSON.parse(raw)
+    const four = env.doc.nodes.find((n: { id: number }) => n.id === 4)
+    Object.assign(four, { start: '2026-01-01', prompt: 'build the network map' })
+    localStorage.setItem('vault:doc', JSON.stringify(env))
+  })
+  await page.goto('/classic/')
+  await page.getByTestId('shell-input').fill('rename estate-os/ledger "LEDGER EXPORT"')
+  await page.getByTestId('shell-input').press('Enter')
+  const nodes = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; title: string; start?: string; prompt?: string; by?: string }>)
+  await expect.poll(async () => (await nodes()).find((n) => n.id === 24)?.title).toBe('LEDGER EXPORT')
+  const after = await nodes()
+  expect(after.find((n) => n.id === 4)).toMatchObject({ start: '2026-01-01', prompt: 'build the network map' })
+  expect(after.find((n) => n.id === 10)?.by).toBe('claude')
+
+  await page.goto('/')
+  await card(page, 4).click()
+  await expect(page.getByTestId('drawer-prompt')).toHaveValue('build the network map')
+  await expect(card(page, 10)).toHaveAttribute('data-by', 'claude')
+})
