@@ -64,6 +64,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | saving | `saving` | a write is in flight longer than 300 ms | at /classic/ until slice 2; then the prompt line's right end | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
 | size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
+| snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
 | done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the done chute; the tucked board's done slot | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
@@ -224,8 +225,8 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | prompt line | `Restored the snapshot from …` |
 | snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
-| snapshot-row | `2  21:04 14 Nov · 212 rows` | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
-| no-snapshot | `no snapshot 9. snapshots lists them` | `restore N` past the list, or `0` | prompt line | — |
+| snapshot-row | `2  21:04 14 Nov · 212 rows` (two spaces after the place, drawn as two non-breaking spaces) | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
+| no-snapshot | `no snapshot 9. snapshots lists them` · `no snapshot 21:04 14 Nov. snapshots lists them` | `restore N` past the list, or `0`; a sheet row whose snapshot has since gone | prompt line | — |
 | tree-copied | `copied the tree · 42 lines` | `export --tree` / `E` | prompt line | — |
 | brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | prompt line | `Brief copied (24 lines)` |
 | cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | prompt line | — |

@@ -64,7 +64,7 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  */
 
 /** `name`: a file's name, with `text` its contents (import-file). */
-export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
+export type Target = { at?: number; id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
 export type Ctx = {
   doc: Doc
   ui: Ui
@@ -681,9 +681,15 @@ function importFile(_ctx: Ctx, t: Target): Outcome {
  * going to snapshots first. Anything else changes nothing. VOICE `snapshot-restored`, `no-snapshot`.
  */
 function snapshots(ctx: Ctx, t: Target): Outcome {
-  if (t.text === undefined) return { ui: [{ type: 'sheet', sheet: { kind: 'snapshots' } }] }
-  const word = t.text.trim()
+  if (t.text === undefined && t.at === undefined) return { ui: [{ type: 'sheet', sheet: { kind: 'snapshots' } }] }
   const list = ctx.snaps?.() ?? []
+  // A sheet row names its snapshot by its time, so a newer one taken since it was drawn cannot change which is restored.
+  if (t.at !== undefined) {
+    const hit = list.find((b) => b.at === t.at)
+    if (!hit) return refuse(`no snapshot ${snapStamp(t.at)}. snapshots lists them`)
+    return { doc: hit.doc, swap: true, say: ok(`restored the ${snapStamp(hit.at)} snapshot · undo puts the newer one back`) }
+  }
+  const word = (t.text ?? '').trim()
   const n = /^\d+$/.test(word) ? Number(word) : 0
   const pick = list[n - 1]
   if (!pick) return refuse(`no snapshot ${word}. snapshots lists them`)

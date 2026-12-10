@@ -574,6 +574,16 @@ describe('snapshots', () => {
     expect(perform('snapshots', c, { text: 'mine' }).doc).toBeUndefined()
     expect(perform('snapshots', ctx(), { text: '1' }).say).toEqual({ text: 'no snapshot 1. snapshots lists them', code: 1 })
   })
+  it('a sheet row restores its own snapshot by time, even when a newer one has been prepended since', () => {
+    const newer = { at: NOW - 1000, doc: removeNode(seedDoc(), 20) }
+    const later = { ...c, snaps: () => [newer, ...snaps()] }
+    const out = perform('snapshots', later, { at: T1 })
+    expect(out.swap).toBe(true)
+    expect(out.doc!.nodes).toEqual(snaps()[1].doc.nodes)
+    expect(out.say!.text).toBe(`restored the ${snapStamp(T1)} snapshot · undo puts the newer one back`)
+    expect(perform('snapshots', c, { at: 12345 }).doc).toBeUndefined()
+    expect(perform('snapshots', c, { at: 12345 }).say!.code).toBe(1)
+  })
   it('S opens it from anywhere but a text field; it is not a row action', () => {
     expect(actionForKey(key('S', { shiftKey: true }), ctx())?.id).toBe('snapshots')
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('snapshots')

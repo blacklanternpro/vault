@@ -137,7 +137,7 @@ function Snapshots() {
   const list = snaps()
   return (
     <SheetFrame kind="snapshots" name={SHEET_NAME.snapshots} title="snapshots · one per 10 min · last 30">
-      {list.length ? list.map((b, i) => <SheetRow key={b.at} id={`snap-${i + 1}`} label={`${i + 1}  ${snapStamp(b.at)}`} value={`${b.doc.nodes.length} rows`} onPick={() => run('snapshots', { text: String(i + 1) })} />) : <SheetEmpty />}
+      {list.length ? list.map((b, i) => <SheetRow key={b.at} id={`snap-${i + 1}`} label={`${i + 1}\u00a0\u00a0${snapStamp(b.at)}`} value={`${b.doc.nodes.length} rows`} onPick={() => run('snapshots', { at: b.at })} />) : <SheetEmpty />}
     </SheetFrame>
   )
 }
