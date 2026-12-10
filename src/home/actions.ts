@@ -1498,7 +1498,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids (P1/P2) that wait: filing a captured line, and proposals (`take`, `drop`, Phase 3). */
+/** Table ids up to P3 the home has not built: filing a captured line, taking and dropping a proposal (all P3, the Wire). */
 export const LATER: readonly string[] = [
   'file-line',
   'take',

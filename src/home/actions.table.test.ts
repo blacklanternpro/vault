@@ -79,15 +79,20 @@ describe('docs/ACTIONS.md', () => {
     }
   })
 
-  it('(c) every P1 and P2 row is in the registry or LATER, never both', () => {
+  it('(c) every row up to P3 (the Wire) is in the registry or LATER, never both; LATER holds only such rows', () => {
     const now = new Set(ACTIONS.map((a) => a.id))
     const later = new Set(LATER)
+    const owed = (phase: string) => phase === 'P1' || phase === 'P2' || phase === 'P3'
     for (const r of rows) {
-      if (r.phase !== 'P1' && r.phase !== 'P2') continue
+      expect(['P1', 'P2', 'P3', 'P4'], `${r.id} phase`).toContain(r.phase)
+      if (!owed(r.phase)) continue
       expect(now.has(r.id) || later.has(r.id), r.id).toBe(true)
       expect(now.has(r.id) && later.has(r.id), r.id).toBe(false)
     }
-    for (const id of LATER) expect(byId.has(id), id).toBe(true)
+    for (const id of LATER) {
+      expect(byId.has(id), id).toBe(true)
+      expect(owed(byId.get(id)!.phase), `${id} is owed before P4`).toBe(true)
+    }
   })
 
   it('(d) every registry command starts with a verb the home knows', () => {

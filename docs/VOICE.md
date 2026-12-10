@@ -65,8 +65,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| saved | `saved 21:14` | after every save to this browser | the prompt line's right end | `saved · 2s ago` (`Saved.tsx`) |
-| saving | `saving` | a write is in flight longer than 300 ms | the prompt line's right end | — |
+| saved | `saved 21:14` | after every save to this browser | the prompt line's right end (not built yet) | `saved · 2s ago` (`Saved.tsx`) |
+| saving | `saving` | a write is in flight longer than 300 ms | the prompt line's right end (not built yet) | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
 | size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
 | snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |

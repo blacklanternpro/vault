@@ -161,7 +161,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 
 ## 4. Layout (desktop, ~1440)
 
-- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet and the link to `/classic/` sit at the foot.
+- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet, the settings cog and the link to `/classic/` sit at the foot.
 - **Directory:** tucked 300px, open `100% − 292px`. Columns open 52 / 132 / 318px, tucked 0 / 96 / 150px. Subtasks fold away tucked.
 - **Board:** open `100% − 300px`, tucked 292px. Card 88px tall, slim card 40px, free slot 88px, done slot 44px. Tucked: ACTIVE as slim cards plus the free slot, R&D and pending as piles (the top card, then edges of the rest at 7px steps), done as a slot.
 - **The swap:** `0.6s cubic-bezier(.22,.8,.2,1)` on width, with subtasks unfolding as the directory widens. The tucked side's ground is a click target; it is off while a drag is on, and anything live on the tucked side sits above it.

@@ -23,7 +23,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **`/classic/` is kept**, untouched (no file under `src/shell/` or `src/index.css` changed in slice 2), reading and writing the same saved board, until Jake says kill it.
 
-**What still waits.** Night (`theme`, Phase 4); proposals in `inbox/` (`take`, `drop`, Phase 3) and filing a captured line (`file-line`); `saved 21:14` and `saving` on the prompt line (VOICE gives them their place; neither is built at the home); the phone. **Phase 3:** the Wire, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail icon in the spine.
+**What still waits.** Night (`theme`, Phase 4); in `inbox/`, Phase 3 (the Wire): proposals (`take`, `drop`), captured lines and filing one (`file-line`) — the home's `inbox/` shows drafts only, so a plain note written at `/classic/` shows there and not at the home; `saved 21:14` and `saving` on the prompt line (VOICE gives them their place; neither is built at the home); the phone. **Phase 3:** the Wire, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail icon in the spine.
 
 **Calls slice 2 made that Jake can reverse at the feel check.**
 - **Drafts live as notes** (id `draft-…`, the draft as tree text), so the save file, the helper and `/classic/` carry them like any note; at `/classic/` a draft shows as a note.
