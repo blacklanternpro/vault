@@ -73,6 +73,28 @@ describe('readLine', () => {
     expect(readLine('undo', { doc, cwd: 1 }).kind).toBe('filter')
     expect(readLine('redo', { doc, cwd: 1 }).kind).toBe('command')
   })
+  it('a verb and a space: a command when its dry run succeeds or nothing matches; a filter when it fails and words match', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 2, title: 'next steps for the deck', status: 'pending', parent: 1 },
+        { id: 3, title: 'due diligence', status: 'pending', parent: 1 },
+        { id: 4, title: 'open issues list', status: 'pending', parent: 1 },
+        { id: 5, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    for (const line of ['next steps', 'due diligence']) expect(readLine(line, { doc, cwd: null, now: NOW }), line).toMatchObject({ kind: 'filter', hits: 1 })
+    // A dry run that succeeds runs, hits or not.
+    expect(readLine('done nav', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: true })
+    // `open issues` finds "open issues list" by its loose name, so it opens it: the ruling is the dry run.
+    expect(readLine('open issues', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ opened open issues list' })
+    // Refused and nothing matches: the refusal shows, to be fixed.
+    expect(readLine('mv zzq a', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+    // `:` or `>` always forces the command, refusal and all.
+    expect(readLine(':next steps', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+    expect(readLine('> due diligence', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+  })
   it('a leading > or : is a command', () => {
     expect(readLine('> pwd', { doc: seedDoc(), cwd: null })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ ~' })
     expect(readLine(':pwd', { doc: seedDoc(), cwd: null }).kind).toBe('command')

@@ -122,12 +122,13 @@ One grammar, one line: the prompt line along the bottom takes find (`/`), the pr
 
 ```
 >LINE  or  :LINE         always a command
-VERB ARGS                a command (a known verb followed by a space)
+VERB ARGS                a command (a known verb followed by a space; see below)
 SOURCE | SINK [| SINK]   a pipe
 p:FOLDER s:LANE ^ !late  filters (narrow the tree and the board)
 anything else            search words
 ```
 
+- **A verb and a space** is a command when its dry run succeeds, or when its words match nothing. When the dry run fails and the words do match rows, the line stays a filter: `next steps`, `due diligence` keep filtering. `>` or `:` in front always forces the command.
 - Plain words **search**. They never create on their own.
 - Typing filters the directory and dims the cards that don't match, with matches marked. When search words match nothing, the line offers `+ touch HERE/WORDS`, spelled out; Enter runs exactly that line and Ctrl+Z takes it back. When anything matches, filtering is the default, never the create.
 - The right end of the line always says what Enter will do before you press it; Esc clears.

@@ -13,9 +13,11 @@ export type Reading =
   | { kind: 'create'; parent: number; text: string; hint: string }
   | { kind: 'command'; ok: boolean; hint: string }
 
-/** A command is a leading `>` or `:`, or a known verb followed by a space; anything else is a search. */
-function isCommand(line: string): boolean {
-  if (/^\s*[>:]/.test(line)) return true
+/** A leading `>` or `:` always makes a command. */
+const forced = (line: string): boolean => /^\s*[>:]/.test(line)
+
+/** A known verb followed by a space: a command, unless it fails its dry run and its words match rows (then it filters). */
+function verbLed(line: string): boolean {
   const [verb] = tokenize(line.trim(), true)
   return Boolean(verb) && isHomeVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
 }
@@ -42,17 +44,25 @@ function dryRun(line: string, text: string, ctx: ReadContext): Reading {
 }
 
 /**
- * The order: a command (a leading `:` or `>`, or a known verb followed by a
- * space, whatever it matches); words that match rows are a filter, a bare
- * verb with hits included; a bare verb that matches nothing is a command
- * (`undo`); inside a folder, the create line; else `no match.`.
+ * The order: a leading `:` or `>` is always a command. A known verb followed
+ * by a space is a command when its dry run succeeds or its words match
+ * nothing; when the dry run fails and the words do match rows, it stays a
+ * filter, so `next steps`, `due diligence` and `open issues` keep filtering.
+ * Other words that match rows are a filter, a bare verb with hits included;
+ * a bare verb that matches nothing is a command (`undo`); inside a folder,
+ * the create line; else `no match.`.
  */
 export function readLine(line: string, ctx: ReadContext): Reading {
   const text = line.trim()
   if (!text) return { kind: 'empty' }
-  if (isCommand(line)) return dryRun(line, text, ctx)
+  if (forced(line)) return dryRun(line, text, ctx)
   const hits = searchIds(ctx.doc, text).size
-  if (hits > 0) return { kind: 'filter', hits, hint: `${hits} match · esc clears` }
+  const filter: Reading = { kind: 'filter', hits, hint: `${hits} match · esc clears` }
+  if (verbLed(line)) {
+    const run = dryRun(line, text, ctx)
+    return run.kind === 'command' && !run.ok && hits > 0 ? filter : run
+  }
+  if (hits > 0) return filter
   const [verb] = tokenize(text, true)
   if (verb && isHomeVerb(verb.toLowerCase())) return dryRun(line, text, ctx)
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
