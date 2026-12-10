@@ -423,3 +423,32 @@ test.describe('the directory, small fixes', () => {
     await expect(field(page)).toBeFocused()
   })
 })
+
+// A folder's branch is its own paint box (content-visibility) and its first row is flush with the top.
+test('a focused name in the tree keeps its whole ring, in both faces', async ({ page, context }) => {
+  await plant(context, sample())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  for (const face of ['board', 'tree']) {
+    if (face === 'tree') {
+      await page.keyboard.press('v')
+      await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
+      await page.waitForTimeout(800)
+    }
+    const cut = await page.evaluate(() => {
+      const bad: string[] = []
+      document.querySelectorAll<HTMLElement>('[data-testid="dir"] button').forEach((el) => {
+        const g = el.closest('.dr-c.g')
+        if (!g || !el.offsetParent || el.closest('.dr-fold')) return
+        el.focus()
+        const s = getComputedStyle(el)
+        const reach = Math.max(0, parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset))
+        const b = el.getBoundingClientRect()
+        const r = g.getBoundingClientRect()
+        if (b.top - r.top < reach || b.left - r.left < reach || r.bottom - b.bottom < reach) bad.push((el.textContent ?? '').slice(0, 20))
+      })
+      return bad
+    })
+    expect(cut, face).toEqual([])
+  }
+})

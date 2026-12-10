@@ -101,6 +101,8 @@
 .dr-c.g { padding-bottom: 10px; }
 
 /* Speed gate (1,000 rows): a folder's branch off screen is neither laid out nor painted during the swap. */
+/* A branch paints only inside its own box, and its first row sits flush with the top, so the tree's focus ring is drawn inside the control: it can never be cut off. */
+.home .dr-tree :focus-visible { outline-offset: -2px; }
 .dr-c.g {
   content-visibility: auto;
   contain-intrinsic-size: auto 260px;

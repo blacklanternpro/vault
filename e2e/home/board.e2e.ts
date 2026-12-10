@@ -376,4 +376,27 @@ test.describe('nothing on the open board is clipped by the lanes', () => {
     const chute = (await page.getByTestId('chute').boundingBox())!
     expect(chute.x + chute.width).toBeLessThanOrEqual(lanes.x + lanes.width)
   })
+
+  // A folder's group is its own paint box (content-visibility), so a ring or shadow that leaves it is cut off.
+  test('a selected card keeps its whole ring: the folder group paints past the card on every side', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    for (const id of [10, 31]) {
+      const c = card(page, id)
+      await c.focus()
+      const m = await c.evaluate((e) => {
+        const s = getComputedStyle(e)
+        const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+        const g = e.closest('.bk-group')!.getBoundingClientRect()
+        const b = e.getBoundingClientRect()
+        return { ring, left: b.left - g.left, right: g.right - b.right, top: b.top - g.top, bottom: g.bottom - b.bottom }
+      })
+      expect(m.ring).toBe(4)
+      expect(m.left).toBeGreaterThanOrEqual(m.ring)
+      expect(m.right).toBeGreaterThanOrEqual(m.ring)
+      expect(m.top).toBeGreaterThanOrEqual(m.ring)
+      // below, the lifted shadow needs 26px as well
+      expect(m.bottom).toBeGreaterThanOrEqual(26)
+    }
+  })
 })

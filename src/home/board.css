@@ -35,8 +35,9 @@
 .home[data-drag='1'] .bk-dz:not([data-over]), .home[data-drag='1'] .bk-chute:not([data-over]) { border-color: #b9bfca; }
 .bk-zone[data-over='1'] { border-color: var(--claude); border-style: solid; background-color: rgba(11, 95, 224, 0.07); }
 /* Speed gate (1,000 rows): a folder's group off screen is neither laid out nor painted, as the directory's branches. */
-.bk-group { display: flex; flex-direction: column; gap: 8px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
-.bk-group + .bk-group { margin-top: 6px; }
+/* The group paints only inside its own box, so that box reaches past its cards: 6px each side and 4px above for a ring, 28px below for a lifted card's shadow. Padding and margin cancel, so nothing moves. */
+.bk-group { display: flex; flex-direction: column; gap: 8px; margin: -4px -6px -28px; padding: 4px 6px 28px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.bk-group + .bk-group { margin-top: 2px; }
 .bk-folder { padding: 2px 4px 0; font: 700 12px var(--mono); }
 
 /* ----------------------------------------------------------------- cards */
