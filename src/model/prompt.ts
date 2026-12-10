@@ -1,5 +1,5 @@
 import { searchIds, byId } from './doc'
-import { isHomeVerb, pathOf, runShell, tokenize, type ShellCall, type ShellContext } from './shell'
+import { isHomeVerb, runShell, tokenize, type ShellCall, type ShellContext } from './shell'
 
 /*
  * What a typed line will do before Enter, for the prompt's hint. Pure: a
@@ -9,7 +9,8 @@ import { isHomeVerb, pathOf, runShell, tokenize, type ShellCall, type ShellConte
 export type Reading =
   | { kind: 'empty' }
   | { kind: 'filter'; hits: number; hint: string }
-  | { kind: 'create'; line: string; hint: string }
+  /** Enter makes a task called `text`, exactly as typed (capture sigils read), in the folder `parent`. */
+  | { kind: 'create'; parent: number; text: string; hint: string }
   | { kind: 'command'; ok: boolean; hint: string }
 
 /** A command is a leading `>` or `:`, or a known verb followed by a space; anything else is a search. */
@@ -56,9 +57,9 @@ export function readLine(line: string, ctx: ReadContext): Reading {
   if (verb && isHomeVerb(verb.toLowerCase())) return dryRun(line, text, ctx)
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
   if (here) {
-    // The hint reads short; what runs is absolute, so a task in the folder whose name starts like it cannot capture the line.
+    // Never re-read as a command line: quotes, apostrophes and slashes in the name are the name.
     const name = here.title.trim() || '_'
-    return { kind: 'create', line: `touch ${pathOf(ctx.doc, here.id)}/${text}`, hint: `⏎ touch ${name}/${text}` }
+    return { kind: 'create', parent: here.id, text, hint: `⏎ touch ${name}/${text}` }
   }
   return { kind: 'filter', hits: 0, hint: 'no match.' }
 }

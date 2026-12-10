@@ -71,7 +71,8 @@ export function Prompt() {
     remember(line)
     if (r.kind === 'create') {
       setLine('')
-      exec(r.line)
+      // The directory's new-row path: the name as typed, never re-tokenized.
+      run('new-task', { parent: r.parent, text: r.text })
     } else if (!r.ok || historyHint(line, { undo: canUndo, redo: canRedo })?.tone === 'wr') {
       // Refused: it runs (the status line gets its code) and stays, so one word can be fixed.
       exec(line)

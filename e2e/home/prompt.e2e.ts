@@ -233,6 +233,21 @@ test.describe('the prompt line', () => {
     await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.title === 'zzz')?.parent)).toBe(1)
   })
 
+  test("the create line makes the name exactly as typed: apostrophes, quotes and slashes", async ({ page }) => {
+    await open(page)
+    await type(page, 'cd r1i')
+    await page.keyboard.press('Enter')
+    const parentOf = (title: string) =>
+      page.evaluate((t) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.title === t)?.parent, title)
+    for (const name of ["zzq it's here", 'zzq "hero" copy', 'zzq a/b test']) {
+      await input(page).fill(name)
+      await expect(hint(page)).toHaveText(`⏎ touch r1i/${name}`)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => parentOf(name), name).toBe(1)
+      await expect(say(page)).toContainText(`touch r1i/${name}`)
+    }
+  })
+
   test('Tab completes a path; ↑ and ↓ recall the lines run before', async ({ page }) => {
     await open(page)
     await type(page, 'cd est')
