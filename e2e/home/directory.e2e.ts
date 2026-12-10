@@ -322,6 +322,50 @@ test.describe('the directory, tucked, still edits', () => {
   })
 })
 
+test.describe('a directory field left by a click', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('a rename, then a click on a card: the rename is kept and j moves the cursor', async ({ page }) => {
+    await page.goto('/')
+    await nameOf(page, 14).click()
+    await page.keyboard.press('r')
+    await field(page).fill('NAV 2')
+    await page.getByTestId('card-20').click()
+    await expect(field(page)).toHaveCount(0)
+    await expect(nameOf(page, 14)).toHaveText('NAV 2')
+    expect((await nodeOf(page, 14))!.title).toBe('NAV 2')
+    await expect(page.getByTestId('drawer')).toBeVisible()
+    // The keys are free: Esc closes the card, and j/k walk the lane.
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(page.getByTestId('card-20')).toHaveAttribute('data-cursor', '1')
+    await page.keyboard.press('k')
+    await expect(page.getByTestId('card-4')).toHaveAttribute('data-cursor', '1')
+    await page.keyboard.press('j')
+    await expect(page.getByTestId('card-20')).toHaveAttribute('data-cursor', '1')
+  })
+
+  test('an empty new row left by a click closes; a bad date left by a click closes and says so', async ({ page }) => {
+    await openDir(page)
+    await nameOf(page, 24).click()
+    await page.keyboard.press('o')
+    await expect(field(page)).toBeFocused()
+    await nameOf(page, 31).click()
+    await expect(field(page)).toHaveCount(0)
+    await expect(row(page, 31)).toHaveAttribute('data-cursor', '')
+    await page.keyboard.press('!')
+    await field(page).fill('blursday')
+    await nameOf(page, 24).click()
+    await expect(field(page)).toHaveCount(0)
+    await expect(say(page)).toContainText('date')
+    expect((await nodeOf(page, 31))!.due).toBeUndefined()
+    await page.keyboard.press('j')
+    await expect(row(page, 24)).not.toHaveAttribute('data-cursor', '')
+  })
+})
+
 test('Review Focus 2: a 90-character name with no spaces cuts with an ellipsis and keeps the full name in title', async ({ context, page }) => {
   const doc = sample()
   const long = 'X'.repeat(90)

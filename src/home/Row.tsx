@@ -1,4 +1,4 @@
-import { memo, type DragEvent, type ReactNode } from 'react'
+import { memo, useRef, type DragEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
 import { draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
@@ -30,9 +30,17 @@ function marked(text: string, q: string): ReactNode {
   return out
 }
 
-/** The one text field of the directory: Enter keeps, Esc backs out. */
+/**
+ * The one text field of the directory: Enter keeps, Esc backs out. Clicking
+ * away keeps what was typed exactly as Enter would and closes the field (an
+ * empty field just closes; a refused value closes with the refusal on the
+ * status line), so a field left behind never holds the keys.
+ */
 export function Field({ acts, initial = '', label, placeholder, onEnter }: { acts: Acts; initial?: string; label: string; placeholder?: string; onEnter: (text: string) => void }) {
   const { send } = acts
+  /** What Enter last sent, so a blur after a refused Enter does not send it twice. */
+  const sent = useRef<string | null>(null)
+  const gone = useRef(false)
   return (
     <input
       className="dr-field live"
@@ -44,12 +52,23 @@ export function Field({ acts, initial = '', label, placeholder, onEnter }: { act
       autoComplete="off"
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => {
+        if (gone.current) return
+        // The window lost focus (another app, another tab): the field stays as it was.
+        if (!document.hasFocus()) return
+        gone.current = true
+        const text = e.currentTarget.value
+        if (text.trim() && text !== sent.current) onEnter(text)
+        send({ type: 'edit', edit: null })
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault()
+          sent.current = e.currentTarget.value
           onEnter(e.currentTarget.value)
         } else if (e.key === 'Escape') {
           e.preventDefault()
+          gone.current = true
           send({ type: 'edit', edit: null })
         }
       }}
