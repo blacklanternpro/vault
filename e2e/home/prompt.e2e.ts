@@ -135,7 +135,7 @@ test.describe('the prompt line', () => {
     expect(await count(page)).toBe(before)
   })
 
-  test('a bare undo names what it will take back before Enter, and Enter undoes', async ({ page }) => {
+  test('a bare undo says it will undo before Enter, and Enter undoes', async ({ page }) => {
     await open(page)
     await type(page, 'undo')
     await expect(hint(page)).toHaveText('nothing to undo.')
@@ -143,11 +143,41 @@ test.describe('the prompt line', () => {
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('active')
     await input(page).fill('undo')
-    await expect(hint(page)).toHaveText('⏎ undo: NAV RESTRUCTURE → ACTIVE')
+    await expect(hint(page)).toHaveText('⏎ undo')
     await expect(hint(page)).toHaveAttribute('data-tone', 'go')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('pending')
     await expect(input(page)).toHaveValue('')
+  })
+
+  test('after a Ctrl+Z the bare undo follows the stack, not the say: it names no change and Enter does exactly what it says', async ({ page }) => {
+    await open(page)
+    await type(page, 'start ledger')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
+    await input(page).fill('mv nav a')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('active')
+    await expect(say(page)).toContainText('NAV RESTRUCTURE → ACTIVE')
+    // Ctrl+Z from the keys (not the line) takes the move back; the say naming it stays.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('pending')
+    await expect(say(page)).toContainText('NAV RESTRUCTURE → ACTIVE')
+
+    await type(page, 'undo')
+    await expect(hint(page)).toHaveText('⏎ undo')
+    await page.keyboard.press('Enter')
+    // What it undid is the earlier change, and nothing else.
+    await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('pending')
+    expect((await nodeOf(page, 14))?.status).toBe('pending')
+
+    await input(page).fill('undo')
+    await expect(hint(page)).toHaveText('nothing to undo.')
+    await expect(hint(page)).toHaveAttribute('data-tone', 'wr')
+    await page.keyboard.press('Enter')
+    await expect(input(page)).toHaveValue('undo')
+    expect((await nodeOf(page, 24))?.status).toBe('pending')
   })
 
   test('a bare undo inside a folder is still undo, never a task called undo', async ({ page }) => {
@@ -159,7 +189,7 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
     const before = await count(page)
     await input(page).fill('undo')
-    await expect(hint(page)).toHaveText('⏎ undo: LEDGER IMPORT → ACTIVE')
+    await expect(hint(page)).toHaveText('⏎ undo')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('pending')
     expect(await count(page)).toBe(before)

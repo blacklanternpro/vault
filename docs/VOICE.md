@@ -139,7 +139,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
 | preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
-| undo-preview | `⏎ undo: NETWORK MAP → ACTIVE` · `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line: the last change's echo while its own undo is on offer, else the plain word; an empty stack is refused | prompt line hint | — |
+| undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
 | redo-preview | `⏎ redo` · `nothing to redo.` | a bare `redo` on the prompt line | prompt line hint | — |
 | completions | `estate-os/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
 | needs-r | `SITE REDESIGN has 4 inside. rm -r takes them too` | `rm` on a row with children | prompt output | `X has 4 children; use rm -r` |

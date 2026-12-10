@@ -18,15 +18,14 @@ const RECALL = 50
 
 type Tone = 'quiet' | 'go' | 'wr'
 
-/** What a bare `undo` or `redo` will do: the history knows, the dry run doesn't. */
-function historyHint(line: string, can: { undo: boolean; redo: boolean }, say: Say | null): { text: string; tone: Tone } | null {
+/**
+ * Whether a bare `undo` or `redo` will do anything: the history knows, the
+ * dry run doesn't. It never names the change, which the stack may no longer
+ * hold (a Ctrl+Z, another tab): a hint that says less is always true.
+ */
+function historyHint(line: string, can: { undo: boolean; redo: boolean }): { text: string; tone: Tone } | null {
   const word = line.trim().replace(/^[>:]\s*/, '').toLowerCase()
-  if (word === 'undo') {
-    if (!can.undo) return { text: 'nothing to undo.', tone: 'wr' }
-    // The last change's say, while its own undo is still on offer, names what goes back.
-    const last = say?.act?.label === 'undo' ? say.text.replace(/\s*(·\s*)?(gone\.\s*)?undo$/, '').trim() : ''
-    return { text: last ? `⏎ undo: ${last}` : '⏎ undo', tone: 'go' }
-  }
+  if (word === 'undo') return can.undo ? { text: '⏎ undo', tone: 'go' } : { text: 'nothing to undo.', tone: 'wr' }
   if (word === 'redo') return can.redo ? { text: '⏎ redo', tone: 'go' } : { text: 'nothing to redo.', tone: 'wr' }
   return null
 }
@@ -46,7 +45,7 @@ export function Prompt() {
 
   const reading = useMemo(() => readLine(ui.line, { doc, cwd: ui.cwd, home: true }), [doc, ui.line, ui.cwd])
   const told =
-    reading.kind === 'command' && reading.ok ? historyHint(ui.line, { undo: canUndo, redo: canRedo }, ui.say) : null
+    reading.kind === 'command' && reading.ok ? historyHint(ui.line, { undo: canUndo, redo: canRedo }) : null
   const hint = ui.confirm ? null : choices ? { text: choices.join('  '), tone: 'quiet' as Tone } : (told ?? hintOf(reading))
 
   useEffect(() => {
@@ -75,7 +74,7 @@ export function Prompt() {
     if (r.kind === 'create') {
       setLine('')
       exec(r.line)
-    } else if (!r.ok || historyHint(line, { undo: canUndo, redo: canRedo }, now.say)?.tone === 'wr') {
+    } else if (!r.ok || historyHint(line, { undo: canUndo, redo: canRedo })?.tone === 'wr') {
       // Refused: it runs (the status line gets its code) and stays, so one word can be fixed.
       exec(line)
     } else {

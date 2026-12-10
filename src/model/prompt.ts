@@ -28,9 +28,10 @@ function dryRun(line: string, text: string, ctx: ShellContext): Reading {
 }
 
 /**
- * The order: an explicit command; words that match rows (always a filter,
- * even when the first word is a verb); a bare verb that matches nothing (a
- * command, `undo`); inside a folder, the create line; else `no match.`.
+ * The order: a command (a leading `:` or `>`, or a known verb followed by a
+ * space, whatever it matches); words that match rows are a filter, a bare
+ * verb with hits included; a bare verb that matches nothing is a command
+ * (`undo`); inside a folder, the create line; else `no match.`.
  */
 export function readLine(line: string, ctx: ShellContext): Reading {
   const text = line.trim()
