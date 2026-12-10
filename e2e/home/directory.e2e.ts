@@ -1,0 +1,267 @@
+import { expect, test, type Page } from '@playwright/test'
+import { plant, sample } from '../helpers/home'
+
+/*
+ * The directory: a sideways unix tree of folders, tasks and subtasks that is
+ * also the full editor (add, rename, tick, delete, move, reorder, status), in
+ * its open form and tucked beside the board.
+ */
+
+const home = (page: Page) => page.getByTestId('home')
+const row = (page: Page, id: number) => page.getByTestId(`row-${id}`)
+const nameOf = (page: Page, id: number) => row(page, id).locator('[data-part="name"]')
+const field = (page: Page) => page.getByTestId('field')
+const say = (page: Page) => page.getByTestId('say')
+
+type Saved = { id: number; title: string; parent: number | null; status: string; due?: string; urgent?: boolean; next?: string }
+/** The doc as the page last saved it. */
+const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).map((n) => n))
+const nodeOf = async (page: Page, id: number) => (await saved(page)).find((n) => n.id === id)
+/** Row ids in screen order. */
+const rowOrder = (page: Page) =>
+  page.locator('[data-testid="dir"] [data-testid^="row-"]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-testid')!.slice(4))))
+
+async function openDir(page: Page) {
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  await page.keyboard.press('v')
+  await expect(home(page)).toHaveAttribute('data-face', 'tree')
+}
+
+test.describe('the directory, open', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('draws the nest: ~/, tonight/, inbox/, folders, tasks with quiet meta, subtasks with boxes', async ({ page }) => {
+    await openDir(page)
+    const dir = page.getByTestId('dir')
+    await expect(dir.getByText('~/', { exact: true })).toBeVisible()
+    await expect(dir.locator('[data-place="tonight"]')).toBeVisible()
+    await expect(dir.locator('[data-place="inbox"]')).toBeVisible()
+    await expect(dir).toContainText('nothing waiting')
+    await expect(nameOf(page, 1)).toHaveText('r1i/')
+    await expect(row(page, 4)).toContainText('active')
+    await expect(row(page, 4)).toContainText('2/4') // the loose one has its own card
+    await expect(row(page, 14)).toContainText('2d late')
+    await expect(row(page, 10)).toContainText('← claude')
+    await expect(row(page, 5)).toContainText('[x]')
+    await expect(row(page, 8)).toContainText('[ ]')
+    // Every pointer target is at least 24 by 24.
+    await row(page, 24).hover()
+    for (const target of [page.getByTestId('new-folder'), page.getByTestId('ghost-1'), page.getByTestId('ghost-4'), row(page, 8).getByRole('button', { name: /tick/ }), row(page, 24).getByRole('button', { name: 'new row' }), row(page, 24).getByRole('button', { name: 'delete' })]) {
+      const b = (await target.boundingBox())!
+      expect(b.width).toBeGreaterThanOrEqual(24)
+      expect(b.height).toBeGreaterThanOrEqual(24)
+    }
+    // A tonight pick moves the cursor to the real row.
+    await dir.locator('[data-tonight="15"]').click()
+    await expect(row(page, 15)).toHaveAttribute('data-cursor', '')
+  })
+
+  test('N adds a folder; Esc on an empty new row leaves no row', async ({ page }) => {
+    await openDir(page)
+    const before = (await rowOrder(page)).length
+    await page.keyboard.press('N')
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.type('acme')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-testid^="row-"] [data-part="name"]', { hasText: /^acme\/_?$/ })).toHaveCount(1)
+    await expect(field(page)).toHaveCount(0)
+    expect((await rowOrder(page)).length).toBe(before + 1)
+
+    await page.keyboard.press('N')
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(field(page)).toHaveCount(0)
+    expect((await rowOrder(page)).length).toBe(before + 1)
+  })
+
+  test('the ghost row takes a whole line with its marks; a bad date keeps the field and says so', async ({ page }) => {
+    await openDir(page)
+    await page.getByTestId('ghost-1').click()
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.type('NAV RESTRUCTURE !fri ^urgent > call marty')
+    await page.keyboard.press('Enter')
+    await expect(row(page, 32)).toContainText('NAV RESTRUCTURE')
+    await expect(row(page, 32)).toContainText(/!(tmrw|fri)/)
+    await expect(row(page, 32)).toContainText('^')
+    expect(await nodeOf(page, 32)).toMatchObject({ parent: 1, urgent: true, next: 'call marty' })
+
+    await page.getByTestId('ghost-1').click()
+    await page.keyboard.type('x !5/12')
+    await page.keyboard.press('Enter')
+    await expect(field(page)).toBeVisible()
+    await expect(field(page)).toHaveValue('x !5/12')
+    await expect(say(page)).toContainText('not a date. try fri, tmrw, +3d, 2026-12-05')
+  })
+
+  test('+ adds a subtask; r renames verbatim; d ticks; x deletes with undo', async ({ page }) => {
+    await openDir(page)
+    await row(page, 24).hover()
+    await row(page, 24).getByRole('button', { name: 'new row' }).click()
+    await page.keyboard.type('spec it')
+    await page.keyboard.press('Enter')
+    await expect(row(page, 32)).toContainText('spec it')
+    expect(await nodeOf(page, 32)).toMatchObject({ parent: 24 })
+    await expect(row(page, 32)).toHaveAttribute('data-cursor', '')
+
+    await page.keyboard.press('r')
+    await field(page).fill('A > B')
+    await page.keyboard.press('Enter')
+    await expect(nameOf(page, 32)).toHaveText('A > B_')
+    expect((await nodeOf(page, 32))!.title).toBe('A > B')
+
+    await page.keyboard.press('d')
+    await expect(row(page, 32)).toContainText('[x]')
+
+    await page.keyboard.press('x')
+    await expect(say(page)).toHaveText(/gone\. undo$/)
+    await expect(row(page, 32)).toHaveCount(0)
+    await page.getByTestId('undo').click()
+    await expect(row(page, 32)).toBeVisible()
+  })
+
+  test('x on a folder with things in it asks; n keeps it, y takes it', async ({ page }) => {
+    await openDir(page)
+    await nameOf(page, 3).click()
+    await page.keyboard.press('x')
+    await expect(say(page)).toHaveText('this takes 7 things with it. sure?')
+    await page.keyboard.press('n')
+    await expect(row(page, 3)).toBeVisible()
+    await page.keyboard.press('x')
+    await page.keyboard.press('y')
+    await expect(row(page, 3)).toHaveCount(0)
+    await expect(row(page, 25)).toHaveCount(0)
+  })
+
+  test('Alt+↓ reorders, Tab indents, Shift+Tab outdents, 3 makes it active, m opens the picker', async ({ page }) => {
+    await openDir(page)
+    await nameOf(page, 14).click()
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect.poll(async () => {
+      const order = await rowOrder(page)
+      return order.indexOf(14) > order.indexOf(15)
+    }).toBe(true)
+
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => (await nodeOf(page, 14))?.parent).toBe(15)
+    await page.keyboard.press('Shift+Tab')
+    await expect.poll(async () => (await nodeOf(page, 14))?.parent).toBe(1)
+
+    await page.keyboard.press('3')
+    await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('active')
+    await expect(row(page, 14)).toContainText('active')
+
+    await page.keyboard.press('m')
+    await expect(page.getByTestId('picker')).toHaveCount(1)
+  })
+
+  test('drag onto a folder moves it there; onto a sibling\'s top edge reorders', async ({ page }) => {
+    await openDir(page)
+    await row(page, 14).dragTo(row(page, 2))
+    await expect(page.locator('[data-node="2"] [data-testid="row-14"]')).toBeVisible()
+    expect((await nodeOf(page, 14))!.parent).toBe(2)
+
+    await row(page, 15).dragTo(row(page, 10), { targetPosition: { x: 20, y: 2 } })
+    await expect.poll(async () => {
+      const order = await rowOrder(page)
+      return order.indexOf(15) < order.indexOf(10)
+    }).toBe(true)
+  })
+
+  test('drag onto tonight/ puts it on the shelf', async ({ page }) => {
+    await openDir(page)
+    await row(page, 24).dragTo(page.locator('[data-place="tonight"]'))
+    await expect(page.locator('[data-tonight="24"]')).toBeVisible()
+  })
+
+  test('the cursor: reverse video ending _, j/k walk the nest, h folds, l unfolds', async ({ page }) => {
+    await openDir(page)
+    await nameOf(page, 4).click()
+    await expect(row(page, 4)).toHaveAttribute('data-cursor', '')
+    await expect(nameOf(page, 4)).toHaveText(/_$/)
+    await expect(page.locator('[data-cursor]')).toHaveCount(1)
+
+    await page.keyboard.press('j')
+    await expect(row(page, 5)).toHaveAttribute('data-cursor', '')
+    await page.keyboard.press('k')
+    await expect(row(page, 4)).toHaveAttribute('data-cursor', '')
+
+    await page.keyboard.press('h')
+    await expect(row(page, 5)).toBeHidden()
+    await page.keyboard.press('l')
+    await expect(row(page, 5)).toBeVisible()
+  })
+
+  test('a field edit is typed after the row name', async ({ page }) => {
+    await openDir(page)
+    await page.evaluate(() => window.__vault!.run('set-due', { id: 24 }))
+    await expect(row(page, 24).getByTestId('field')).toHaveAttribute('placeholder', 'due')
+    await field(page).fill('+3d')
+    await page.keyboard.press('Enter')
+    await expect(field(page)).toHaveCount(0)
+    await expect(row(page, 24)).toContainText('!')
+  })
+
+  test('a filter on the prompt line keeps only the paths to matches, marked', async ({ page }) => {
+    await openDir(page)
+    await page.evaluate(() => window.__vault!.send({ type: 'line', text: 'swap' }))
+    await expect(row(page, 12).locator('mark')).toHaveText('swap')
+    await expect(row(page, 29).locator('mark')).toHaveText('swap')
+    await expect(row(page, 10)).toBeVisible()
+    await expect(row(page, 14)).toHaveCount(0)
+    await expect(row(page, 2)).toHaveCount(0)
+    await expect(page.locator('[data-place="tonight"]')).toHaveCount(0)
+  })
+})
+
+test.describe('the directory, tucked', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('subtasks fold away; a folder name focuses the board, a task name moves the cursor, neither swaps; r renames', async ({ page }) => {
+    await page.goto('/')
+    await expect(home(page)).toHaveAttribute('data-face', 'board')
+    await expect(row(page, 5)).toBeHidden()
+    await expect(row(page, 4)).toBeVisible()
+
+    await nameOf(page, 1).click()
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+    await expect(home(page)).toHaveAttribute('data-face', 'board')
+
+    await nameOf(page, 14).click()
+    await expect(row(page, 14)).toHaveAttribute('data-cursor', '')
+    await expect(home(page)).toHaveAttribute('data-face', 'board')
+
+    await page.keyboard.press('r')
+    await field(page).fill('NAV 2')
+    await page.keyboard.press('Enter')
+    await expect(nameOf(page, 14)).toHaveText('NAV 2_')
+
+    // Anything that is not a name falls through to the ground, which opens the directory.
+    const box = (await page.getByTestId('dir').boundingBox())!
+    await page.mouse.click(box.x + box.width - 12, box.y + box.height - 30)
+    await expect(home(page)).toHaveAttribute('data-face', 'tree')
+  })
+})
+
+test('Review Focus 2: a 90-character name with no spaces cuts with an ellipsis and keeps the full name in title', async ({ context, page }) => {
+  const doc = sample()
+  const long = 'X'.repeat(90)
+  doc.nodes.find((n) => n.id === 14)!.title = long
+  await plant(context, doc)
+  await openDir(page)
+  const dir = page.getByTestId('dir')
+  const h = async (id: number) => (await row(page, id).boundingBox())!.height
+  expect(await h(14)).toBe(await h(24))
+  const { scroll, client } = await dir.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+  expect(scroll).toBeLessThanOrEqual(client)
+  await expect(row(page, 14)).toHaveAttribute('title', long)
+
+  await page.keyboard.press('v')
+  await expect(home(page)).toHaveAttribute('data-face', 'board')
+  await expect.poll(() => dir.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await h(14)).toBe(await h(24))
+})
