@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { pathTo } from '../model/nest'
 import { readLine } from '../model/prompt'
@@ -120,10 +120,25 @@ function NewLine({ acts, parent, before, lane, doc }: { acts: Acts; parent: numb
 const itemCls = (i: number, n: number, on: number, extra = '') =>
   'dr-c' + (i === 0 ? ' f' : '') + (i === n - 1 ? ' l' : '') + (on >= 0 && i < on ? ' pv' : '') + (i === on ? ' on' : '') + extra
 
+/**
+ * The new line being typed under `parent`, when the directory draws it. A lane
+ * add on the open board is the board's to draw; a new subtask while tucked
+ * waits for the directory to open (Directory flips the face).
+ */
+function editUnder(t: Tree, parent: number, level: number) {
+  const edit = t.ui.edit
+  if (edit?.kind !== 'new' || edit.parent !== parent) return null
+  if (t.ui.face === 'board' && (edit.lane || level >= 3)) return null
+  return edit
+}
+
+/** The `_` ghost: at the end of every folder's branch; under a task only while the cursor is on it or inside it. */
+const ghostUnder = (t: Tree, parent: number, level: number) => !t.keep && (level === 2 || (level === 3 && t.path.has(parent)))
+
 /** Children of `parent`, with the new line being typed and the `_` ghost at the end. */
 function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: number; level: number }) {
   const kids = shownKids(t, parent)
-  const edit = t.ui.edit?.kind === 'new' && t.ui.edit.parent === parent ? t.ui.edit : null
+  const edit = editUnder(t, parent, level)
   const items: Array<{ key: string; on: boolean; claude?: boolean; body: ReactNode }> = kids.map((n) => ({
     key: String(n.id),
     on: t.path.has(n.id),
@@ -133,7 +148,7 @@ function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: 
   const at = edit?.before != null ? items.findIndex((x) => x.key === String(edit.before)) : -1
   if (typing && at >= 0) items.splice(at, 0, typing)
   else if (typing) items.push(typing)
-  else if (!t.keep && level <= 3)
+  else if (ghostUnder(t, parent, level))
     items.push({
       key: 'ghost',
       on: false,
@@ -160,8 +175,10 @@ function Item({ t, run, node, level }: { t: Tree; run: Acts['run']; node: Node; 
   const kind: RowKind = level === 1 ? 'folder' : level === 2 ? 'task' : 'sub'
   const line = rowOf({ t, node, kind })
   const open = !t.folded.has(node.id)
-  // Subtasks carry no ghost of their own: a leaf subtask is a plain line.
-  const branchy = open && (level <= 2 ? !t.keep || shownKids(t, node.id).length > 0 : shownKids(t, node.id).length > 0)
+  // A line with nothing under it (no children, no ghost, nothing being typed) draws no stem.
+  const branchy =
+    open &&
+    (level === 1 ? !t.keep || shownKids(t, node.id).length > 0 : shownKids(t, node.id).length > 0 || ghostUnder(t, node.id, level + 1) || editUnder(t, node.id, level + 1) !== null)
   if (!branchy) {
     return (
       <div className={'dr-nd' + (node.by === 'claude' ? ' dr-bl' : '')} data-node={node.id}>
@@ -212,6 +229,13 @@ export function Directory() {
   const { doc, ui, today, run, send, ctx } = useVault()
   const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
 
+  // Subtasks live in the folded column: a new one started while tucked opens the directory first.
+  const edit = ui.edit
+  const subtaskWhileTucked = ui.face === 'board' && edit?.kind === 'new' && edit.parent != null && !edit.lane && kindOf(doc, edit.parent) !== 'project'
+  useEffect(() => {
+    if (subtaskWhileTucked) send({ type: 'face', face: 'tree' })
+  }, [subtaskWhileTucked, send])
+
   // The prompt line filters the tree unless what is typed is a command.
   const q = useMemo(() => {
     const line = ui.line.trim()
@@ -238,7 +262,7 @@ export function Directory() {
         <div className="dr-tree">
           <div className="dr-nd">
             <span className={'dr-hd dr-w0' + (path.size ? ' on' : '')}>
-              <button type="button" className="dr-name dr-fb live" onClick={() => run('focus-project', { id: null })}>
+              <button type="button" className="dr-name dr-fb dr-top live" onClick={() => run('focus-project', { id: null })}>
                 ~/
               </button>
               <i />
@@ -248,7 +272,7 @@ export function Directory() {
                 <div className={itemCls(0, roots, on, ' g')}>
                   <div className="dr-nd">
                     <span className="dr-hd dr-w1" {...tonightDrop(run, ctx)}>
-                      <button type="button" className="dr-name dr-fb live" data-place="tonight">
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="tonight">
                         tonight/
                       </button>
                       <i />
@@ -273,7 +297,7 @@ export function Directory() {
                 <div className={itemCls(1, roots, on, ' g')}>
                   <div className="dr-nd">
                     <span className="dr-hd dr-w1">
-                      <button type="button" className="dr-name dr-fb live" data-place="inbox">
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox">
                         inbox/
                       </button>
                       <i />

@@ -169,7 +169,7 @@ export const Row = memo(function Row(p: RowProps) {
       }}
     >
       {p.box && (
-        <button type="button" className="dr-box live" aria-label={p.done ? `untick ${p.title}` : `tick ${p.title}`} onClick={() => run('tick', { id: p.id })}>
+        <button type="button" className="dr-box live" role="checkbox" aria-checked={p.done} aria-label={`${p.box} ${p.title}`} onClick={() => run('tick', { id: p.id })}>
           {p.box}
         </button>
       )}

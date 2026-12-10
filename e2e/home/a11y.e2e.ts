@@ -11,15 +11,6 @@ import { plant, sample } from '../helpers/home'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-/*
- * KNOWN DEBT, found by this spec: the frame's stub `+ new folder` button
- * (src/home/Directory.tsx, Task 7) is 22px tall; WCAG 2.2 target-size wants 24.
- * Track A replaces that file. Until the join it is left out of axe, and the
- * test below is marked test.fail so it flips red the moment the real button is
- * tall enough: then delete the exclusion and the test.fail.
- */
-const STUB_NEW_FOLDER = '[data-testid="new-folder"]'
-
 type Screen = { name: string; open: (page: Page) => Promise<void> }
 
 const SCREENS: Screen[] = [
@@ -65,7 +56,7 @@ test.describe('axe: no serious or critical violations at /', () => {
       await ready(page)
       await screen.open(page)
       await page.waitForTimeout(800)
-      const results = await new AxeBuilder({ page }).withTags(TAGS).exclude(STUB_NEW_FOLDER).analyze()
+      const results = await new AxeBuilder({ page }).withTags(TAGS).analyze()
       const bad = results.violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')
         .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}) ${n.target.map(String).join(' >> ')}\n    ${v.help}\n    ${n.failureSummary?.split('\n').join('\n    ') ?? ''}`))
@@ -76,7 +67,6 @@ test.describe('axe: no serious or critical violations at /', () => {
 })
 
 test('the + new folder button is at least 24px tall (WCAG 2.2 target size)', async ({ page }) => {
-  test.fail(true, 'the Task 7 stub is 22px tall; Track A fixes it. When this test starts failing as "unexpectedly passed", remove STUB_NEW_FOLDER and this test.fail')
   await ready(page)
   // The directory must be open: tucked, its first column is 0px wide and there is no box to measure.
   await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
