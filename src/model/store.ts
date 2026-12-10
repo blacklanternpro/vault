@@ -250,6 +250,14 @@ export function exportFileName(d = new Date()): string {
   return `vault-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`
 }
 
+const MIB = 1024 * 1024
+
+/** A file's size as VOICE writes it: `0 KB`, `184 KB` (rounded up, so a file is never `0 KB` unless empty), `5.0 MB` from 1 MiB. */
+export function sizeLabel(bytes: number): string {
+  if (bytes >= MIB) return `${(bytes / MIB).toFixed(1)} MB`
+  return `${Math.ceil(Math.max(0, bytes) / 1024)} KB`
+}
+
 export function exportText(doc: Doc): string {
   const env: Envelope = { app: 'vault', version: VERSION, savedAt: Date.now(), doc }
   return JSON.stringify(env, null, 2)

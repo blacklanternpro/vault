@@ -63,8 +63,9 @@ function Frame() {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return
       const ctx = latest()
-      const palette = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
-      if (typing(e.target) && !palette) return
+      const def = actionForKey(e, ctx)
+      // A text field keeps its keys, all but the ones that work everywhere (focus `all`: Ctrl+K, Ctrl+S, Ctrl+O).
+      if (typing(e.target) && def?.focus !== 'all') return
       if (ctx.ui.confirm) {
         // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
         const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null
@@ -81,7 +82,6 @@ function Frame() {
       }
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
-      const def = actionForKey(e, ctx)
       if (!def) return
       // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
       if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
@@ -116,6 +116,16 @@ function Frame() {
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [latest, send])
 
+  /** The file `import` asked for: read as text and run through the registry; cleared, so the same file can be picked again. */
+  const onFile = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
+    if (!file) return
+    // A file the browser cannot read is refused like any other that is not a board.
+    const text = await file.text().catch(() => '')
+    input.value = ''
+    run('import-file', { text, name: file.name })
+  }
+
   useEffect(() => {
     try {
       if (localStorage.getItem('vault:test') !== '1') return
@@ -142,6 +152,7 @@ function Frame() {
       <SideSheet />
       <Menu />
       <Picker />
+      <input type="file" hidden data-testid="import-file" accept=".json,application/json,text/plain" onChange={(e) => void onFile(e.currentTarget)} />
     </div>
   )
 }

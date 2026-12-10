@@ -78,8 +78,15 @@ export type UiEvent =
   | { type: 'picker'; id: number | null }
   | { type: 'confirm'; confirm: Ui['confirm'] }
   | { type: 'say'; say: Say | null }
-  /** A view opens the sheet and closes the task card; null closes it. */
+  /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
+  /**
+   * The board was replaced (an import, a snapshot restore): whatever pointed
+   * into the old one goes (cursor, task card, folder, field, picker, confirm,
+   * menu, sheet) and the keys go back to the open side. Later tasks add what
+   * else it drops.
+   */
+  | { type: 'reset' }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
   | { type: 'settle'; doc: Doc }
   /** Back out one level: confirm or menu → edit → picker → task card or sheet → line → cwd. */
@@ -120,7 +127,10 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
     case 'say':
       return { ...ui, say: e.say }
     case 'sheet':
-      return e.sheet ? { ...ui, sheet: e.sheet, open: null, zone: ui.face } : { ...ui, sheet: null }
+      // Nothing stays open beneath it with its keys blocked.
+      return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
+    case 'reset':
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, zone: ui.face }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':

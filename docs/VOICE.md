@@ -63,7 +63,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | saved | `saved 21:14` | after every save to this browser | at /classic/ until slice 2; then the prompt line's right end | `saved · 2s ago` (`Saved.tsx`) |
 | saving | `saving` | a write is in flight longer than 300 ms | at /classic/ until slice 2; then the prompt line's right end | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
-| size | `vault.json · 184 KB` | always | at /classic/ until slice 2 (its ⋯ menu) | — |
+| size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
 | done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the done chute; the tucked board's done slot | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
@@ -218,7 +218,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | save-failed | `not saved: this browser refused the write. export now` | `localStorage` write failed | notice, sticky | `VAULT couldn't save your last change to this browser.` |
 | unreadable | `the saved board couldn't be read. set aside as vault:unreadable:…; loaded the 21:04 snapshot` | load found a broken save | notice, sticky | — |
 | held-save | `not saving: the saved board couldn't be read or set aside. export first` · `save over it` | the unreadable save could not be set aside (storage full), so saving waits for a yes | the prompt line, left of the hint: its own mark, late-red, that no other message replaces, until `save over it` | — |
-| exported | `wrote vault-2026-11-18.json · 184 KB` | export | prompt line | `Exported vault-….json` |
+| exported | `wrote vault-2026-11-18-2114.json · 184 KB` | export | prompt line | `Exported vault-….json` |
 | imported | `read board.json · 212 rows · undo puts yours back` | import | prompt line | `Imported N items from file` |
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | prompt line | `Restored the snapshot from …` |

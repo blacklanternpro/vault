@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, byId, setNoteText, addNote } from './doc'
 import { parseLegacy } from './legacy'
-import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, snapshot } from './store'
+import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapshot } from './store'
 import { seedDoc } from './seed'
 
 const TRICKY = [
@@ -105,6 +105,13 @@ describe('import', () => {
 
   it('reads a legacy note that ran to the end of the line with no closing quote', () => {
     expect(parseLegacy('DUMP\n  NOTE 01.01.26 "unclosed').notes[0].text).toBe('unclosed')
+  })
+})
+
+describe('sizeLabel', () => {
+  it('KB rounded up, from 0; MB to one place from 1 MiB', () => {
+    expect([0, 1023, 188_416, 5 * 1024 * 1024].map(sizeLabel)).toEqual(['0 KB', '1 KB', '184 KB', '5.0 MB'])
+    expect([1, 1024, 1025, 1024 * 1024 - 1, 1024 * 1024].map(sizeLabel)).toEqual(['1 KB', '1 KB', '2 KB', '1024 KB', '1.0 MB'])
   })
 })
 

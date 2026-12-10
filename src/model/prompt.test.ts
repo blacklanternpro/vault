@@ -43,6 +43,10 @@ describe('readLine', () => {
     expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview })).toEqual({ kind: 'command', ok: false, hint: 'refused.' })
     expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview: () => ({ ok: true, text: 'NAV → ACTIVE' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV → ACTIVE' })
   })
+  it('a call with nothing to say previews as the line itself', () => {
+    expect(readLine('export', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
+    expect(readLine(':import', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+  })
   it('a refused command shows the refusal', () => {
     const r = readLine('mv navx a', { doc: seedDoc(), cwd: null })
     expect(r).toMatchObject({ kind: 'command', ok: false })

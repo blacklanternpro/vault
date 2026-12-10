@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { markSeen } from '../model/doc'
 import { runShell, type ShellResult } from '../model/shell'
-import { DOC_KEY, load, save, subscribe } from '../model/store'
+import { DOC_KEY, load, save, snapshot, subscribe } from '../model/store'
 import type { Doc } from '../model/types'
+import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { isoToday } from '../shell/time'
@@ -90,6 +91,11 @@ function follow(link: string) {
   if (!link.startsWith('claude://')) return
   document.querySelector('[data-testid="home"]')?.setAttribute('data-last-link', link)
   window.location.href = link
+}
+
+/** The hidden file picker an action asks for (Home draws it). */
+function pickFile(which: 'import') {
+  document.querySelector<HTMLInputElement>(`input[type="file"][data-testid="${which}-file"]`)?.click()
 }
 
 /** Writes the clipboard; true once the browser took it. */
@@ -264,7 +270,7 @@ export function useVaultSession(): Vault {
 
   /* ------------------------------------------------------------ applying */
 
-  const { commit, undo, redo } = history
+  const { commit, undo, redo, replace } = history
   const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now() }), [history.ref, today])
 
   /** Puts a doc on the undo stack; true when it changed anything. */
@@ -275,6 +281,26 @@ export function useVaultSession(): Vault {
       return true
     },
     [commit, history.ref],
+  )
+
+  /**
+   * A doc that replaces the board (an import, a snapshot restore): the
+   * outgoing board goes to snapshots first, the swap is one undo step, and
+   * whatever pointed into the old board is dropped.
+   */
+  const swap = useCallback(
+    (next: Doc | undefined): boolean => {
+      if (!next) return false
+      try {
+        snapshot(history.ref.current, true)
+      } catch {
+        /* a snapshot that does not fit is not worth refusing the swap over: undo still puts yours back */
+      }
+      replace(next)
+      send({ type: 'reset' })
+      return true
+    },
+    [history.ref, replace, send],
   )
 
   /** The say after a change: its `undo` takes back that change, while nothing has happened since. */
@@ -314,8 +340,10 @@ export function useVaultSession(): Vault {
   const apply = useCallback(
     (out: Outcome) => {
       if (out.history) back(out.history)
-      const changed = put(out.doc)
+      const changed = out.swap ? swap(out.doc) : put(out.doc)
       out.ui?.forEach(send)
+      if (out.file) downloadText(out.file.name, out.file.text, 'application/json')
+      if (out.pick) pickFile(out.pick)
       if (out.copy != null) {
         copyThenSay(out.copy, out.say ?? null)
         if (out.open) follow(out.open)
@@ -324,7 +352,7 @@ export function useVaultSession(): Vault {
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [back, copyThenSay, history.ref, put, sayWithUndo, send],
+    [back, copyThenSay, history.ref, put, sayWithUndo, send, swap],
   )
 
   const run = useCallback((id: string, target?: Target) => apply(perform(id, ctx(), target)), [apply, ctx])

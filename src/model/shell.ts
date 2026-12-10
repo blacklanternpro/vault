@@ -19,7 +19,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -95,6 +95,8 @@ export type ShellCall =
   | { verb: 'lane'; row: number; lane: Lane }
   | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight'; row: number }
   | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
+  /** A line that names no row: the registry action to run, with its text when it takes one. */
+  | { verb: 'do'; action: string; text?: string }
 
 /* ------------------------------------------------------------------ tokens */
 
@@ -367,6 +369,9 @@ export const HOME_HELP = [
   'fold path          fold a folder · unfold path opens it',
   'grep WORD          filter the tree to rows that hold WORD',
   'close · pivot · undo · redo',
+  'export             write the board to a file',
+  'import             read a board file; yours goes to snapshots first',
+  'settings           export, import, snapshots, wire',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -535,6 +540,12 @@ function exec(line: string, ctx: ShellContext): Out {
       return { ok: true, text: '', effect: { kind: word } }
     case 'grep':
       return rest.trim() ? { ok: true, text: '', effect: { kind: 'filter', text: rest.trim() } } : fail('grep what? grep WORD')
+    case 'export':
+      return calls({ verb: 'do', action: 'export-file' })
+    case 'import':
+      return calls({ verb: 'do', action: 'import-file' })
+    case 'settings':
+      return calls({ verb: 'do', action: 'settings' })
     case 'clear':
       return { ok: true, text: '', clear: true }
     case 'pwd':

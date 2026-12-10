@@ -213,3 +213,30 @@ describe('the hint says what Enter will', () => {
     expect(hint('tonight market', doc)).toEqual({ kind: 'command', ok: false, hint: 'tonight holds three. drop one first.' })
   })
 })
+
+describe('a line that names no row runs its registry action', () => {
+  const hint = (line: string, doc: Doc = seedDoc()) => {
+    const c = ctx(doc)
+    return readLine(line, { doc, cwd: null, now: NOW, home: true, preview: (call) => previewCall(call, c) })
+  }
+  it('a call that only asks for something is not "nothing changed."', () => {
+    expect(performCall({ verb: 'do', action: 'import-file' }, ctx())).toEqual({ pick: 'import' })
+    expect(performCall({ verb: 'do', action: 'settings' }, ctx())).toEqual({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] })
+    const out = performCall({ verb: 'do', action: 'export-file' }, ctx())
+    expect(out.file!.name).toBe('vault-2026-12-10-2100.json')
+    expect(out.say).toMatchObject({ code: 0 })
+  })
+  it('the shell line and the call agree', () => {
+    for (const [line, action] of [['export', 'export-file'], ['import', 'import-file'], ['settings', 'settings']]) {
+      expect(runShell(line, { doc: seedDoc(), cwd: null, now: NOW, home: true }).call, line).toEqual({ verb: 'do', action })
+    }
+  })
+  it('the hint: the registry’s words, or the line when it has none', () => {
+    expect(previewCall({ verb: 'do', action: 'import-file' }, ctx())).toEqual({ ok: true, text: '' })
+    expect(hint('import')).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    expect(hint('settings')).toEqual({ kind: 'command', ok: true, hint: '⏎ settings' })
+    expect(hint('export')).toMatchObject({ kind: 'command', ok: true })
+    const said = hint('export')
+    expect(said.kind === 'command' && said.hint).toMatch(/^⏎ wrote vault-2026-12-10-2100\.json · \d+ KB$/)
+  })
+})

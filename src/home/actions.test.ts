@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { briefOf } from '../model/brief'
 import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE } from '../model/dates'
-import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
+import { byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
+import { exportText, importText, sizeLabel } from '../model/store'
 import type { Doc } from '../model/types'
 import { ACTIONS, LATER, actionForKey, menuFor, perform, type Ctx } from './actions'
 import { INITIAL_UI, type Ui } from './state'
@@ -512,6 +513,44 @@ describe('the sheet', () => {
     expect(actionForKey(key(','), under)).toBeUndefined()
     expect(actionForKey(key('?', { shiftKey: true }), under)).toBeUndefined()
     expect(actionForKey(key('k', { ctrlKey: true }), under)?.id).toBe('palette')
+  })
+})
+
+describe('export and import a file', () => {
+  it('export writes the board to vault-YYYY-MM-DD-HHMM.json and says its size; the board is untouched', () => {
+    const out = perform('export-file', ctx())
+    expect(out.file!.name).toBe('vault-2026-12-10-2100.json')
+    expect(importText(out.file!.text)).toEqual(seedDoc())
+    expect(out.say!.text).toMatch(/^wrote vault-2026-12-10-2100\.json · \d+ KB$/)
+    expect(out.doc).toBeUndefined()
+    // The size is the file's UTF-8 bytes, not its UTF-16 length.
+    const wide = updateNode(seedDoc(), 8, { body: '🔥'.repeat(2000) })
+    const big = perform('export-file', ctx(wide))
+    expect(big.say!.text).toBe(`wrote vault-2026-12-10-2100.json · ${sizeLabel(new TextEncoder().encode(big.file!.text).length)}`)
+  })
+  it('import without a file asks for one; with one it replaces the board as one step', () => {
+    expect(perform('import-file', ctx())).toEqual({ pick: 'import' })
+    const read = perform('import-file', ctx(), { text: exportText(removeNode(seedDoc(), 20)), name: 'board.json' })
+    expect(read.swap).toBe(true)
+    expect(read.doc!.nodes).toHaveLength(seedDoc().nodes.length - 2)
+    expect(read.say).toEqual({ text: `read board.json · ${read.doc!.nodes.length} rows · undo puts yours back`, code: 0 })
+    // An old SPECK save reads too.
+    expect(perform('import-file', ctx(), { text: 'NEST\n  NODE 1 "p" status none', name: 'speck.txt' }).say).toEqual({ text: 'read speck.txt · 1 rows · undo puts yours back', code: 0 })
+  })
+  it('a file that is neither changes nothing and says so', () => {
+    expect(perform('import-file', ctx(), { text: 'hello', name: 'notes.txt' })).toEqual({ say: { text: "notes.txt isn't a VAULT export or a SPECK save. nothing changed.", code: 1 } })
+    expect(perform('import-file', ctx(), { text: '{"nodes": [', name: 'half.json' }).say).toEqual({ text: "half.json isn't a VAULT export or a SPECK save. nothing changed.", code: 1 })
+  })
+  it('Ctrl+S and Ctrl+O work anywhere, a text field and the sheet included; neither is a row action', () => {
+    const s = key('s', { ctrlKey: true })
+    const o = key('o', { ctrlKey: true })
+    for (const ui of [{}, { zone: 'prompt' as const }, { cursor: 8, edit: { kind: 'rename' as const, id: 8 } }, { sheet: { kind: 'settings' as const } }, { menu: { id: 8, x: -1, y: -1 } }]) {
+      expect(actionForKey(s, ctx(seedDoc(), ui))?.id).toBe('export-file')
+      expect(actionForKey(o, ctx(seedDoc(), ui))?.id).toBe('import-file')
+    }
+    expect(actionForKey(key('s', { metaKey: true }), ctx())?.id).toBe('export-file')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('export-file')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('import-file')
   })
 })
 

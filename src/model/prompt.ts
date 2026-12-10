@@ -25,7 +25,8 @@ function verbLed(line: string): boolean {
 export type ReadContext = ShellContext & {
   /**
    * What a line that changes the board would say, by the screen's registry
-   * (src/home/commands.ts `previewCall`). Without it the hint echoes the line.
+   * (src/home/commands.ts `previewCall`). Without it, or when it has nothing
+   * to say (`text: ''`), the hint echoes the line.
    */
   preview?: (call: ShellCall) => { ok: boolean; text: string }
 }
@@ -34,12 +35,14 @@ export type ReadContext = ShellContext & {
 function dryRun(line: string, text: string, ctx: ReadContext): Reading {
   const r = runShell(line, { ...ctx, home: true })
   if (!r.ok) return { kind: 'command', ok: false, hint: r.text }
+  const typed = text.replace(/^[>:]\s*/, '')
   if (r.call) {
+    // A call with nothing to say (it only asks for something: a file, a sheet) previews as the line itself.
     const p = ctx.preview?.(r.call)
-    if (!p) return { kind: 'command', ok: true, hint: `⏎ ${text.replace(/^[>:]\s*/, '')}` }
-    return p.ok ? { kind: 'command', ok: true, hint: `⏎ ${p.text}` } : { kind: 'command', ok: false, hint: p.text }
+    if (!p) return { kind: 'command', ok: true, hint: `⏎ ${typed}` }
+    return p.ok ? { kind: 'command', ok: true, hint: `⏎ ${p.text || typed}` } : { kind: 'command', ok: false, hint: p.text }
   }
-  const said = r.text.split('\n')[0] || text.replace(/^[>:]\s*/, '')
+  const said = r.text.split('\n')[0] || typed
   return { kind: 'command', ok: true, hint: `⏎ ${said}` }
 }
 

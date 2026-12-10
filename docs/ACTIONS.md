@@ -83,8 +83,8 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | take | take a proposal | action | `y` on the proposal row | `y` | inbox | `take ID` | P2 | part | y | `take all`. Conflict: elsewhere `y` yanks; on a proposal it takes |
 | drop | drop a proposal | action | `n` on the proposal row | `n` | inbox | `drop ID` | P2 | part | y | today: dismiss on the report banner |
 | export-tree | print the board as a tree | action | at /classic/ until slice 2 (⋯ → export --tree); then right-click a folder → copy as tree | `E` | any | `export --tree [PATH]` | P2 | no | - | copies the same format paste-tree reads |
-| export-file | export to a file | action | at /classic/ until slice 2 (⋯ → export); then `export` on the prompt line | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD.json` |
-| import-file | import a file | action | at /classic/ until slice 2 (⋯ → import); then `import` on the prompt line | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save |
+| export-file | export to a file | action | cog → export · type `export` on the prompt line, Enter | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD-HHMM.json` |
+| import-file | import a file | action | cog → import · type `import` on the prompt line, Enter | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save. Yours is snapshotted first; undo puts it back |
 | snapshots | restore a snapshot | action | at /classic/ until slice 2 (⋯ → snapshots); then `snapshots` on the prompt line | `S` | any | `snapshots` | P2 | part | y | `restore N` restores the Nth listed |
 | ls-l | toggle the ls -l columns | action | at /classic/ until slice 2 (top bar `ls -l`); then `ls -l` on the prompt line | `c` | field | `ls -l` | P2 | no | - | Conflict: the prototype used `l`. `c` (call: G4) |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
@@ -93,7 +93,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | ulimit | set the ACTIVE cap | action | click `n/3` on the ACTIVE head or rail slot | `=` then a number | field | `ulimit active 3` | P4 | no | y | `ulimit active 0` turns it off. The cap itself (3, a nudge) ships in P2. `=` (call: G4) |
 | theme | night / day | action | at /classic/ until slice 2 (⋯ → night); then `theme night` on the prompt line | `I` | any | `theme night` | P2 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
 | help | keys and man pages | action | click `?` in the spine · right-click → man | `?` | any | `man VERB` | P2 | part | - | `help` lists verbs; `man vault` is the whole sheet |
-| settings | the short list | entry | click the cog at the foot of the spine | `,` | any | — | P2 | no | - | opens the sheet on export, import, snapshots, wire. A list, never a settings app |
+| settings | the short list | action | click the cog at the foot of the spine | `,` | any | `settings` | P2 | no | - | opens the sheet on export, import, snapshots, wire. A list, never a settings app |
 | wire | the Wire / bridge switch | action | at /classic/ until slice 2 (⋯ → wire); then `wire` on the prompt line | `w` | any | `wire on` | P3 | part | - | `wire off`, `wire status`. `w` opens the panel; the switch is in it, never a bare toggle. Until P3 the same switch is the local bridge (`bridge on`). `w` (call: G4) |
 | restore-mine | restore mine | action | click `restore mine` in the notice | `M` | notice | `restore mine` | P1 | no | y | after a merge or an adopted outside copy (G1). `M` (call: G4) |
 | link-blocker | wait on another task | action | `Alt`+drag a task onto the task it waits on | `b` then pick the blocker | field | `ln PATH BLOCKER` | P4 | no | y | tree shows `->`; ticking the blocker wakes the waiter. `b` (call: G4) |
@@ -145,8 +145,8 @@ anything else            search words
 
 The home's verbs are `HOME_VERBS` in `src/model/shell.ts`; the table test holds every command in the table to that list.
 Old board and home alike (`VERBS`): `ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear`.
-The home adds: `man start defer due next leftoff link unlink tonight brief cowork body prompt fold unfold close pivot undo redo grep`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
-Slice 2 adds (still at `/classic/` meanwhile, or not yet built): `mark yank put find time review paste export import snapshots restore take drop tail theme`.
+The home adds: `man start defer due next leftoff link unlink tonight brief cowork body prompt fold unfold close pivot undo redo grep export import settings`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
+Slice 2 adds (still at `/classic/` meanwhile, or not yet built): `mark yank put find time review paste snapshots restore take drop tail theme`.
 Later: `wire bridge` (P3), `ulimit ln log blame receipt crontab` (P4).
 
 - `mv PATH DEST/` — a destination ending in `/` is always a folder or task. A bare lane word (`pending rnd r&d active done dusted .dusted`) is a lane. `mv PATH .` outdents. `mv PATH --above ROW` reorders.

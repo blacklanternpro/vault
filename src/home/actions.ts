@@ -34,6 +34,7 @@ import {
 } from '../model/doc'
 import { nestOrder } from '../model/nest'
 import { findLink, pathOf, withoutLink } from '../model/shell'
+import { exportFileName, exportText, importText, sizeLabel } from '../model/store'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import { keyName, matches, type KeyLike } from './keys'
@@ -58,11 +59,27 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - A drop that means nothing returns no doc (so no undo step).
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
+ *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
+ *     `swap`) are `apply`'s to carry out (src/home/useVault.ts).
  */
 
-export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; command?: true }
+/** `name`: a file's name, with `text` its contents (import-file). */
+export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
 export type Ctx = { doc: Doc; ui: Ui; today: string; now: number }
-export type Outcome = { doc?: Doc; ui?: UiEvent[]; say?: Say; copy?: string; open?: string; history?: 'undo' | 'redo' }
+export type Outcome = {
+  doc?: Doc
+  ui?: UiEvent[]
+  say?: Say
+  copy?: string
+  open?: string
+  history?: 'undo' | 'redo'
+  /** A file to hand the browser to save. */
+  file?: { name: string; text: string }
+  /** Ask for a file: the hidden picker for that action. */
+  pick?: 'import'
+  /** `doc` replaces the board: the outgoing one is snapshotted first, the swap is one undo step, then the ui resets. */
+  swap?: true
+}
 
 export type ActionDef = {
   /** The ACTIONS.md id. */
@@ -624,6 +641,33 @@ function brief(ctx: Ctx, t: Target): Outcome {
   return { copy: text, say: ok(`brief copied · ${text.split('\n').length} lines`) }
 }
 
+/** The bytes a text takes in a file (UTF-8), as its size is told. */
+export const fileBytes = (text: string): number => new TextEncoder().encode(text).length
+
+/** The board, written to `vault-YYYY-MM-DD-HHMM.json`. VOICE `exported`. */
+function exportFile(ctx: Ctx): Outcome {
+  const name = exportFileName(new Date(ctx.now))
+  const text = exportText(ctx.doc)
+  return { file: { name, text }, say: ok(`wrote ${name} · ${sizeLabel(fileBytes(text))}`) }
+}
+
+/**
+ * Without a file it asks for one; with one (`t.text`, named `t.name`) the
+ * file's board replaces this one as one undo step. A file that is neither a
+ * VAULT export nor a SPECK save changes nothing. VOICE `imported`, `import-bad`.
+ */
+function importFile(_ctx: Ctx, t: Target): Outcome {
+  if (t.text === undefined) return { pick: 'import' }
+  const name = t.name?.trim() || 'that file'
+  let doc: Doc
+  try {
+    doc = importText(t.text)
+  } catch {
+    return refuse(`${name} isn't a VAULT export or a SPECK save. nothing changed.`)
+  }
+  return { doc, swap: true, say: ok(`read ${name} · ${doc.nodes.length} rows · undo puts yours back`) }
+}
+
 function cowork(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   const card = node && cardOf(ctx.doc, node.id)
@@ -766,6 +810,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'cowork', keys: ['C'], focus: 'field', label: 'open in cowork', when: aCard, run: cowork },
   { id: 'copy-prompt', keys: ['Y'], focus: 'field', label: 'copy the prompt', when: aCard, run: copyPrompt },
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
+  { id: 'export-file', keys: ['Ctrl+S'], focus: 'all', label: 'export', when: always, run: exportFile },
+  { id: 'import-file', keys: ['Ctrl+O'], focus: 'all', label: 'import', when: always, run: importFile },
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
@@ -789,8 +835,6 @@ export const LATER: readonly string[] = [
   'take',
   'drop',
   'export-tree',
-  'export-file',
-  'import-file',
   'snapshots',
   'ls-l',
   'pipe',
@@ -800,7 +844,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

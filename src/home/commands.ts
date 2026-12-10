@@ -2,6 +2,7 @@ import { byId, isCard, kindOf } from '../model/doc'
 import type { ShellCall } from '../model/shell'
 import type { Lane } from '../model/types'
 import { perform, type Ctx, type Outcome, type Target } from './actions'
+import type { UiEvent } from './state'
 
 /*
  * The prompt line's one write path. The shell (src/model/shell.ts) parses a
@@ -70,21 +71,35 @@ export function actionFor(call: ShellCall, ctx: Ctx): { id: string; target: Targ
       return { id: 'set-urgent', target: { id: call.row } }
     case 'tonight':
       return { id: 'tonight', target: { id: call.row } }
+    case 'do':
+      return { id: call.action, target: { text: call.text } }
     default:
       return { id: TEXT_ACTION[call.verb], target: { id: call.row, text: call.text } }
   }
 }
 
-/** What the call does, through the registry. A call that changes nothing says so. */
+/** Closing a field: what a text-taking action gives back when the text changes nothing. */
+const closesField = (e: UiEvent) => e.type === 'edit' && e.edit === null
+
+/**
+ * The outcome does nothing at all: no change, nothing said, nothing opened or
+ * asked for (a sheet, a file). Closing a field is not doing something.
+ */
+function empty(out: Outcome): boolean {
+  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history
+  return !out.doc && !out.say && !asks && (out.ui ?? []).every(closesField)
+}
+
+/** What the call does, through the registry. A call that does nothing at all says so. */
 export function performCall(call: ShellCall, ctx: Ctx): Outcome {
   const a = actionFor(call, ctx)
   const out = a ? perform(a.id, ctx, a.target) : {}
-  if (out.doc || out.say) return out
+  if (!empty(out)) return out
   return { ...out, say: { text: NO_CHANGE, code: 0 } }
 }
 
-/** The dry run for the prompt's hint: what Enter would say, and whether it is refused. */
+/** The dry run for the prompt's hint: what Enter would say, and whether it is refused. Nothing to say: `text` is empty. */
 export function previewCall(call: ShellCall, ctx: Ctx): { ok: boolean; text: string } {
-  const say = performCall(call, ctx).say!
-  return { ok: say.code === 0, text: say.text }
+  const say = performCall(call, ctx).say
+  return say ? { ok: say.code === 0, text: say.text } : { ok: true, text: '' }
 }

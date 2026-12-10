@@ -42,11 +42,27 @@ describe('the sheet', () => {
     const menu = reduce(s, { type: 'menu', menu: { id: 8, x: -1, y: -1 } })
     expect(reduce(menu, { type: 'escape' })).toMatchObject({ menu: null, sheet: { kind: 'settings' } })
   })
+  it('a view opens over nothing: the menu, the picker and a field close with it', () => {
+    const busy: Ui = { ...INITIAL_UI, cursor: 8, menu: { id: 8, x: -1, y: -1 }, picker: 8, edit: { kind: 'rename', id: 8 } }
+    expect(reduce(busy, { type: 'sheet', sheet: { kind: 'settings' } })).toMatchObject({ sheet: { kind: 'settings' }, menu: null, picker: null, edit: null, cursor: 8 })
+    // Closing the sheet touches nothing else.
+    const open: Ui = { ...busy, sheet: { kind: 'settings' } }
+    expect(reduce(open, { type: 'sheet', sheet: null })).toEqual({ ...busy, sheet: null })
+  })
   it('settle closes a report sheet whose row went, and leaves the rest', () => {
     const r = reduce(INITIAL_UI, { type: 'sheet', sheet: { kind: 'report', id: 8 } })
     expect(reduce(r, { type: 'settle', doc: removeNode(seedDoc(), 8) }).sheet).toBeNull()
     expect(reduce(r, { type: 'settle', doc: seedDoc() }).sheet).toEqual({ kind: 'report', id: 8 })
     expect(reduce(s, { type: 'settle', doc: removeNode(seedDoc(), 8) })).toBe(s)
+  })
+})
+
+describe('reset', () => {
+  it('the board was replaced: whatever pointed into it goes, the side and the line stay', () => {
+    const busy: Ui = { ...INITIAL_UI, face: 'tree', zone: 'drawer', cursor: 8, open: 2, cwd: 1, edit: { kind: 'rename', id: 8 }, picker: 8, sheet: { kind: 'settings' }, line: 'hero', folded: [1] }
+    expect(reduce(busy, { type: 'reset' })).toEqual({ ...INITIAL_UI, face: 'tree', zone: 'tree', line: 'hero', folded: [1] })
+    const asked: Ui = { ...INITIAL_UI, cursor: 1, confirm: { id: 1, count: 7 }, menu: { id: 1, x: 3, y: 4 }, dusted: true }
+    expect(reduce(asked, { type: 'reset' })).toEqual({ ...INITIAL_UI, dusted: true })
   })
 })
 

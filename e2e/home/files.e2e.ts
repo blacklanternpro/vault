@@ -1,0 +1,56 @@
+import { expect, test, type Page } from '@playwright/test'
+import { plant, sample } from '../helpers/home'
+
+/*
+ * Export and import a file: Ctrl+S writes the board to vault-YYYY-MM-DD-HHMM.json
+ * from anywhere, a text field included; import reads a file back in place of
+ * the board as one undo step, with yours in snapshots first; a file that is
+ * neither a VAULT export nor a SPECK save changes nothing.
+ */
+
+const home = (page: Page) => page.getByTestId('home')
+const input = (page: Page) => page.getByTestId('prompt-input')
+const say = (page: Page) => page.getByTestId('say')
+const row = (page: Page, id: number) => page.getByTestId(`row-${id}`)
+const sheet = (page: Page) => page.getByTestId('sheet')
+
+test.beforeEach(async ({ context }) => {
+  await plant(context, sample())
+})
+
+test('Ctrl+S writes the file, from a text field too; import reads it back as one undo step', async ({ page }) => {
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+
+  // From the prompt line, a text field.
+  await page.keyboard.press(':')
+  await expect(input(page)).toBeFocused()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  expect(download.suggestedFilename()).toMatch(/^vault-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
+  await expect(say(page)).toHaveText(/^wrote vault-.+\.json · \d+ KB$/)
+
+  await page.evaluate(() => window.__vault!.exec('rm -r estate-os'))
+  await expect(row(page, 2)).toHaveCount(0)
+  await page.getByTestId('cog').click()
+  await expect(page.getByTestId('sheet-export-file')).toContainText(/vault\.json · \d+ KB/)
+
+  // download.path() is a bare GUID; the file goes back in under the name it was written with.
+  const file = test.info().outputPath(download.suggestedFilename())
+  await download.saveAs(file)
+  await page.getByTestId('import-file').setInputFiles(file)
+  await expect(say(page)).toHaveText(/^read .+\.json · 31 rows · undo puts yours back$/)
+  await expect(row(page, 2)).toBeVisible()
+  await expect(sheet(page)).toHaveCount(0)
+  // Yours (31 rows less estate-os and its 5) went to snapshots first.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vault:backups')!)[0].doc.nodes.length)).toBe(25)
+  await page.keyboard.press('Control+z')
+  await expect(row(page, 2)).toHaveCount(0)
+
+  // Ctrl+O asks for the file itself.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')])
+  await chooser.setFiles(file)
+  await expect(row(page, 2)).toBeVisible()
+
+  await page.getByTestId('import-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await expect(say(page)).toHaveText("notes.txt isn't a VAULT export or a SPECK save. nothing changed.")
+})

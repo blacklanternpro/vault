@@ -340,6 +340,7 @@ const r1iDoc = (): Doc =>
   })
 const NOW = new Date(2026, 11, 10) // Thu 10 Dec 2026
 const go = (line: string, doc: Doc = seedDoc(), cwd: number | null = null) => runShell(line, { doc, cwd, now: NOW, home: true })
+const home = (line: string, doc = seedDoc()) => runShell(line, { doc, cwd: null, home: true })
 
 describe('exit codes', () => {
   it('carry 0 when ok and 1 when refused', () => {
@@ -467,6 +468,33 @@ describe('effects', () => {
     expect(go('ls -a').effect).toEqual({ kind: 'dusted' })
     expect(go('grep hero').effect).toEqual({ kind: 'filter', text: 'hero' })
     expect(go('grep')).toMatchObject({ ok: false, code: 1 })
+  })
+})
+
+describe('lines that name no row: the registry action to run', () => {
+  it('export, import and settings come back as a do call, with no doc and no row', () => {
+    expect(home('export').call).toEqual({ verb: 'do', action: 'export-file' })
+    expect(home('import').call).toEqual({ verb: 'do', action: 'import-file' })
+    expect(home('settings').call).toEqual({ verb: 'do', action: 'settings' })
+    for (const l of ['export', 'import', 'settings', ':export', 'IMPORT']) {
+      expect(home(l), l).toMatchObject({ ok: true, code: 0, text: '' })
+      expect(home(l).doc, l).toBeUndefined()
+      expect(home(l).select, l).toBeUndefined()
+    }
+  })
+  it('the old board never learns them', () => {
+    expect(runShell('export', top()).code).toBe(127)
+    expect(runShell('import', top()).code).toBe(127)
+    expect(runShell('settings', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/^(export|import|settings) /m)
+  })
+  it('each has its help line, after the home lines', () => {
+    const lines = HOME_HELP.split('\n')
+    expect(lines).toContain('export             write the board to a file')
+    expect(lines).toContain('import             read a board file; yours goes to snapshots first')
+    expect(lines).toContain('settings           export, import, snapshots, wire')
+    expect(lines.indexOf('settings           export, import, snapshots, wire')).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man import').text).toBe('import             read a board file; yours goes to snapshots first')
   })
 })
 

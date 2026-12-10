@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { ACTIONS } from './actions'
+import { exportText, sizeLabel } from '../model/store'
+import type { Doc } from '../model/types'
+import { ACTIONS, fileBytes } from './actions'
 import { typed } from './keys'
 import type { SheetView } from './state'
 import { useVault, type Vault } from './useVault'
@@ -36,8 +38,21 @@ const SHEET_NAME: Record<Kind, string> = {
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the list sits beside the sheet that draws it
 export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'wire']
 
-/** What a settings row says on its right (`vault.json · 184 KB`, `on`), by action id. */
-const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {}
+/** The size of the file `export` would write for this board, worked out once per board. */
+const sizes = new WeakMap<Doc, string>()
+function exportSize(doc: Doc): string {
+  let size = sizes.get(doc)
+  if (size === undefined) {
+    size = sizeLabel(fileBytes(exportText(doc)))
+    sizes.set(doc, size)
+  }
+  return size
+}
+
+/** What a settings row says on its right (`vault.json · 184 KB`, `on`), by action id. VOICE `size`. */
+const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
+  'export-file': (v) => `vault.json · ${exportSize(v.doc)}`,
+}
 
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
