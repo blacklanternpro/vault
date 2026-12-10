@@ -31,8 +31,9 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | new-subtask | new subtask | action | click the `_` ghost row under a task · hover `+` on a task · `_` in the drawer's SUBTASKS | `+` on a task · `o` on a subtask | field | `touch FOLDER/TASK/NAME` | P2 | part | y | today: `+` in the tree, `touch`, drawer add |
 | capture | one-line capture | action | type sigils into any new row or the palette's create row | `o` · `+` then type `NAME !fri ^urgent > next` | field | `touch PATH/NAME !DATE ^urgent > NEXT` | P2 | no | y | same grammar from Claude (`vault_capture`). See Grammar |
 | rename | rename | action | double-click the title · right-click → rename | `r` · `F2` | field | `rename PATH "NAME"` | P2 | part | y | Conflict: today Enter renames in the tree; Enter now opens. `r` (call: G4) |
-| drawer-open | open the drawer / go into it | action | tree: click inside the docked drawer · board: click a card | `Enter` | field | `open PATH` | P2 | part | - | tree: the drawer already previews the cursor row; Enter moves focus into it. Board: slides over the right edge |
+| drawer-open | open the drawer / go into it | action | click a card · right-click a row → open | `Enter` | field | `open PATH` | P2 | part | - | slides in from the right, over the board, from either side |
 | drawer-close | close the drawer / back out | action | click `x` on the drawer · click the tree or an empty lane | `Esc` | drawer | `close` | P2 | part | - | Esc backs out one level (LANGUAGE §7.3) |
+| focus-project | focus the board on a folder | action | click a folder name · click `~/` to clear | `Enter` on a folder | field | `cd FOLDER` | P2 | part | - | the board shows that folder's cards only; the prompt reads `~/r1i $`; `cd ~` clears |
 | delete | delete a row | action | hover `x` · right-click → delete | `x` · `Delete` · `Backspace` | field | `rm PATH` | P2 | part | y | prints `gone. undo`; never asks. A task with subtasks: `rm -r` in the shell, plain Delete by key. Conflict: today `x` ticks in the tree; tick is now `d` |
 | rm-r-folder | delete a folder with things in it | action | hover `x` on a folder · right-click → delete | `x` · `Delete` · `Backspace` on a non-empty folder | field | `rm -r FOLDER` | P2 | part | y | the one confirm: `this takes 14 things with it. sure?` — `y` / `n`, focus on `n`, Esc = `n` |
 | move | move into a folder or task | action | drag onto a folder or task | `m` then pick a target | field | `mv PATH DEST/` | P2 | part | y | the picker is a filtered list of folders and tasks; Enter files, Esc cancels. Today: `mv`, lane drag |
@@ -42,7 +43,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | dock | dock a loose card back | action | drag the loose card onto its parent card | `m` then pick its parent | field | `mv PATH PARENT/` | P2 | part | y | clears `loose`; the card becomes a subtask line again |
 | set-pending | set PENDING | action | drag onto PENDING (rail slot or lane) | `1` | field | `st PATH pending` | P2 | part | y | `mv PATH pending` works too (a bare lane word is a lane). `1` (call: G4) |
 | set-rnd | set R&D | action | drag onto R&D | `2` | field | `st PATH rnd` | P2 | part | y | `2` (call: G4) |
-| set-active | set ACTIVE | action | drag onto ACTIVE | `3` | field | `st PATH active` | P2 | part | y | the cap is a nudge: a fourth goes in, the head shows `4/3` in red, `no. finish something.` `3` (call: G4) |
+| set-active | set ACTIVE | action | drag onto ACTIVE | `3` | field | `st PATH active` | P2 | part | y | the cap is a nudge: a fourth goes in, the head shows `4 of 3` in red, `no. finish something.` `start PATH` does the same. `3` (call: G4) |
 | set-done | done (into the chute) | action | drag into the chute or onto the DONE slot | `d` | field | `done PATH` | P2 | part | y | `d` toggles: on a done row it goes back to PENDING (`undone PATH`). Feeds `done today` |
 | set-dusted | dust (into .dusted/) | action | drag onto the `.dusted/` slot | `D` | field | `mv PATH dusted` | P2 | part | y | `st PATH dusted` works too. `D` (call: G4). Claude's deletes land here |
 | shove | one lane along | action | drag onto the next lane | `Shift+H` · `Shift+L` | field | `st PATH next` | P2 | part | y | order PENDING → R&D → ACTIVE → DONE. Today: `vim.ts` Shift+H/L. `st PATH next` / `prev` (call: G4) |
@@ -51,19 +52,24 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | batch | act on marked rows | action | right-click a marked row → any action | any data key while rows are marked | field | `grep hero \| done` | P2 | no | y | the whole batch is one undo step |
 | yank | yank (copy) rows | action | right-click → copy | `y` · `Ctrl+C` | field | `yank PATH` | P2 | no | - | also puts the rows on the clipboard as tree text (the `export --tree` format) |
 | put | put yanked rows | action | right-click → paste here | `p` (after the cursor) · `P` (inside it) | field | `put DEST/` | P2 | no | y | lands directly — it's yours. Clipboard text from elsewhere goes to `inbox/` (paste-tree) |
-| pivot | tree / board | action | click `tree / board` in the top bar | `v` | field | `pivot` | P2 | no | - | rows morph into cards and back; interruptible; nothing morphs under reduced motion |
-| find | find / grep | action | click the find field | `/` | any | `grep WORD` | P2 | part | - | narrows the tree and the board. Filters: `p:FOLDER` `s:LANE` `^` (urgent) `!late` `!week`. Conflict: today `!` means urgent in the palette; urgent is now `^`, `!` is due |
-| palette | the palette | entry | click the find field | `Ctrl+K` | all | — | P2 | part | - | the same grammar as the prompt; `>` or a verb + space runs a command |
-| prompt | the shell prompt | entry | click the `$` on the status line | `:` | any | — | P2 | part | - | `:` (call: G4). Tab completes a path, ↑↓ recall |
+| pivot | tree / board | action | click the tucked side | `v` | field | `pivot` | P2 | no | - | rows morph into cards and back; interruptible; nothing morphs under reduced motion |
+| find | find / grep | action | click the prompt line | `/` | any | `grep WORD` | P2 | part | - | narrows the tree and the board. Filters: `p:FOLDER` `s:LANE` `^` (urgent) `!late` `!week`. Conflict: today `!` means urgent in the palette; urgent is now `^`, `!` is due |
+| palette | the palette | entry | click the prompt line | `Ctrl+K` | all | — | P2 | part | - | the same grammar as the prompt; `>` or a verb + space runs a command |
+| prompt | the shell prompt | entry | click the prompt line | `:` | any | — | P2 | part | - | `:` (call: G4). Tab completes a path, ↑↓ recall |
 | context-menu | the right-click menu | entry | right-click a row, card or empty ground | `Shift+F10` · `ContextMenu` | field | — | P2 | no | - | lists every action for that row with its key |
 | undo | undo | action | click `undo` on the status line · ⋯ → undo | `Ctrl+Z` · `u` | any | `undo` | P2 | part | - | in a text field Ctrl+Z is the field's own undo. `u` works only with field focus, like every single key that changes data (call: G4) |
 | redo | redo | action | ⋯ → redo | `Ctrl+Shift+Z` · `Ctrl+Y` | any | `redo` | P2 | part | - | today: Ctrl+Shift+Z, Ctrl+Y, ⋯ menu |
 | set-due | set or clear a due date | action | click the due column · drawer due field | `!` then type a date | field | `due PATH fri` | P2 | part | y | `due PATH -` clears. Dates: see Grammar |
+| set-start | set or clear a start date | action | right-click → start · drawer START field | `z` then type a date | field | `defer PATH fri` | P2 | no | y | not on the board until that day; the row shows `waits till fri`. `defer PATH -` clears |
 | set-urgent | toggle urgent | action | right-click → urgent · drawer `^` | `^` | field | `urgent PATH` | P2 | part | y | today: `urgent`, drawer flag |
 | set-next | set the next action | action | drawer NEXT field | `>` then type | field | `next PATH "TEXT"` | P2 | part | y | today: drawer only |
 | left-off | set the left-off note | action | drawer LEFT OFF field · answer `where did you get to?` | `<` then type | field | `leftoff PATH "TEXT"` | P2 | part | y | today: asked on close after ten minutes, kept |
 | link | add a link | action | drawer LINKS `+` | `@` then paste | field | `link PATH URL [LABEL]` | P2 | part | y | remove: `x` on the link line in the drawer |
+| set-body | write the description | action | drawer DESCRIPTION field | `;` then type | field | `body PATH "TEXT"` | P2 | part | y | opens the task card on that field; saved when you leave it |
+| set-prompt | write or paste the saved prompt | action | drawer PROMPT field | `'` then type | field | `prompt PATH "TEXT"` | P2 | no | y | at most 20,000 characters; in Phase 3 Claude saves here through the connector |
 | brief | copy the task as a brief | action | drawer HANDOFF → copy as brief | `B` | field | `brief PATH` | P2 | part | - | `brief -o PATH` downloads `.md`. Format unchanged (`src/model/brief.ts`) |
+| cowork | open the task in Cowork | action | drawer → open in cowork | `C` | field | `cowork PATH` | P2 | no | - | copies the thin brief and the grill-me text and opens a prefilled Cowork session; Jake presses send |
+| copy-prompt | copy the saved prompt | action | drawer PROMPT → copy | `Y` | field | `prompt PATH` | P2 | no | - | the finished kickoff prompt, saved on the card |
 | report | paste a report | action | drawer HANDOFF → paste report | `R` | field | `report PATH` | P2 | part | y | shows the plan before applying; one undo step |
 | clock | start / stop the session clock | action | drawer HANDOFF → start / stop | `s` | field | `clock PATH` | P2 | part | y | `clock stop` stops whichever runs. Stopping adds to `spent` |
 | timesheet | time this month | action | ⋯ → time | `T` | any | `time [MONTH]` | P2 | part | - | today: ⋯ → time this month. `T` (call: G4) |
@@ -80,7 +86,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | import-file | import a file | action | ⋯ → import | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save |
 | snapshots | restore a snapshot | action | ⋯ → snapshots | `S` | any | `snapshots` | P2 | part | y | `restore N` restores the Nth listed |
 | ls-l | toggle the ls -l columns | action | top bar `ls -l` | `c` | field | `ls -l` | P2 | no | - | Conflict: the prototype used `l`. `c` (call: G4) |
-| ls-a | show .dusted/ | action | top bar `ls -a` · click a `.dusted/` row | `a` | field | `ls -a` | P2 | no | - | from the prototype |
+| ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
 | pipe | run a pipe | action | mark rows, then right-click → action | `Space` to mark, then any action key | field | `find -stale \| mv dusted` | P2 | no | y | one undo step. Sources and sinks: see Grammar |
 | tail-f | the live write strip | action | click `tail -f` on the status line | `F` | any | `tail -f` | P2 | no | - | shows Jake's and Claude's writes as they land. `F` (call: G4) |
 | ulimit | set the ACTIVE cap | action | click `n/3` on the ACTIVE head or rail slot | `=` then a number | field | `ulimit active 3` | P4 | no | y | `ulimit active 0` turns it off. The cap itself (3, a nudge) ships in P2. `=` (call: G4) |

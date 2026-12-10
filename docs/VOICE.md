@@ -67,7 +67,11 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | rev | `rev 41` | Wire on | ⋯ menu, beside size | — |
 | done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | top bar, chute | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
-| cap | `2/3` · `4/3` (red) | ACTIVE head and rail slot | lane head, rail | — |
+| cap | `2 of 3` · `4 of 3` (red) | ACTIVE head and rail slot | lane head, rail | — |
+| free | `free` | an open ACTIVE slot (fewer than three) | ACTIVE head, under the cards | — |
+| waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
+| inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
+| tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | status line, right edge, ink-3 *(call: G4)* | — |
 | pulse | `▁▂▅▇▅▂` | fourteen days of ticks (Phase 4) | top bar | — |
 
@@ -85,7 +89,8 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | make | `mkdir r1i/` · `touch r1i/NETWORK MAP` | a row is created | status line | `made r1i/` · `created X in r1i/` |
 | rename | `rename NAV → NAV RESTRUCTURE` | rename | status line | `renamed X → Y` |
 | move | `mv NETWORK MAP → r1i/` | moved into a folder or task | status line | `moved X → Y` |
-| move-above | `mv NETWORK MAP ↑ above HERO` | dropped above a row | status line | (proto) |
+| move-above | `mv NETWORK MAP ↑ above HERO` | dropped above a row; `Alt+↑`; `mv PATH --above ROW` | status line | (proto) |
+| move-below | `mv NETWORK MAP ↓ below HERO` | `Alt+↓` | status line | — |
 | status | `NETWORK MAP → ACTIVE` | status set | status line | `X → ACTIVE` |
 | done | `done. NETWORK MAP ↓` | into the chute | status line | (proto) |
 | undone | `undone NETWORK MAP → PENDING` | `d` on a done row | status line | `undone X` |
@@ -94,9 +99,15 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | tick | `[x] wireframes` · `[ ] wireframes` | tick / untick | status line | — |
 | urgent | `^ NETWORK MAP` · `no ^ NETWORK MAP` | toggle urgent | status line | `X is urgent` / `no longer urgent` |
 | due | `NETWORK MAP !fri` · `no due` | set / clear due | status line | — |
-| next | `NETWORK MAP > redraw the hero` | next action set | status line | — |
+| start | `NETWORK MAP waits till fri` · `no wait` | set / clear the start date (`z`, `defer`) | status line | — |
+| next | `NETWORK MAP > redraw the hero` · `NETWORK MAP next cleared` | next action set / cleared | status line | — |
+| left-off | `NETWORK MAP left off set` · `NETWORK MAP left off cleared` | `<` / `leftoff` | status line | — |
+| body | `NETWORK MAP body set` · `NETWORK MAP body cleared` | `;` / `body` | status line | — |
+| prompt-saved | `NETWORK MAP prompt saved` · `NETWORK MAP prompt cleared` | `'` / `prompt PATH "TEXT"` | status line | — |
+| link | `NETWORK MAP linked repo` | `@` / `link` | status line | — |
+| fold | `folded r1i` · `unfolded r1i` | `fold` / `unfold` on the prompt line | prompt output | — |
 | left-off-ask | `where did you get to?` | drawer closed after ten minutes open | drawer foot | `Where did you get to?` |
-| tonight | `→ tonight 2/3` | put on Tonight | status line | — |
+| tonight | `→ tonight 2/3` · `off tonight 1/3` | put on / taken off Tonight | status line | — |
 | tonight-full | `tonight holds three. drop one first.` | a fourth onto Tonight (a hard limit, unlike ACTIVE) | status line | `Tonight holds three. Finish or drop one first.` |
 | filter-cleared | `cleared p:homepage to show it` | a new row would be hidden by a filter | status line | `Cleared the project filter so you can see the new task` |
 | batch | `grep hero | done · 4 rows · undo` | a pipe or batch ran | status line | — |
@@ -112,6 +123,21 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | unknown | `frob: not a thing.` | unknown verb | prompt output | `unknown command "frob"; try help` |
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
+| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` | a loose name (`mv na a`) matches several cards | prompt output | — |
+| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing) | status line | — |
+| tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | status line | — |
+| not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | status line, prompt output | — |
+| needs-name | `needs a name.` | a capture line with sigils and no name | status line, prompt output | — |
+| no-manual | `no manual for frob.` | `man` with an unknown verb | prompt output | — |
+| grep-what | `grep what? grep WORD` | `grep` alone | prompt output | — |
+| quote-text | `next path "TEXT" — quote the text` | `next`, `leftoff`, `body` with an unquoted multi-word name and no text | prompt output | — |
+| not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
+| not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
+| lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` | a home verb with missing arguments | prompt output | — |
+| filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
+| no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
+| preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | needs-r | `SITE REDESIGN has 4 inside. rm -r takes them too` | `rm` on a row with children | prompt output | `X has 4 children; use rm -r` |
 | into-itself | `can't move SITE REDESIGN into itself` | mv into own subtree | prompt output | `cannot move X into itself` |
 | already | `NETWORK MAP is already in r1i/` | mv to where it is | prompt output | same idea |
@@ -189,7 +215,10 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | status line | `Restored the snapshot from …` |
 | snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
 | tree-copied | `copied the tree · 42 lines` | `export --tree` / `E` | status line | — |
-| brief-copied | `brief copied · 24 lines` | `B` / copy as brief | status line | `Brief copied (24 lines)` |
+| brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | status line | `Brief copied (24 lines)` |
+| cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | status line | — |
+| prompt-copied | `prompt copied.` | `Y` / drawer PROMPT → copy / `prompt PATH` | status line | — |
+| no-prompt | `no prompt yet.` | copying a prompt that was never saved | status line | — |
 | brief-written | `wrote site-redesign-brief.md` | brief download | status line | `Downloaded …` |
 | no-clipboard | `no clipboard access. download .md instead` | clipboard refused | status line | `Couldn't reach the clipboard` |
 | clock-on | `clock on SITE REDESIGN` | session start | status line | `Session started on X` |
@@ -223,6 +252,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | find field placeholder | `find, or : a command` | `Search, or > a command, or p: s: ! to filter` |
 | prompt | `$` | `$` |
 | help | `?` → sheet titled `man vault` | `Keyboard shortcuts` |
+| old board | `classic` (spine link to `/classic/`) | — |
 | drawer sections | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` | `Description` · `Subtasks` · `Links` · `Handoff` · `Trail` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |

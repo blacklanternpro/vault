@@ -390,7 +390,8 @@ function exec(line: string, ctx: ShellContext): Out {
   const toLane = (path: string, lane: Lane): Out => {
     const hit = row(path, 'st')
     if (!hit.ok) return fail(hit.error)
-    return { ok: true, text: `${name(hit.node)} → ${LANE_LABEL[lane]}`, doc: changed(hit.node.id, setStatus(doc, hit.node.id, lane)), select: hit.node.id }
+    const text = home && lane === 'dusted' ? `${name(hit.node)} → .dusted/` : `${name(hit.node)} → ${LANE_LABEL[lane]}`
+    return { ok: true, text, doc: changed(hit.node.id, setStatus(doc, hit.node.id, lane)), select: hit.node.id }
   }
   /** `PATH TEXT` where the last argument is the text. */
   const pathAndText = (usage: string): { ok: true; path: string; text: string } | { ok: false; error: string } =>
@@ -466,7 +467,8 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'brief': {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
-      return { ok: true, text: `copied the brief for ${name(hit.node)}`, effect: { kind: 'copy', text: briefOf(doc, hit.node.id, ctx.now?.getTime()) } }
+      const text = briefOf(doc, hit.node.id, ctx.now?.getTime())
+      return { ok: true, text: `brief copied · ${text.split('\n').length} lines`, effect: { kind: 'copy', text } }
     }
     case 'cowork': {
       const hit = row(rest, 'cowork')
@@ -482,7 +484,7 @@ function exec(line: string, ctx: ShellContext): Out {
         const hit = row(rest, 'prompt')
         if (!hit.ok) return fail(hit.error)
         if (!hit.node.prompt) return fail('no prompt yet.')
-        return { ok: true, text: `copied the prompt for ${name(hit.node)}`, effect: { kind: 'copy', text: hit.node.prompt } }
+        return { ok: true, text: 'prompt copied.', effect: { kind: 'copy', text: hit.node.prompt } }
       }
       const t = pathAndText('prompt path "TEXT" — or prompt path to copy it')
       if (!t.ok) return fail(t.error)
@@ -524,7 +526,7 @@ function exec(line: string, ctx: ShellContext): Out {
       const title = rest.trim()
       if (!title) return fail('mkdir what? mkdir NAME')
       const made = addNode(doc, { parent: null, title })
-      return { ok: true, text: `made ${title}/`, doc: made.doc, select: made.id }
+      return { ok: true, text: home ? `mkdir ${title}/` : `made ${title}/`, doc: made.doc, select: made.id }
     }
     case 'touch': {
       // The path ends at the last `/` before the first sigil word, so a `/` in `> next` text stays text.
@@ -541,7 +543,8 @@ function exec(line: string, ctx: ShellContext): Out {
       const cap = home ? parseCapture(text, now) : ({ ok: true, title } as { ok: true; title: string; due?: string; urgent?: boolean; next?: string })
       if (!cap.ok) return fail(cap.error)
       const made = addNode(doc, { parent: hit.node.id, title: cap.title, due: cap.due, urgent: cap.urgent, next: cap.next })
-      return { ok: true, text: `created ${cap.title} in ${name(hit.node)}/`, doc: made.doc, select: made.id }
+      const said = home ? `touch ${pathOf(doc, hit.node.id).replace(/^~\//, '')}/${cap.title}` : `created ${cap.title} in ${name(hit.node)}/`
+      return { ok: true, text: said, doc: made.doc, select: made.id }
     }
     case 'mv': {
       if (args.length < 2) return fail('mv path dest/ — or mv path . to outdent')
@@ -560,7 +563,7 @@ function exec(line: string, ctx: ShellContext): Out {
         let next = doc
         const steps = to > from ? to - 1 - from : from - to
         for (let i = 0; i < steps; i += 1) next = shiftNode(next, a.node.id, to > from ? 1 : -1)
-        return { ok: true, text: `moved ${name(a.node)} above ${name(b.node)}`, doc: changed(a.node.id, next), select: a.node.id }
+        return { ok: true, text: `mv ${name(a.node)} ↑ above ${name(b.node)}`, doc: changed(a.node.id, next), select: a.node.id }
       }
       const destWord = args[args.length - 1]
       const path = args.slice(0, -1).join(' ')
@@ -577,7 +580,7 @@ function exec(line: string, ctx: ShellContext): Out {
         if (next === doc) return fail(`${name(moving)} is already at the top`)
         const parent = byId(doc, moving.parent!)
         const up = parent?.parent == null ? '~' : `${name(byId(doc, parent.parent)!)}/`
-        return { ok: true, text: `moved ${name(moving)} → ${up}`, doc: changed(moving.id, next), select: moving.id }
+        return { ok: true, text: `${home ? 'mv' : 'moved'} ${name(moving)} → ${up}`, doc: changed(moving.id, next), select: moving.id }
       }
       const dest = node(destWord)
       if (!dest.ok) return fail(dest.error)
@@ -588,7 +591,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (moving.parent === parentId && !moving.loose) return fail(`${name(moving)} is already in ${dest.node ? name(dest.node) + '/' : '~'}`)
       const next = reparentNode(doc, moving.id, parentId)
       if (next === doc) return fail(`could not move ${name(moving)}`)
-      return { ok: true, text: `moved ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: changed(moving.id, next), select: moving.id }
+      return { ok: true, text: `${home ? 'mv' : 'moved'} ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: changed(moving.id, next), select: moving.id }
     }
     case 'rm': {
       const recursive = args.includes('-r') || args.includes('-rf')
@@ -600,6 +603,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (inside && !recursive) return fail(`${name(hit.node)} has ${inside} ${inside === 1 ? 'child' : 'children'}; use rm -r`)
       // Checked here so the error is the shell's; the studio's own delete does the removing, with its Undo.
       if (removeNode(doc, hit.node.id) === doc) return fail(`could not delete ${name(hit.node)}`)
+      if (home) return { ok: true, text: inside ? `rm -r ${name(hit.node)} (+${inside}) · gone. undo` : `rm ${name(hit.node)} · gone. undo`, remove: hit.node.id }
       return { ok: true, text: `deleted ${name(hit.node)}${inside ? ` and ${inside} inside` : ''}`, remove: hit.node.id }
     }
     case 'done':
@@ -609,7 +613,14 @@ function exec(line: string, ctx: ShellContext): Out {
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; done takes a task or subtask`)
       const lane: Lane = word === 'done' ? 'done' : 'pending'
       const next = setStatus(doc, hit.node.id, lane)
-      return { ok: true, text: `${word} ${name(hit.node)}`, doc: changed(hit.node.id, next), select: hit.node.id }
+      const said = !home
+        ? `${word} ${name(hit.node)}`
+        : !isCard(doc, hit.node)
+          ? `[${lane === 'done' ? 'x' : ' '}] ${name(hit.node)}`
+          : lane === 'done'
+            ? `done. ${name(hit.node)} ↓`
+            : `undone ${name(hit.node)} → PENDING`
+      return { ok: true, text: said, doc: changed(hit.node.id, next), select: hit.node.id }
     }
     case 'st': {
       if (args.length < 2) return fail('st path lane — pending rnd active done dusted')
@@ -632,7 +643,8 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; urgent takes a task or subtask`)
       const on = !hit.node.urgent
-      return { ok: true, text: `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { urgent: on })), select: hit.node.id }
+      const said = home ? `${on ? '' : 'no '}^ ${name(hit.node)}` : `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`
+      return { ok: true, text: said, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { urgent: on })), select: hit.node.id }
     }
     case 'rename': {
       if (args.length < 2) return fail('rename path "NEW NAME"')
@@ -640,7 +652,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!title) return fail('rename to what?')
       const hit = need(args.slice(0, -1).join(' '), 'something to rename')
       if (!hit.ok) return fail(hit.error)
-      return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { title })), select: hit.node.id }
+      return { ok: true, text: `${home ? 'rename' : 'renamed'} ${name(hit.node)} → ${title}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { title })), select: hit.node.id }
     }
     case 'open': {
       const hit = need(rest, 'a task to open')
