@@ -351,9 +351,11 @@ function ReportView({ view }: { view: SheetView }) {
         data-row="1"
         disabled={!chosen.length}
         onClick={() => {
-          // The task card comes back after the apply: hand it the focus first, so closing it has somewhere to return to.
+          // The task card comes back after the apply: hand it the focus first, so closing it has somewhere to return to; a refusal keeps the sheet, and the focus in it.
+          const from = document.activeElement
           focusTaskOf(id)
           run('report', { id, rows: chosen })
+          if (from instanceof HTMLElement) setTimeout(() => from.isConnected && from.focus())
         }}
       >
         {chosen.length ? `apply ${chosen.length}` : 'apply'}
@@ -400,7 +402,7 @@ export function SideSheet() {
 
   if (!view) return null
   const View = VIEWS[view.kind]
-  if (View) return <View key={view.kind} view={view} />
+  if (View) return <View key={view.kind === 'report' ? `report-${view.id}` : view.kind} view={view} />
   return (
     <SheetFrame key={view.kind} kind={view.kind} name={SHEET_NAME[view.kind]} title={view.kind}>
       <SheetEmpty />

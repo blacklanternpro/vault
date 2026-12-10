@@ -1245,4 +1245,10 @@ describe('the report paste', () => {
     const def = ACTIONS.find((a) => a.id === 'report')!
     expect([def.keys, def.focus]).toEqual([['R'], 'field'])
   })
+  it('two identical report lines make one plan row, so the sheet’s row keys are unique', () => {
+    const rows = matchReport(seedDoc(), 2, parseReport('- [ ] QA pass\n- [ ] QA pass\n- [ ] qa pass.\n- [x] Create wireframes\n- [x] create wireframes')).rows
+    const keys = rows.map((r) => (r.kind === 'leftOff' ? 'leftOff' : `${r.kind}:${r.title}`))
+    expect(keys).toEqual(['tick:Create wireframes', 'add:QA pass'])
+    expect(new Set(keys).size).toBe(keys.length)
+  })
 })

@@ -929,7 +929,7 @@ function clock(ctx: Ctx, t: Target): Outcome {
  * the person left ticked) it applies them as one doc through `mine`, so it is
  * one undo step, and opens the task card again to show the ticks. The report
  * text is only ever read as ticks, new lines and a left-off note: a command
- * in it is a note. VOICE `report-done`, `report-none`.
+ * in it is a note. VOICE `report-applied`, `report-empty`.
  */
 function report(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)

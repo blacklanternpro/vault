@@ -69,7 +69,9 @@ function Frame() {
       const ctx = latest()
       const def = actionForKey(e, ctx)
       // A text field keeps its keys, all but the ones that work everywhere (focus `all`: Ctrl+K, Ctrl+S, Ctrl+O).
-      if (typing(e.target) && def?.focus !== 'all') return
+      // A tick box (the report plan's) is no text field: Esc on it backs out like anywhere else; its other keys stay its own.
+      const tick = e.key === 'Escape' && e.target instanceof HTMLInputElement && e.target.type === 'checkbox'
+      if (typing(e.target) && def?.focus !== 'all' && !tick) return
       if (ctx.ui.confirm) {
         // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
         const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null

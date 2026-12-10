@@ -54,3 +54,39 @@ test('paste report in the task card: the plan shows, apply lands it, one Ctrl+Z 
   await expect.poll(() => count(page)).toBe(before)
   await expect(page.getByTestId('row-1')).toBeVisible()
 })
+
+test('Esc: in the text area it leaves the field and keeps the text; on a tick it closes the sheet; apply is disabled at none ticked', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('card-4').click()
+  await page.getByRole('button', { name: 'paste report' }).click()
+  const input = page.getByTestId('report-input')
+  await input.fill('- [x] motion pass\n- [ ] QA pass')
+  await expect(page.getByTestId('report-plan')).toContainText('tick motion pass')
+
+  await input.press('Escape')
+  await expect(sheet(page)).toBeVisible()
+  await expect(input).not.toBeFocused()
+  await expect(input).toHaveValue('- [x] motion pass\n- [ ] QA pass')
+
+  const ticks = page.getByTestId('report-plan').getByRole('checkbox')
+  await ticks.nth(0).uncheck()
+  await ticks.nth(1).uncheck()
+  await expect(page.getByRole('button', { name: 'apply' })).toBeDisabled()
+  await ticks.nth(1).check()
+  await expect(page.getByRole('button', { name: 'apply 1' })).toBeEnabled()
+
+  await ticks.nth(1).focus()
+  await page.keyboard.press('Escape')
+  await expect(sheet(page)).toHaveCount(0)
+})
+
+test('report for another task typed while the sheet is open starts fresh', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('card-4').click()
+  await page.getByRole('button', { name: 'paste report' }).click()
+  await page.getByTestId('report-input').fill('- [x] motion pass')
+  await expect(page.getByTestId('report-plan')).toContainText('tick motion pass')
+  await page.evaluate(() => window.__vault!.exec('report nav'))
+  await expect(sheet(page)).toContainText('report \u00b7 NAV RESTRUCTURE')
+  await expect(page.getByTestId('report-input')).toHaveValue('')
+})
