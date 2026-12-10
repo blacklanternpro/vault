@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Reading } from '../model/prompt'
 import { completePath, pathOf } from '../model/shell'
+import { matches } from './keys'
 import { useVault } from './useVault'
 import type { Say } from './state'
 import './prompt.css'
@@ -110,10 +111,10 @@ export function Prompt() {
     if (e.nativeEvent.isComposing) return
     const { confirm } = ctx().ui
     if (confirm) {
-      // The one question takes y or n; Enter and Esc keep. Nothing is typed.
+      // The one question takes a bare y or n (Ctrl+Y is redo, never yes); Enter and Esc keep. Nothing is typed.
       if (e.key === 'Tab') return
       e.preventDefault()
-      const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' || e.key === 'Enter' ? 'n' : null
+      const answer = matches('y', e) ? 'y' : matches('n', e) || e.key === 'Escape' || e.key === 'Enter' ? 'n' : null
       if (answer) run('rm-r-folder', { id: confirm.id, text: answer })
       return
     }

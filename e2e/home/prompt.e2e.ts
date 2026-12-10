@@ -309,6 +309,10 @@ test.describe('the prompt line', () => {
     await page.keyboard.press('x')
     await expect(say(page)).toContainText('sure?')
     await input(page).click()
+    // Ctrl+Y is redo, not yes; only a bare y answers.
+    await page.keyboard.press('Control+y')
+    await expect(say(page)).toContainText('sure?')
+    expect(await nodeOf(page, 3)).toBeTruthy()
     await page.keyboard.press('y')
     await expect.poll(() => nodeOf(page, 3)).toBeUndefined()
   })

@@ -106,6 +106,10 @@ test.describe('the frame', () => {
     await page.keyboard.press('n')
     await expect(page.getByTestId('say')).not.toContainText('sure?')
     await page.keyboard.press('x')
+    // A modified y or n is no answer: Ctrl+Y is redo, and the question waits.
+    await page.keyboard.press('Control+y')
+    await page.keyboard.press('Control+n')
+    await expect(page.getByTestId('say')).toHaveText('this takes 7 things with it. sure?')
     await page.keyboard.press('y')
     await expect(page.getByTestId('say')).toContainText('rm -r vault')
     await expect(page.getByTestId('undo')).toBeVisible()

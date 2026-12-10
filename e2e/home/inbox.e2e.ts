@@ -95,6 +95,16 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   await expect(head(page).locator('[data-part="name"]')).toHaveClass(/dr-cur/)
   await expect(row(page, 14)).not.toHaveAttribute('data-cursor', '')
   expect((await saved(page)).find((n) => n.id === 14)!.status).toBe('pending')
+  // Enter or Space on the focused head's name does what the click does, with a cursor row elsewhere: the keys go to the draft, and the cursor's task is left alone.
+  for (const press of ['Enter', ' ']) {
+    await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14, zone: 'tree' }))
+    await expect(head(page).locator('[data-part="name"]')).not.toHaveClass(/dr-cur/)
+    await head(page).locator('[data-part="name"]').focus()
+    await page.keyboard.press(press)
+    await expect(head(page).locator('[data-part="name"]')).toHaveClass(/dr-cur/)
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(page.getByTestId('marks')).toHaveCount(0)
+  }
 
   await page.evaluate(() => window.__vault!.run('export-tree', { id: 2 }))
   await expect(say(page)).toHaveText('copied the tree · 6 lines')

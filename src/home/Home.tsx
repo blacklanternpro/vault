@@ -35,12 +35,13 @@ const typing = (el: EventTarget | null) =>
 /**
  * A focused link or button that is not a directory row's name or a board card:
  * Enter and Space are its own (follow the link, press the button), never the
- * cursor's.
+ * cursor's. A draft's name in inbox/ is no row: Enter and Space press it, as a
+ * click does, and the keys go to the draft, never to the cursor row.
  */
 const ownControl = (el: EventTarget | null) => {
   if (!(el instanceof Element)) return false
   const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
-  return control !== null && !control.matches('[data-part="name"], [data-card]')
+  return control !== null && (!control.matches('[data-part="name"], [data-card]') || control.closest('[data-testid^="draft-"]') !== null)
 }
 
 /** Text selected on the page (a description, the trail): Ctrl+C copies it, as the browser does, and never yanks over it. */
@@ -76,8 +77,8 @@ function Frame() {
       const tick = e.key === 'Escape' && e.target instanceof HTMLInputElement && e.target.type === 'checkbox'
       if (typing(e.target) && def?.focus !== 'all' && !tick) return
       if (ctx.ui.confirm) {
-        // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
-        const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null
+        // The one confirm: a bare y deletes, a bare n or Esc keeps; nothing else answers it (Ctrl+Y is redo, never yes).
+        const answer = matches('y', e) ? 'y' : matches('n', e) || e.key === 'Escape' ? 'n' : null
         if (answer) {
           e.preventDefault()
           run('rm-r-folder', { id: ctx.ui.confirm.id, text: answer })
