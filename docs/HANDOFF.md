@@ -14,6 +14,8 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **Still to prove by hand.** Jake presses `open in cowork` on one task from his Windows PC: the `claude://` link is the spec's unproven test (if it does nothing there, the brief is already on the clipboard — report what happened).
 
+**Merge steps (when Jake says yes).** After merging to `main`: **restart `vault-agent` on the PC and reload every open VAULT tab** (the home and any `/classic/` tab). A helper or a tab still running the code from before this branch keeps the old field list and strips `start`, `prompt` and `by` from every copy it writes, so a start date or a saved prompt would vanish within seconds of the next sync. The restarted helper reports `schema: 2` on `/health` (`DOC_SCHEMA` in `src/model/doc.ts`); the browser does not yet refuse a helper on an older schema, because saying so on the status line needs the shared bridge hook (`src/shell/useBridge.ts`), which this slice does not touch.
+
 **Routes.** `/` is the new home (`src/home/`); `/classic/` is the old five-lane board, kept until Jake says kill it. Both read and write the same saved board (`vault:doc`).
 
 **What the home does about sync and notices.** It keeps PC-helper sync running if it was already switched on, but it has one message place (the prompt line's right end). A newer message replaces the last, so the `restore mine` offer is replaced by the next message; the old board at `/classic/` kept it sticky. Export, import, snapshots and the sync switch itself live at `/classic/` until slice 2.

@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { addNode, logEvent } from '../../src/model/doc'
+import { DOC_SCHEMA, addNode, logEvent } from '../../src/model/doc'
 import type { Doc } from '../../src/model/types'
 import { LIVE_SITE_ORIGIN } from '../src/config'
 import { startBridge, type RunningBridge } from '../src/http'
@@ -105,15 +105,15 @@ describe('GET /health', () => {
   it('without the token: open, but only who is there and that a token is needed', async () => {
     const r = await call('GET', '/health', undefined, {}, null)
     expect(r.status).toBe(200)
-    expect(r.body).toEqual({ app: 'vault-agent', version: expect.any(String), authorized: false })
+    expect(r.body).toEqual({ app: 'vault-agent', version: expect.any(String), schema: DOC_SCHEMA, authorized: false })
     const wrong = await call('GET', '/health', undefined, {}, 'nope')
-    expect(wrong.body).toEqual({ app: 'vault-agent', version: expect.any(String), authorized: false })
+    expect(wrong.body).toEqual({ app: 'vault-agent', version: expect.any(String), schema: DOC_SCHEMA, authorized: false })
     expect((await call('GET', '/', undefined, {}, null)).body).toMatchObject({ authorized: false })
   })
 
   it('with the token: the file, savedAt, rev, counts', async () => {
     const h = await call('GET', '/health')
-    expect(h.body).toMatchObject({ app: 'vault-agent', authorized: true, file: fx.store.file, savedAt: T0, rev: 1, nodes: 22, inbox: 0 })
+    expect(h.body).toMatchObject({ app: 'vault-agent', schema: DOC_SCHEMA, authorized: true, file: fx.store.file, savedAt: T0, rev: 1, nodes: 22, inbox: 0 })
   })
 
   it('only GET', async () => {

@@ -604,6 +604,14 @@ export function hitchNote(doc: Doc, id: string, nodeId: number | null): Doc {
 /* ------------------------------------------------------------- validation */
 
 /**
+ * Which fields `sanitizeDoc` keeps, as one number: 1 the Phase 1 board, 2 adds
+ * the new home's `start`, `prompt` and `by`. vault-agent's `/health` reports
+ * it, so a helper started before a field existed can be told apart (a helper
+ * on an older schema strips the newer fields from every copy it writes).
+ */
+export const DOC_SCHEMA = 2
+
+/**
  * Turns anything that claims to be a Doc into one that is safe to render:
  * unknown fields dropped, bad statuses repaired, duplicate ids renumbered,
  * missing parents and cycles broken. Throws only when there is nothing

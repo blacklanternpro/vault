@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addNode,
   claim,
+  DOC_SCHEMA,
   isWaiting,
   addNote,
   boardCards,
@@ -345,6 +346,10 @@ describe('start, prompt and by', () => {
     expect(isWaiting({ ...n, start: '2026-12-11' }, '2026-12-10')).toBe(true)
     expect(isWaiting({ ...n, start: '2026-12-10' }, '2026-12-10')).toBe(false)
     expect(isWaiting({ ...n }, '2026-12-10')).toBe(false)
+  })
+
+  it('DOC_SCHEMA is 2: the schema that keeps start, prompt and by', () => {
+    expect(DOC_SCHEMA).toBe(2)
   })
 
   it('sanitizeDoc keeps a valid start, prompt and by, and drops the rest', () => {
