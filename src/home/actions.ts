@@ -34,7 +34,7 @@ import {
 } from '../model/doc'
 import { nestOrder } from '../model/nest'
 import { findLink, pathOf, withoutLink } from '../model/shell'
-import { exportFileName, exportText, importText, sizeLabel } from '../model/store'
+import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import { keyName, matches, type KeyLike } from './keys'
@@ -65,7 +65,14 @@ import type { Edit, Say, Ui, UiEvent } from './state'
 
 /** `name`: a file's name, with `text` its contents (import-file). */
 export type Target = { id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
-export type Ctx = { doc: Doc; ui: Ui; today: string; now: number }
+export type Ctx = {
+  doc: Doc
+  ui: Ui
+  today: string
+  now: number
+  /** The saved snapshots, newest first; read only when an action asks. */
+  snaps?: () => readonly Backup[]
+}
 export type Outcome = {
   doc?: Doc
   ui?: UiEvent[]
@@ -668,6 +675,21 @@ function importFile(_ctx: Ctx, t: Target): Outcome {
   return { doc, swap: true, say: ok(`read ${name} · ${doc.nodes.length} rows · undo puts yours back`) }
 }
 
+/**
+ * Without words, the sheet that lists the snapshots; with a number (`restore N`,
+ * or Enter on a row) the Nth listed replaces the board as one undo step, yours
+ * going to snapshots first. Anything else changes nothing. VOICE `snapshot-restored`, `no-snapshot`.
+ */
+function snapshots(ctx: Ctx, t: Target): Outcome {
+  if (t.text === undefined) return { ui: [{ type: 'sheet', sheet: { kind: 'snapshots' } }] }
+  const word = t.text.trim()
+  const list = ctx.snaps?.() ?? []
+  const n = /^\d+$/.test(word) ? Number(word) : 0
+  const pick = list[n - 1]
+  if (!pick) return refuse(`no snapshot ${word}. snapshots lists them`)
+  return { doc: pick.doc, swap: true, say: ok(`restored the ${snapStamp(pick.at)} snapshot · undo puts the newer one back`) }
+}
+
 function cowork(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   const card = node && cardOf(ctx.doc, node.id)
@@ -812,6 +834,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
   { id: 'export-file', keys: ['Ctrl+S'], focus: 'all', label: 'export', when: always, run: exportFile },
   { id: 'import-file', keys: ['Ctrl+O'], focus: 'all', label: 'import', when: always, run: importFile },
+  { id: 'snapshots', keys: ['S'], focus: 'any', label: 'snapshots', when: always, run: snapshots },
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
@@ -835,7 +858,6 @@ export const LATER: readonly string[] = [
   'take',
   'drop',
   'export-tree',
-  'snapshots',
   'ls-l',
   'pipe',
   'tail-f',
@@ -844,7 +866,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

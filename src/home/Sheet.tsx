@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { exportText, sizeLabel } from '../model/store'
+import { exportText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
 import { ACTIONS, fileBytes } from './actions'
 import { typed } from './keys'
@@ -52,6 +52,7 @@ function exportSize(doc: Doc): string {
 /** What a settings row says on its right (`vault.json · 184 KB`, `on`), by action id. VOICE `size`. */
 const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
   'export-file': (v) => `vault.json · ${exportSize(v.doc)}`,
+  snapshots: (v) => String(v.snaps().length),
 }
 
 const typing = (el: EventTarget | null) =>
@@ -130,10 +131,22 @@ function Settings() {
   )
 }
 
+/** The saved boards, newest first; Enter on a row puts it back (the board it replaces is snapshotted first). */
+function Snapshots() {
+  const { snaps, run } = useVault()
+  const list = snaps()
+  return (
+    <SheetFrame kind="snapshots" name={SHEET_NAME.snapshots} title="snapshots · one per 10 min · last 30">
+      {list.length ? list.map((b, i) => <SheetRow key={b.at} id={`snap-${i + 1}`} label={`${i + 1}  ${snapStamp(b.at)}`} value={`${b.doc.nodes.length} rows`} onPick={() => run('snapshots', { text: String(i + 1) })} />) : <SheetEmpty />}
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
   settings: Settings,
+  snapshots: Snapshots,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

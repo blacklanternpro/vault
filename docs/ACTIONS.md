@@ -85,7 +85,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | export-tree | print the board as a tree | action | at /classic/ until slice 2 (⋯ → export --tree); then right-click a folder → copy as tree | `E` | any | `export --tree [PATH]` | P2 | no | - | copies the same format paste-tree reads |
 | export-file | export to a file | action | cog → export · type `export` on the prompt line, Enter | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD-HHMM.json` |
 | import-file | import a file | action | cog → import · type `import` on the prompt line, Enter | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save. Yours is snapshotted first; undo puts it back |
-| snapshots | restore a snapshot | action | at /classic/ until slice 2 (⋯ → snapshots); then `snapshots` on the prompt line | `S` | any | `snapshots` | P2 | part | y | `restore N` restores the Nth listed |
+| snapshots | restore a snapshot | action | cog → snapshots · type `snapshots` on the prompt line, Enter | `S` | any | `snapshots` | P2 | part | y | the sheet lists them newest first; Enter restores the row, `restore N` the Nth. The board it replaces is snapshotted first |
 | ls-l | toggle the ls -l columns | action | at /classic/ until slice 2 (top bar `ls -l`); then `ls -l` on the prompt line | `c` | field | `ls -l` | P2 | no | - | Conflict: the prototype used `l`. `c` (call: G4) |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
 | pipe | run a pipe | action | mark rows, then right-click → action | `Space` to mark, then any action key | field | `find -stale \| mv dusted` | P2 | no | y | one undo step. Sources and sinks: see Grammar |

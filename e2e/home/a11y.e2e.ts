@@ -91,6 +91,13 @@ const SCREENS: Screen[] = [
       await expect(page.getByTestId('sheet')).toBeVisible()
     },
   },
+  {
+    name: 'snapshots sheet open',
+    open: async (page) => {
+      await page.keyboard.press('Shift+S')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'snapshots')
+    },
+  },
 ]
 
 async function ready(page: Page) {

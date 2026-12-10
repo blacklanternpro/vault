@@ -4,7 +4,7 @@ import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE } from '../model/dates'
 import { byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
-import { exportText, importText, sizeLabel } from '../model/store'
+import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
 import { ACTIONS, LATER, actionForKey, menuFor, perform, type Ctx } from './actions'
 import { INITIAL_UI, type Ui } from './state'
@@ -551,6 +551,32 @@ describe('export and import a file', () => {
     expect(actionForKey(key('s', { metaKey: true }), ctx())?.id).toBe('export-file')
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('export-file')
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('import-file')
+  })
+})
+
+describe('snapshots', () => {
+  const T1 = NOW - 3_600_000
+  const snaps = () => [
+    { at: NOW - 60_000, doc: seedDoc() },
+    { at: T1, doc: removeNode(seedDoc(), 15) },
+  ]
+  const c = { ...ctx(), snaps }
+  it('opens the sheet; restore N swaps the Nth in, as one step, and says so', () => {
+    expect(perform('snapshots', c).ui).toEqual([{ type: 'sheet', sheet: { kind: 'snapshots' } }])
+    const out = perform('snapshots', c, { text: '2' })
+    expect(out.swap).toBe(true)
+    expect(out.doc!.nodes).toEqual(snaps()[1].doc.nodes)
+    expect(out.say).toEqual({ text: `restored the ${snapStamp(T1)} snapshot · undo puts the newer one back`, code: 0 })
+  })
+  it('a number past the list, or not a number, changes nothing', () => {
+    expect(perform('snapshots', c, { text: '9' })).toEqual({ say: { text: 'no snapshot 9. snapshots lists them', code: 1 } })
+    expect(perform('snapshots', c, { text: '0' }).say).toEqual({ text: 'no snapshot 0. snapshots lists them', code: 1 })
+    expect(perform('snapshots', c, { text: 'mine' }).doc).toBeUndefined()
+    expect(perform('snapshots', ctx(), { text: '1' }).say).toEqual({ text: 'no snapshot 1. snapshots lists them', code: 1 })
+  })
+  it('S opens it from anywhere but a text field; it is not a row action', () => {
+    expect(actionForKey(key('S', { shiftKey: true }), ctx())?.id).toBe('snapshots')
+    expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('snapshots')
   })
 })
 

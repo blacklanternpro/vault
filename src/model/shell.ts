@@ -19,7 +19,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -372,6 +372,7 @@ export const HOME_HELP = [
   'export             write the board to a file',
   'import             read a board file; yours goes to snapshots first',
   'settings           export, import, snapshots, wire',
+  'snapshots          list them · restore N puts the Nth back',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -543,9 +544,14 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'export':
     case 'import':
     case 'settings':
+    case 'snapshots':
       // They take no words. Refused, a search that starts with one (`import contacts`) stays a search.
       if (args.length) return fail(`${word} takes no words`)
-      return calls({ verb: 'do', action: word === 'settings' ? 'settings' : `${word}-file` })
+      return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word })
+    case 'restore':
+      // One whole number, else refused: `restore the old hero` stays a search. (`restore mine` is Task 4's.)
+      if (args.length === 1 && /^\d+$/.test(args[0])) return calls({ verb: 'do', action: 'snapshots', text: args[0] })
+      return fail('restore N — or restore mine')
     case 'clear':
       return { ok: true, text: '', clear: true }
     case 'pwd':

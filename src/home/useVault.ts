@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { markSeen } from '../model/doc'
 import { runShell, type ShellResult } from '../model/shell'
-import { DOC_KEY, load, save, snapshot, subscribe } from '../model/store'
+import { DOC_KEY, backupsStamp, listBackups, load, save, snapshot, subscribe, type Backup } from '../model/store'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
@@ -33,6 +33,8 @@ export type Vault = {
   canRedo: boolean
   /** The latest doc and ui, ahead of the render: for key and drag handlers that must not act on a stale frame. */
   ctx: () => Ctx
+  /** The saved snapshots, newest first, parsed once per `vault:backups:at` value. */
+  snaps: () => readonly Backup[]
   /** What the prompt line reads as (filter, create, command), worked out once per line for every side. */
   reading: Reading
   /** The same reading for the latest line, ahead of the render (for Enter). */
@@ -51,6 +53,24 @@ export function useVault(): Vault {
   const vault = useContext(VaultContext)
   if (!vault) throw new Error('useVault outside <Home>')
   return vault
+}
+
+/**
+ * The snapshots, newest first, parsed once per `vault:backups:at` value (the
+ * newest one's time, which every write of the list moves), so typing
+ * `restore 3` reads them once, not on each key. With no such value the list is
+ * read each time and not kept.
+ */
+let snapsAt: string | null = null
+let snapsList: readonly Backup[] = []
+function snaps(): readonly Backup[] {
+  const at = backupsStamp()
+  if (at === null) return listBackups()
+  if (at !== snapsAt) {
+    snapsList = listBackups()
+    snapsAt = at
+  }
+  return snapsList
 }
 
 /** What the home keeps between visits besides the doc. */
@@ -271,7 +291,7 @@ export function useVaultSession(): Vault {
   /* ------------------------------------------------------------ applying */
 
   const { commit, undo, redo, replace } = history
-  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now() }), [history.ref, today])
+  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps }), [history.ref, today])
 
   /** Puts a doc on the undo stack; true when it changed anything. */
   const put = useCallback(
@@ -401,14 +421,14 @@ export function useVaultSession(): Vault {
   const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
   // Read from the latest ui and doc: the line, the folder and the board are all it depends on.
   const { line, cwd } = ui
-  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd }, today, now: Date.now() }), [readOf, doc, line, cwd, today])
+  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd }, today, now: Date.now(), snaps }), [readOf, doc, line, cwd, today])
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
   // VOICE `held-save`.
   const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
 
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, reading, read, held }),
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held }),
     [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held],
   )
 }

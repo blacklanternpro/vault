@@ -137,8 +137,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
-| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` | a home verb with missing arguments | prompt output | — |
-| no-words | `import takes no words` · `export takes no words` · `settings takes no words` | a home verb that takes nothing (`export`, `import`, `settings`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` | a home verb with missing arguments | prompt output | — |
+| no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` | a home verb that takes nothing (`export`, `import`, `settings`, `snapshots`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
 | preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
@@ -224,6 +224,8 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | prompt line | `Restored the snapshot from …` |
 | snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
+| snapshot-row | `2  21:04 14 Nov · 212 rows` | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
+| no-snapshot | `no snapshot 9. snapshots lists them` | `restore N` past the list, or `0` | prompt line | — |
 | tree-copied | `copied the tree · 42 lines` | `export --tree` / `E` | prompt line | — |
 | brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | prompt line | `Brief copied (24 lines)` |
 | cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | prompt line | — |

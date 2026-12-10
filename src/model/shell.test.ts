@@ -489,7 +489,20 @@ describe('lines that name no row: the registry action to run', () => {
     }
     expect(home('import ').call).toEqual({ verb: 'do', action: 'import-file' })
   })
+  it('snapshots lists them; restore N restores the Nth; both refuse anything else', () => {
+    expect(home('snapshots').call).toEqual({ verb: 'do', action: 'snapshots' })
+    expect(home('restore 2').call).toEqual({ verb: 'do', action: 'snapshots', text: '2' })
+    expect(home('restore').text).toBe('restore N — or restore mine')
+    expect(home('restore')).toMatchObject({ ok: false, code: 1 })
+    expect(home('snapshots all')).toMatchObject({ ok: false, code: 1, text: 'snapshots takes no words' })
+    for (const l of ['restore mine', 'restore the old hero', 'restore 2 3', 'restore 1.5', 'restore -1']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1, text: 'restore N — or restore mine' })
+      expect(home(l).call, l).toBeUndefined()
+    }
+  })
   it('the old board never learns them', () => {
+    expect(runShell('snapshots', top()).code).toBe(127)
+    expect(runShell('restore 1', top()).code).toBe(127)
     expect(runShell('export', top()).code).toBe(127)
     expect(runShell('import', top()).code).toBe(127)
     expect(runShell('settings', top()).code).toBe(127)

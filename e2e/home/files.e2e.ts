@@ -73,3 +73,40 @@ test('while the delete confirm is up, Ctrl+S, Ctrl+O and Ctrl+K wait: neither th
   expect(asked).toBe(0)
   await expect(row(page, 2)).toBeVisible()
 })
+
+test('S lists the snapshots; Enter restores one as one undo step', async ({ page, context }) => {
+  // A snapshot an hour old, without PHONE APP (31), planted once per tab after the board is.
+  const old = sample()
+  old.nodes = old.nodes.filter((n) => n.id !== 31)
+  await context.addInitScript(
+    ({ list }) => {
+      if (sessionStorage.getItem('e2e:snaps')) return
+      sessionStorage.setItem('e2e:snaps', '1')
+      localStorage.setItem('vault:backups', JSON.stringify(list))
+    },
+    { list: [{ at: Date.now() - 3_600_000, doc: old }] },
+  )
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  await expect(row(page, 31)).toBeVisible()
+
+  // Loading snapshotted the board as it is: that is row 1, the planted one row 2.
+  await page.keyboard.press('Shift+S')
+  await expect(sheet(page)).toContainText('snapshots · one per 10 min · last 30')
+  await expect(sheet(page)).toHaveAttribute('data-sheet', 'snapshots')
+  await expect(page.getByTestId('sheet-snap-1')).toContainText('31 rows')
+  await expect(page.getByTestId('sheet-snap-2')).toContainText('30 rows')
+
+  await page.keyboard.press('j')
+  await page.keyboard.press('Enter')
+  await expect(say(page)).toHaveText(/^restored the \d\d:\d\d \d{1,2} [A-Z][a-z]{2} snapshot · undo puts the newer one back$/)
+  await expect(row(page, 31)).toHaveCount(0)
+  await expect(sheet(page)).toHaveCount(0)
+
+  await page.keyboard.press('Control+z')
+  await expect(row(page, 31)).toBeVisible()
+
+  await page.evaluate(() => window.__vault!.exec('restore 9'))
+  await expect(say(page)).toHaveText('no snapshot 9. snapshots lists them')
+  await expect(row(page, 31)).toBeVisible()
+})

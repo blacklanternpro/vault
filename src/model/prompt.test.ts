@@ -64,6 +64,19 @@ describe('readLine', () => {
     expect(read('import zzq', seedDoc())).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
     expect(read(':import contacts')).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
   })
+  it('restore with words that are not a number stays a search when they match rows', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'site', status: 'none', parent: null },
+        { id: 2, title: 'restore old hero', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    expect(read('restore old')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(read('restore zzq', seedDoc())).toEqual({ kind: 'command', ok: false, hint: 'restore N — or restore mine' })
+    expect(read('restore 2', seedDoc())).toMatchObject({ kind: 'command', ok: true })
+  })
   it('a call with nothing to say previews as the line itself', () => {
     expect(readLine('export', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
     expect(readLine(':import', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })

@@ -47,6 +47,15 @@ function storage(): Storage | null {
   }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/** A snapshot's time as VOICE writes it: `21:04 14 Nov` — 24-hour, local; the month is spelled out here, never read from the browser's locale. */
+export function snapStamp(at: number): string {
+  const d = new Date(at)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
 function stamp(at: number): string {
   return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -89,6 +98,15 @@ export function listBackups(): Backup[] {
 
 /** Newest snapshot time, kept under its own tiny key so the every-save check never parses the snapshots. */
 const BACKUP_AT_KEY = 'vault:backups:at'
+
+/** What the newest snapshot's time was last written as (`vault:backups:at`), or null: the key a cache of the list can hang on. */
+export function backupsStamp(): string | null {
+  try {
+    return storage()?.getItem(BACKUP_AT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
 
 function latestSnapshotAt(s: Storage): number | null {
   const at = Number(s.getItem(BACKUP_AT_KEY))

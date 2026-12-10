@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, byId, setNoteText, addNote } from './doc'
 import { parseLegacy } from './legacy'
-import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapshot } from './store'
+import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapStamp, snapshot } from './store'
 import { seedDoc } from './seed'
 
 const TRICKY = [
@@ -112,6 +112,14 @@ describe('sizeLabel', () => {
   it('KB rounded up, from 0; MB to one place from 1 MiB', () => {
     expect([0, 1023, 188_416, 5 * 1024 * 1024].map(sizeLabel)).toEqual(['0 KB', '1 KB', '184 KB', '5.0 MB'])
     expect([1, 1024, 1025, 1024 * 1024 - 1, 1024 * 1024].map(sizeLabel)).toEqual(['1 KB', '1 KB', '2 KB', '1024 KB', '1.0 MB'])
+  })
+})
+
+describe('snapStamp', () => {
+  it('24-hour local time, the day and the month spelled out here, not read from the browser', () => {
+    expect(snapStamp(new Date(2026, 10, 14, 21, 4).getTime())).toBe('21:04 14 Nov')
+    expect(snapStamp(new Date(2026, 0, 1, 0, 5).getTime())).toBe('00:05 1 Jan')
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((m) => snapStamp(new Date(2026, m, 9, 9, 9).getTime()).split(' ')[2])).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
   })
 })
 
