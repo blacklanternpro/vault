@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Rewritten 18 Nov 2026 for the tree-first home. Source of truth for scope: the plan, "VAULT — Phase 2 build plan" (https://claude.ai/artifact/RG53xfnrCoBXJaKAEqmA73). Rules: [`docs/LANGUAGE.md`](docs/LANGUAGE.md). Values: [`DESIGN.md`](DESIGN.md). Strings: [`docs/VOICE.md`](docs/VOICE.md). Actions: [`docs/ACTIONS.md`](docs/ACTIONS.md). Where things are: [`docs/HANDOFF.md`](docs/HANDOFF.md).
+Rewritten 18 Nov 2026, then brought in line on 10 Dec with the approved core design ([`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md)): the home is a spine, a directory and a board, not a tree with a pivot. Source of truth for scope: that design and the new-home plan ([`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md)); the older "VAULT — Phase 2 build plan" (https://claude.ai/artifact/RG53xfnrCoBXJaKAEqmA73) still holds for phases 3 and 4. Rules: [`docs/LANGUAGE.md`](docs/LANGUAGE.md). Values: [`DESIGN.md`](DESIGN.md). Strings: [`docs/VOICE.md`](docs/VOICE.md). Actions: [`docs/ACTIONS.md`](docs/ACTIONS.md). Where things are: [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ## Platform
 
@@ -16,17 +16,17 @@ One person: Jake, who runs BAD FORM, a solo design-and-build studio — plus eve
 
 **VAULT is one person's ledger that Jake and every Claude write to.** Today it is a good board in one browser on one PC. Phase 2 makes it the one place work lives: Jake drives it with the mouse, the keys or a line of shell; Claude files into it from any chat with "vault it".
 
-The daily sit-down: open the tree, see what's live, start one thing, finish one thing, file what Claude sent, leave. Not a status meeting, not a month view.
+The daily sit-down: open the board, see what's live, start one thing, finish one thing, file what Claude sent, leave. Not a status meeting, not a month view.
 
 ## The surface
 
-1. **Home is the tree.** The directory, full height: folders (`r1i/`), tasks, subtasks (`[ ]`/`[x]`), with `ls -l` columns — status, progress (`2/5`), due (`fri`, `3d late`). A reverse-video cursor with `_`. Rows drag like files: onto a folder, above a row, onto the status rail beside the tree.
-2. **The board is a pivot** (`v`): the same rows turned into cards, morphing there and back. Three live lanes — PENDING, R&D, ACTIVE. **ACTIVE has a cap of 3, as a nudge**: a fourth still goes in, the head shows `4/3` in red and the line says `no. finish something.`; `ulimit active 0` turns it off, `ulimit active 5` raises it. **DONE is a chute** that feeds a `done today` counter. **DUSTED is `.dusted/`**, a hidden folder at the foot of each folder (`ls -a` shows it).
-3. **The drawer docks beside the tree** as a live preview of the row under the cursor, and slides over the board's edge on the board. It holds the next action, left-off note, due, description, subtasks, links, the handoff (brief out, report in, session clock) and the trail.
-4. **`inbox/`** sits at the top of the tree: captured lines, **drafts** (a pasted or pushed tree, editable, dashed until filed — drag it onto a folder or press `m`) and **proposals** (Claude's automatic writes, `y` takes, `n` drops).
+1. **Home is three columns.** A 52px icon spine, the directory and the card board, with the prompt line along the foot. **It opens with the board open and the directory tucked** at 300px; clicking the tucked side swaps them. There is no toggle. The directory is all mono: `~/`, folders, tasks and subtasks branching sideways, a reverse-video cursor with `_`, the path to it drawn heavier. It is a full editor, tucked or open. Rows drag like files: onto a folder, above a row, onto a tucked pile or the done slot.
+2. **The board** has three live lanes — PENDING, R&D, ACTIVE — grouped by project, and a sunken **DONE** chute with today's count. **ACTIVE has a cap of 3, as a nudge**: a fourth still goes in, the head shows `4 of 3` in red and the line says `no. finish something.`. Tucked, the board shows ACTIVE as slim cards, R&D and pending as piles, done as a slot. Click a folder name, or `cd r1i`, and the board shows only that project. **DUSTED is `.dusted/`**, a hidden folder per folder (the spine's dusted button shows it).
+3. **The task card slides over the board** from the right, from either side. It holds the next action, left-off note, due and start dates, description, subtasks, links, the saved prompt, the Cowork button and the trail.
+4. **`inbox/`** sits at the top of the directory: captured lines, **drafts** (a pasted or pushed tree, editable, dashed until filed — drag it onto a folder or press `m`) and **proposals** (Claude's automatic writes, `y` takes, `n` drops).
 5. **Paste a tree.** Paste any indented list, checklist or `tree` output and it becomes a draft in `inbox/`. `export --tree` prints the board back the same way — also the fallback for any Claude without the connector.
-6. **The shell and the palette** run one grammar: `ls -l`, `mv`, `rm -r`, `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero`, pipes (`grep hero | done`), `tail -f`, `man`. Plain words search; a verb runs; nothing creates without showing the line first.
-7. **Tonight** (three at most), **since last time**, the **weekly review** (`what actually happened`), dust and rot, night mode — carried over from today's board into the new home.
+6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do. Pipes, `tail -f` and the rest of the grammar wait for slice 2 (still at `/classic/`).
+7. **Tonight** (three at most) is in the new home. **Since last time**, the **weekly review** (`what actually happened`), dust and rot, and night mode come over in later slices and Phase 4.
 
 ## The Wire (what it is, not how it's built)
 
@@ -51,14 +51,14 @@ The daily sit-down: open the tree, see what's live, start one thing, finish one 
 1. **Three ways in.** Every action has a mouse path, a key and a command (`docs/ACTIONS.md`); a test checks the table so none goes missing.
 2. **The mouse teaches the keys.** Hover shows what a row can do; right-click lists every action with its key. Nobody needs a key; everyone learns them.
 3. **Nothing is scary.** Esc backs out one level, Ctrl+Z undoes anything, and nothing asks "are you sure" except `rm -r` on a folder with things in it.
-4. **Speed budget.** Keypress to paint under 50 ms, the pivot at 60 fps on a 1,000-item board, measured on every push.
+4. **Speed budget.** Keypress to paint under 50 ms, the swap at 60 fps on a 1,000-item board, measured on every push.
 5. **The first five minutes.** Make a folder, add three tasks, start one, finish one, file a push — timed by an agent each phase, and by Jake on the preview.
 
 Anything that fails the §0 test in `docs/LANGUAGE.md` or the speed budget gets cut, not argued for.
 
 ## Positioning
 
-The category standard played straight — the craft of Linear, Things and Height — with unix ideas played straight as the grammar: the directory is the way the tool thinks, not a skin. Character comes from who wrote it (sans vs mono), raw seams (real state, not reassurance) and a voice rationed to one line a screen. No costume.
+The category standard played straight — the craft of Linear, Things and Height — with unix ideas played straight as the grammar: the directory is the way the tool thinks, not a skin. Character comes from who wrote it (blue is Claude's), raw seams (real state, not reassurance) and a voice rationed to one line a screen. No costume.
 
 ## Operating Context
 
@@ -70,7 +70,7 @@ The category standard played straight — the craft of Linear, Things and Height
 
 ## Capabilities and Constraints
 
-**In:** everything under "The surface", "The Wire" and "The bar" above, and the second wave (Phase 4): symlinks for blockers (`ln`), `crontab` in a `cron/` folder, receipts, `ulimit`, rot (grey at two weeks, a `░` edge at four, the review asks to bury at eight), `log` and `blame`, a fourteen-day pulse sparkline in the top bar (`▁▂▅▇▅▂`, one line, not a dashboard), `man` pages.
+**In:** everything under "The surface", "The Wire" and "The bar" above, and the second wave (Phase 4): symlinks for blockers (`ln`), `crontab` in a `cron/` folder, receipts, `ulimit`, rot (grey at two weeks, a `░` edge at four, the review asks to bury at eight), `log` and `blame`, a fourteen-day pulse sparkline (`▁▂▅▇▅▂`, one line, not a dashboard; there is no top bar to put it in, so Phase 4 places it), `man` pages.
 
 **Parked, on purpose:**
 - A tree-only PWA (after Phase 4).
@@ -81,7 +81,7 @@ The category standard played straight — the craft of Linear, Things and Height
 - Assignees, avatars, teams, presence, mentions, "shared with".
 - Estimates, story points, velocity, burndown, KPI rows.
 - **Progress bars.** The one form of progress is the text `2/5` in the `ls -l` progress column and on a card's meta line. It is a count, not a bar, and it never grows a fill, a ring or a percentage.
-- Dashboards. The pulse is one line of characters in the top bar.
+- Dashboards. The pulse is one line of characters.
 - A settings app. Settings are commands: `theme`, `ulimit`, `wire`.
 - A calendar or month view; month-as-OS; DateBlocks.
 - CRDT; a database.
@@ -89,14 +89,14 @@ The category standard played straight — the craft of Linear, Things and Height
 - Demo fluff: `BUY MILK`, lorem, fake data on a real surface.
 - Every dead world in `docs/LANGUAGE.md` §14.
 
-**Overturned at Jake's request (no longer vetoed):** a second input (there is a shell prompt and a Ctrl+K palette, one grammar), pointer-first / no typed commands (now three ways in), FIND that only searches (the palette may run commands, visibly), no backend / accounts / cloud (the Wire, one login, a switch), the five-lane board, "two languages must not share chrome", a PWA ever (parked for after Phase 4).
+**Overturned at Jake's request (no longer vetoed):** the tree as home with a toggle (the core design: the board opens, the tucked side swaps), one accent only (blue Claude, red late, green active, purple r&d, yellow search marks), status told by weight alone (status words keep their colours), a second input (there is one prompt line, reached by `/`, `:` or Ctrl+K: one input, one grammar), pointer-first / no typed commands (now three ways in), FIND that only searches (the palette may run commands, visibly), no backend / accounts / cloud (the Wire, one login, a switch), the five-lane board, "two languages must not share chrome", a PWA ever (parked for after Phase 4).
 
 ## Phase status
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 (now) | G1 merge, not overwrite · G3 lock the PC bridge · G6 tests that run themselves (CI on every push) · G4 this law · W0 the Wire spike | in progress, on branches; nothing merges to `main` without Jake's yes |
-| 2 | The new home, in new files beside the old screen: H1 the tree · H2 pivot and board · H3 the pane · H4 commands · H5 the drop. The old board moves to `/classic` | next |
+| 2 | The new home, in new files beside the old screen. **Slice 1** (the plan `2026-12-10-new-home.md`): the spine, directory, board, swap, prompt line, task card, start date, saved prompt and Cowork button. Slice 2 brings back the rest from `/classic/`. The old board is already at `/classic/` | slice 1 in build on `phase2/*` branches |
 | 3 | The Wire: W1 home (`/api/doc`, Blob, login) · W2 door (`/api/mcp`, push/capture/status) · W3 board side (the switch, proposals, signed trail), then the skill, Project routes, hooks, the morning line | |
 | 4 | Salt: the voice sheet everywhere, the deletion pass (the stylesheet ends smaller), then the second-wave tricks | |
 
@@ -105,7 +105,7 @@ The category standard played straight — the craft of Linear, Things and Height
 ## Brand Commitments
 
 - Maker: **BAD FORM**. Product: **VAULT**, wordmark `VAULT_`. BLACK LANTERN is dead.
-- The light field, one blue, three faces with one job each, characters for icons.
+- The light field, five signal colours with one job each (blue Claude, red late, green active, purple r&d, yellow search marks), three faces with one job each, characters for icons (the spine is the exception).
 - Voice: lower-case machine, plain about state, one line of attitude per screen, never about lost data. Empty is `_`.
 - No customer logos, testimonials or pricing. Don't invent them.
 
@@ -119,17 +119,17 @@ The category standard played straight — the craft of Linear, Things and Height
 ## Product Principles
 
 1. One graph, one set of rows, two arrangements. No second model.
-2. The tree is home; the board is a lens on it.
+2. Two sides, one open and one tucked; the board is where you land.
 3. Three ways in, one grammar. The mouse teaches the keys.
 4. Everything storable, everything undoable, nothing scary.
-5. Who wrote it shows in the face. Real state over reassurance.
+5. Who wrote it shows in blue. Real state over reassurance.
 6. Local-first; the Wire is a switch. Claude proposes, Jake disposes.
 7. Fast enough to never think about it.
 
 ## Accessibility & Inclusion
 
-- Keyboard: every action has a key (`docs/ACTIONS.md`); single keys act only with the tree, board or drawer focused, never in a text field; Esc backs out one level; Ctrl+Z undoes anything. Tab and Shift+Tab are captured by the tree for indent/outdent; Esc then Tab leaves it.
-- Contrast is a floor: a word holds 4.5:1 on the ground, the surface and the wash; a meaningful mark holds 3:1; the tint never carries a word (values and ratios in `DESIGN.md`).
+- Keyboard: every action has a key (`docs/ACTIONS.md`); single keys act only with the directory, board or task card focused, never in a text field; Esc backs out one level; Ctrl+Z undoes anything. Tab and Shift+Tab are captured by the directory for indent/outdent; Esc then Tab leaves it.
+- Contrast is a floor: a word holds 4.5:1 on the ground it is set on (the field, a sheet, the dark strips); a meaningful mark holds 3:1; `line` never carries a word (values and ratios in `DESIGN.md`).
 - Screen readers get full sentences (`aria-label="Delete SITE REDESIGN"`); the terse voice is for what is drawn.
-- `prefers-reduced-motion` holds every animation, the pivot and the caret blink to nothing; the same change arrives instantly.
-- Phase 1 (G6) adds an automated accessibility check and a test below 1200px.
+- `prefers-reduced-motion` holds every animation, the swap and the caret blink to nothing; the same change arrives instantly.
+- `e2e/a11y.e2e.ts` checks the old board and `e2e/home/a11y.e2e.ts` the home (axe on both faces, with the task card and the menu open, and a keyboard-only walk through spine, directory, board and prompt line). The home has no baseline of known debts: it starts clean.
