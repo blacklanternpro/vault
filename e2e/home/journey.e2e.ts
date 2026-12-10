@@ -46,7 +46,7 @@ test('the first five minutes: mouse, keys, undo and reload', async ({ page }) =>
   // 2. The tucked directory's ground opens it; a folder, a task with sigils, a subtask, all by keys.
   await clickGround(page, 'dir')
   await expect(home).toHaveAttribute('data-face', 'tree')
-  await page.keyboard.press('N')
+  await page.keyboard.press('Shift+N')
   await page.getByTestId('field').fill('acme')
   await page.keyboard.press('Enter')
   const acme = await rowId(page, 'acme')

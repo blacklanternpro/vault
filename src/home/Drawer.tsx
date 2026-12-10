@@ -5,6 +5,7 @@ import { dueWord } from '../model/dates'
 import { byId, cardOf, linesOf, projectOf, trailOf } from '../model/doc'
 import { MAX_PROMPT, type Node } from '../model/types'
 import type { Edit } from './state'
+import { typed } from './keys'
 import { useVault } from './useVault'
 import './drawer.css'
 
@@ -504,7 +505,7 @@ function Long(p: LongProps) {
 }
 
 /** The keys that delete, unmodified: in the card they act only on the focused line. */
-const destroys = (e: KeyboardEvent) => (e.key === 'x' || e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey
+const destroys = (e: KeyboardEvent) => (typed(e) === 'x' || e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey
 
 /** One subtask line: the same row as in the directory, ticked, deleted and added through the registry. */
 function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number; cursor: boolean; run: (id: string, t?: { id: number }) => void; drop: () => void }) {
@@ -513,6 +514,13 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
     <li
       className="dw-line"
       onKeyDown={(e) => {
+        // `d` on a focused line ticks that line, as `x` deletes it: keys in the card act on the focused line.
+        if (typed(e) === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault()
+          e.stopPropagation()
+          run('tick', { id: line.id })
+          return
+        }
         // `x` `Delete` `Backspace` on a focused line delete that line, never the open task.
         if (!destroys(e)) return
         e.preventDefault()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matches } from './keys'
+import { matches, typed } from './keys'
 
 const k = (key: string, mods: { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}) => ({
   key,
@@ -61,5 +61,26 @@ describe('matches', () => {
     expect(matches('ContextMenu', k('ContextMenu'))).toBe(true)
     expect(matches('Home', k('Home'))).toBe(true)
     expect(matches('Enter', k('Enter', { shiftKey: true }))).toBe(false)
+  })
+})
+
+describe('CapsLock never flips a key', () => {
+  it('a letter is cased by Shift alone', () => {
+    // CapsLock on, no Shift: the browser says `D`, the key is still `d`.
+    expect(matches('d', k('D'))).toBe(true)
+    expect(matches('D', k('D'))).toBe(false)
+    expect(matches('c', k('C'))).toBe(true)
+    expect(matches('C', k('C'))).toBe(false)
+    // CapsLock on, with Shift: the browser says `d`, the key is `D`.
+    expect(matches('D', k('d', { shiftKey: true }))).toBe(true)
+    expect(matches('d', k('d', { shiftKey: true }))).toBe(false)
+    expect(typed(k('G'))).toBe('g')
+    expect(typed(k('g', { shiftKey: true }))).toBe('G')
+  })
+  it('keys that are not letters are as typed', () => {
+    expect(typed(k('+', { shiftKey: true }))).toBe('+')
+    expect(matches('+', k('+', { shiftKey: true }))).toBe(true)
+    expect(matches('!', k('!', { shiftKey: true }))).toBe(true)
+    expect(matches('?', k('?', { shiftKey: true }))).toBe(true)
   })
 })

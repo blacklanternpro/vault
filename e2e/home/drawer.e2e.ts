@@ -337,3 +337,14 @@ test('a reload while typing in the prompt or the description keeps what was type
   await card(page, 4).click()
   await expect(page.getByTestId('drawer-body')).toHaveValue('the body too')
 })
+
+test('d on a focused subtask line ticks that line, never the open task', async ({ page }) => {
+  await page.goto('/')
+  await card(page, 4).click()
+  await page.getByTestId('drawer-tick-8').focus()
+  await page.keyboard.press('d')
+  await expect(page.getByTestId('drawer-tick-8')).toHaveAttribute('aria-checked', 'true')
+  await expect(card(page, 4)).toBeVisible()
+  const status = await page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; status: string }>).find((n) => n.id === 4)!.status)
+  expect(status).toBe('active')
+})

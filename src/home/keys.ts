@@ -7,6 +7,8 @@
  *   - A named key (`Enter`, `Tab`, `F2`, an arrow) fires only with exactly the
  *     modifiers written, so `Tab` is not `Shift+Tab`.
  *   - `Ctrl+` means Ctrl or Cmd.
+ *   - A letter's case is Shift's, never CapsLock's: with CapsLock on, `d` is
+ *     still done (not `D`, dust) and `c` never opens Cowork as `C`.
  */
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>
@@ -26,6 +28,12 @@ export function keyName(written: string): string {
   return NAMES[written] ?? written
 }
 
+/** The key as pressed, a letter cased by Shift alone (CapsLock flips e.key, not the meaning). */
+export function typed(e: Pick<KeyboardEvent, 'key' | 'shiftKey'>): string {
+  if (!/^\p{L}$/u.test(e.key)) return e.key
+  return e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()
+}
+
 /** Does this key event match a key as ACTIONS.md writes it? */
 export function matches(key: string, e: KeyLike): boolean {
   const parts = key.length > 1 && key.includes('+') ? key.split('+') : [key]
@@ -37,7 +45,7 @@ export function matches(key: string, e: KeyLike): boolean {
   if (mods.has('Alt') !== e.altKey) return false
 
   const printable = want.length === 1 && want !== ' '
-  if (printable && mods.size === 0) return e.key === want
+  if (printable && mods.size === 0) return typed(e) === want
   if (mods.has('Shift') !== e.shiftKey) return false
   return printable ? e.key.toLowerCase() === want.toLowerCase() : e.key === want
 }
