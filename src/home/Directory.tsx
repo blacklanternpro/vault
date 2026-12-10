@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
+import { dueWord } from '../model/dates'
 import { pathTo } from '../model/nest'
 import { readLine } from '../model/prompt'
 import type { Doc, Lane, Node } from '../model/types'
@@ -17,19 +18,6 @@ import './directory.css'
  * drops, and new or renamed lines are typed in place. Tucked beside the board
  * it keeps folders and task names; the subtasks fold away.
  */
-
-const WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-const MONTH = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-
-/** VOICE late-today: `today` · `tmrw` · `fri` within a week · `12 dec` past that. */
-function dayWord(iso: string, now: Date): string {
-  const days = daysUntil(iso, now)
-  if (days === 0) return 'today'
-  if (days === 1) return 'tmrw'
-  const d = dateOf(iso)
-  if (days > 1 && days < 7) return WEEKDAY[d.getDay()]
-  return `${d.getDate()} ${MONTH[d.getMonth()]}`
-}
 
 const STATUS: Partial<Record<Lane, [string, Tone]>> = {
   pending: ['pending', 'quiet'],
@@ -70,11 +58,11 @@ function rowOf({ t, node, kind }: Shape) {
     const prog = progressOf(doc, node.id)
     if (card && prog.total) parts.push(`${prog.done}/${prog.total}`)
     if (node.due && !done) {
-      if (daysUntil(node.due, now) < 0) late = `${-daysUntil(node.due, now)}d late`
-      else parts.push(`!${dayWord(node.due, now)}`)
+      if (daysUntil(node.due, now) < 0) late = dueWord(node.due, now)
+      else parts.push(`!${dueWord(node.due, now)}`)
     }
     if (node.urgent) parts.push('^')
-    if (node.start && isWaiting(node, today)) parts.push(`waits till ${dayWord(node.start, now)}`)
+    if (node.start && isWaiting(node, today)) parts.push(`waits till ${dueWord(node.start, now)}`)
   }
   const status = card && node.status !== 'none' ? STATUS[node.status] : undefined
   const edit = ui.edit
@@ -325,7 +313,7 @@ export function Directory() {
             )}
           </div>
         </div>
-      <button type="button" className="ground" aria-label="open the directory" onClick={() => send({ type: 'face', face: 'tree' })} />
+      <button type="button" className="ground" aria-label="Open the directory" onClick={() => send({ type: 'face', face: 'tree' })} />
     </section>
   )
 }

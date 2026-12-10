@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOT_A_DATE, parseDate } from './dates'
+import { NOT_A_DATE, dueWord, parseDate } from './dates'
 
 // A Thursday, late at night: local getters must not slip a day.
 const now = new Date('2026-12-10T22:00:00')
@@ -36,5 +36,26 @@ describe('parseDate', () => {
 
   it('has a hint that names the accepted forms', () => {
     expect(NOT_A_DATE).toBe('not a date. try fri, tmrw, +3d, 2026-12-05')
+  })
+})
+
+describe('dueWord: the one due word for the directory and the board', () => {
+  it('reads late, today and tomorrow', () => {
+    expect(dueWord('2026-12-08', now)).toBe('2d late')
+    expect(dueWord('2026-12-09', now)).toBe('1d late')
+    expect(dueWord('2026-12-10', now)).toBe('today')
+    expect(dueWord('2026-12-11', now)).toBe('tmrw')
+  })
+
+  it('names the weekday from 2 to 6 days out', () => {
+    expect(dueWord('2026-12-12', now)).toBe('sat')
+    expect(dueWord('2026-12-16', now)).toBe('wed')
+  })
+
+  it('gives day and month, lower-case, from a week out; the year only when it is not this one', () => {
+    expect(dueWord('2026-12-17', now)).toBe('17 dec')
+    expect(dueWord('2026-12-19', now)).toBe('19 dec')
+    expect(dueWord('2027-01-09', now)).toBe('9 jan 2027')
+    expect(dueWord('2027-12-19', now)).toBe('19 dec 2027')
   })
 })

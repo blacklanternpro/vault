@@ -70,6 +70,7 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | cap | `2 of 3` · `4 of 3` (red) | ACTIVE head and rail slot | lane head, rail | — |
 | free | `free` | an open ACTIVE slot (fewer than three) | ACTIVE head, under the cards | — |
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
+| loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
 | inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
 | tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | status line, right edge, ink-3 *(call: G4)* | — |
@@ -235,7 +236,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | grey | `untouched 15d` | two weeks (tooltip only) | row hover | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
-| late-today | `today` · `tmrw` · `fri` · `21 Nov` | due column words: weekday within a week, else day and month as in `left to rot since 2 Oct` (never MM.DD) *(call: G4)* | due column, card | `Fri 7 Nov` / `11.20` |
+| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | due column, card chip | `Fri 7 Nov` / `11.20` |
 
 ---
 
@@ -272,8 +273,8 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
 | spine: old board (link to `/classic/`) | `Open the old board` | same |
-| tucked directory's ground | `Open the directory` | `open the directory` |
-| tucked board's ground | `Open the board` | `open the board` |
+| tucked directory's ground | `Open the directory` | same |
+| tucked board's ground | `Open the board` | same |
 | directory pane | `Directory` | same |
 | board pane | `Board` | same |
 | new-folder field | `New folder name` | same |

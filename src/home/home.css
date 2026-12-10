@@ -69,7 +69,9 @@ body {
   gap: 6px;
 }
 
-.spine-top {
+/* `.home` in front: `.home button` (colour: inherit) must not win over these. */
+.home .spine-top {
+  flex: none;
   width: 30px;
   height: 30px;
   margin: 3px 0 13px;
@@ -84,7 +86,8 @@ body {
   justify-content: center;
 }
 
-.spine-btn {
+.home .spine-btn {
+  flex: none;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -98,8 +101,15 @@ body {
   transition: color 0.15s, background 0.15s;
 }
 
-.spine-btn:hover {
+.home .spine-btn:hover,
+.home .spine-btn[data-on],
+.home:has([data-testid='prompt-input']:focus) [data-to='find'],
+.home:has([data-place='inbox']:focus) [data-to='inbox'],
+.home:has([data-place='tonight']:focus) [data-to='tonight'] {
   color: #ffffff;
+}
+
+.home .spine-btn:hover {
   background: #25282f;
 }
 

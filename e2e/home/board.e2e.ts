@@ -175,6 +175,109 @@ test.describe('the board, open', () => {
   })
 })
 
+test.describe('the board, fix wave', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('a loose card reads as the mock: ink outline, its path above, the name as typed, pulled out of its task', async ({ page }) => {
+    await page.goto('/')
+    const loose = card(page, 7)
+    await expect(loose).toHaveAttribute('data-card', '7')
+    await expect(loose).toContainText('r1i/network map/')
+    await expect(loose).toContainText('hi-fi mockups')
+    await expect(loose).toContainText('pulled out of its task')
+    const look = await loose.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const name = getComputedStyle(el.querySelector('.bk-name')!)
+      return { color: s.borderTopColor, ring: s.boxShadow.startsWith('rgb(22, 24, 29) 0px 0px 0px 1px'), transform: name.textTransform }
+    })
+    // The mock's outline: a 1px ink border with a 1px ink ring round it.
+    expect(look).toEqual({ color: 'rgb(22, 24, 29)', ring: true, transform: 'none' })
+  })
+
+  test('the connector stays on the card edges while a card is lifted, and two level cards get an S-curve', async ({ page }) => {
+    await page.goto('/')
+    const path = page.locator('[data-testid="wires"] path')
+    const read = async () => {
+      await expect(path).toHaveCount(1)
+      return (await path.getAttribute('d'))!.match(/-?[\d.]+/g)!.map(Number)
+    }
+    // NETWORK MAP (active) and hi-fi mockups (r&d) both sit first in their folder group: level, in neighbouring lanes.
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    const rest = await read()
+    const [ax, ay] = rest
+    const [bx, by] = rest.slice(-2)
+    expect(Math.abs(ax - bx)).toBeGreaterThan(20)
+    // Not a flat dash: the ends sit at different heights, a gentle S.
+    expect(Math.abs(ay - by)).toBeGreaterThan(10)
+
+    // Measured while NETWORK MAP is lifted by hover, the line is the same.
+    await hook(page, (v) => v.send({ type: 'cursor', id: null }))
+    await expect(path).toHaveCount(0)
+    await card(page, 4).hover()
+    await expect(card(page, 4)).toHaveAttribute('data-hot', '1')
+    await page.waitForTimeout(400)
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    expect(await read()).toEqual(rest)
+  })
+
+  test('the lane field keeps what was typed on blur, and closes when empty', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.exec('cd vault'))
+    await page.getByTestId('ghost-rnd').click()
+    await page.getByTestId('lane-field').fill('BRAND KIT')
+    await page.getByTestId('board').locator('.bk-sh').click()
+    await expect(page.getByTestId('lane-field')).toHaveCount(0)
+    await expect(lane(page, 'rnd')).toContainText('BRAND KIT')
+
+    await page.getByTestId('ghost-pending').click()
+    await expect(page.getByTestId('lane-field')).toBeVisible()
+    await page.getByTestId('board').locator('.bk-sh').click()
+    await expect(page.getByTestId('lane-field')).toHaveCount(0)
+    await expect(page.getByTestId('ghost-pending')).toBeVisible()
+  })
+
+  test('the done chute runs the height of the tallest lane, at least 396px', async ({ page }) => {
+    await page.goto('/')
+    const h = async () => (await page.getByTestId('chute').boundingBox())!.height
+    const tray = async (l: string) => (await page.getByTestId(`tray-${l}`).boundingBox())!.height
+    expect(await h()).toBeGreaterThanOrEqual(396)
+    const tallest = Math.max(await tray('pending'), await tray('rnd'), await tray('active'))
+    expect(Math.abs((await h()) - Math.max(396, tallest))).toBeLessThan(2)
+    // Make pending much taller: the chute follows.
+    for (const name of ['A', 'B', 'C', 'D']) await hook(page, new Function('v', `v.exec('cd vault'); v.exec('touch ${name}')`) as never)
+    await hook(page, (v) => v.exec('cd ~'))
+    await expect.poll(async () => Math.round((await h()) - (await tray('pending')))).toBe(0)
+  })
+
+  test('one due word on both sides, lower-case: the card chip and the directory row agree', async ({ page }) => {
+    await page.goto('/')
+    // TENANT PORTAL 20 is due in 9 days: day and month (and the year only past new year).
+    const chip = (await card(page, 20).locator('.bk-chip').textContent())!
+    expect(chip).toMatch(/^\d{1,2} [a-z]{3}( \d{4})?$/)
+    await expect(page.getByTestId('row-20')).toContainText(`!${chip}`)
+    await expect(card(page, 14).locator('.bk-chip')).toHaveText('2d late')
+    await expect(page.getByTestId('row-14')).toContainText('2d late')
+  })
+
+  test('a same-folder drop lands before the card under the pointer, and the target is outlined during the drag', async ({ page }) => {
+    await page.goto('/')
+    // r1i in pending: redraw the hero 10, NAV RESTRUCTURE 14. Drag 14 onto the top half of 10.
+    const order = () => page.getByTestId('group-pending-1').locator('[data-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card'))))
+    expect(await order()).toEqual([10, 14])
+    const from = (await card(page, 14).boundingBox())!
+    const to = (await card(page, 10).boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 8 })
+    await expect(page.getByTestId('tray-pending')).toHaveAttribute('data-over', '1')
+    await page.mouse.up()
+    await expect.poll(order).toEqual([14, 10])
+    await expect(page.getByTestId('tray-pending')).not.toHaveAttribute('data-over', '1')
+  })
+})
+
 test.describe('the board, tucked beside the open directory', () => {
   test.beforeEach(async ({ context }) => {
     await plant(context, sample())
