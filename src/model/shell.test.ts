@@ -21,6 +21,19 @@ describe('tokenize', () => {
     expect(tokenize('   ')).toEqual([])
     expect(tokenize('a ""')).toEqual(['a', ''])
   })
+  it('without home a backslash is a letter, as on main; with home it escapes a quote or a backslash inside quotes', () => {
+    expect(tokenize('rename x "C:\\dir\\"')).toEqual(['rename', 'x', 'C:\\dir\\'])
+    expect(tokenize('"a\\\\b"')).toEqual(['a\\\\b'])
+    expect(tokenize('"say \\"hi"')).toEqual(['say \\hi'])
+    expect(tokenize('a "x \\"y\\" z"', true)).toEqual(['a', 'x "y" z'])
+    expect(tokenize('"a\\\\b"', true)).toEqual(['a\\b'])
+    expect(tokenize('"C:\\dir"', true)).toEqual(['C:\\dir'])
+  })
+  it('the old board renames to a Windows path exactly as on main', () => {
+    const r = runShell('rename homepage/nav "C:\\dir\\"', { doc: seedDoc(), cwd: null })
+    expect(r.text).toBe('renamed NAV RESTRUCTURE → C:\\dir\\')
+    expect(byId(r.doc!, 8)?.title).toBe('C:\\dir\\')
+  })
 })
 
 describe('paths', () => {

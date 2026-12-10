@@ -16,7 +16,7 @@ export type Reading =
 /** A command is a leading `>` or `:`, or a known verb followed by a space; anything else is a search. */
 function isCommand(line: string): boolean {
   if (/^\s*[>:]/.test(line)) return true
-  const [verb] = tokenize(line.trim())
+  const [verb] = tokenize(line.trim(), true)
   return Boolean(verb) && isHomeVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
 }
 
@@ -53,7 +53,7 @@ export function readLine(line: string, ctx: ReadContext): Reading {
   if (isCommand(line)) return dryRun(line, text, ctx)
   const hits = searchIds(ctx.doc, text).size
   if (hits > 0) return { kind: 'filter', hits, hint: `${hits} match · esc clears` }
-  const [verb] = tokenize(text)
+  const [verb] = tokenize(text, true)
   if (verb && isHomeVerb(verb.toLowerCase())) return dryRun(line, text, ctx)
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
   if (here) {

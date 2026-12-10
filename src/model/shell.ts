@@ -98,8 +98,13 @@ export type ShellCall =
 
 /* ------------------------------------------------------------------ tokens */
 
-/** Shell-style words: split on whitespace, with "double" and 'single' quotes grouping. */
-export function tokenize(line: string): string[] {
+/**
+ * Shell-style words: split on whitespace, with "double" and 'single' quotes
+ * grouping. With `home`, a backslash inside quotes escapes the quote or a
+ * backslash (`"say \"hi\""`); without it (the old board) a backslash is an
+ * ordinary letter, as it has always been there (`"C:\dir\"` is `C:\dir\`).
+ */
+export function tokenize(line: string, home = false): string[] {
   const out: string[] = []
   let cur = ''
   let quote: string | null = null
@@ -112,7 +117,7 @@ export function tokenize(line: string): string[] {
       continue
     }
     if (quote) {
-      if (ch === '\\') escaped = true
+      if (home && ch === '\\') escaped = true
       else if (ch === quote) quote = null
       else cur += ch
       continue
@@ -134,11 +139,6 @@ export function tokenize(line: string): string[] {
   if (escaped) cur += '\\'
   if (has) out.push(cur)
   return out
-}
-
-/** One argument written so `tokenize` gives it back whole: newlines, quotes and backslashes survive. */
-export function quote(text: string): string {
-  return `"${text.replace(/[\\"]/g, '\\$&')}"`
 }
 
 /* ------------------------------------------------------------------- paths */
@@ -399,7 +399,7 @@ function exec(line: string, ctx: ShellContext): Out {
   const { doc } = ctx
   const cwd = ctx.cwd != null && byId(doc, ctx.cwd) ? ctx.cwd : null
   const home = ctx.home === true
-  const tokens = tokenize(line.replace(home ? /^\s*[>:]\s*/ : /^\s*>\s*/, ''))
+  const tokens = tokenize(line.replace(home ? /^\s*[>:]\s*/ : /^\s*>\s*/, ''), home)
   if (!tokens.length) return { ok: true, text: '' }
   const [verb, ...args] = tokens
   const word = verb.toLowerCase()
