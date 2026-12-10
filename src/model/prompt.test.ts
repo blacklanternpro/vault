@@ -43,6 +43,27 @@ describe('readLine', () => {
     expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview })).toEqual({ kind: 'command', ok: false, hint: 'refused.' })
     expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview: () => ({ ok: true, text: 'NAV → ACTIVE' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV → ACTIVE' })
   })
+  it('a search that starts with export, import or settings stays a search', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'crm', status: 'none', parent: null },
+        { id: 2, title: 'import contacts', status: 'pending', parent: 1 },
+        { id: 3, title: 'export report', status: 'pending', parent: 1 },
+        { id: 4, title: 'settings page', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    expect(read('import contacts')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(read('export report')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(read('settings page')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    // The verb alone still runs: forced here, bare where it matches nothing.
+    expect(read(':import')).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    expect(read('import', seedDoc())).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    // Words that match nothing: refused, never run.
+    expect(read('import zzq', seedDoc())).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
+    expect(read(':import contacts')).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
+  })
   it('a call with nothing to say previews as the line itself', () => {
     expect(readLine('export', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
     expect(readLine(':import', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })

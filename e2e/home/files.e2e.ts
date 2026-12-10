@@ -54,3 +54,22 @@ test('Ctrl+S writes the file, from a text field too; import reads it back as one
   await page.getByTestId('import-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   await expect(say(page)).toHaveText("notes.txt isn't a VAULT export or a SPECK save. nothing changed.")
 })
+
+test('while the delete confirm is up, Ctrl+S, Ctrl+O and Ctrl+K wait: neither they nor the browser’s own act', async ({ page }) => {
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  await page.evaluate(() => window.__vault!.run('delete', { id: 2 }))
+  await expect(say(page)).toHaveText('this takes 5 things with it. sure?')
+  let asked = 0
+  page.on('download', () => (asked += 1))
+  page.on('filechooser', () => (asked += 1))
+  // A dispatched keydown reports whether a handler called preventDefault (false when one did).
+  const allowed = await page.evaluate(() =>
+    ['s', 'o', 'k'].map((key) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }))),
+  )
+  expect(allowed).toEqual([false, false, false])
+  await expect(say(page)).toHaveText('this takes 5 things with it. sure?')
+  await expect(input(page)).not.toBeFocused()
+  expect(asked).toBe(0)
+  await expect(row(page, 2)).toBeVisible()
+})

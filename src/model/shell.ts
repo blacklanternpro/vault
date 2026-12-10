@@ -541,11 +541,11 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'grep':
       return rest.trim() ? { ok: true, text: '', effect: { kind: 'filter', text: rest.trim() } } : fail('grep what? grep WORD')
     case 'export':
-      return calls({ verb: 'do', action: 'export-file' })
     case 'import':
-      return calls({ verb: 'do', action: 'import-file' })
     case 'settings':
-      return calls({ verb: 'do', action: 'settings' })
+      // They take no words. Refused, a search that starts with one (`import contacts`) stays a search.
+      if (args.length) return fail(`${word} takes no words`)
+      return calls({ verb: 'do', action: word === 'settings' ? 'settings' : `${word}-file` })
     case 'clear':
       return { ok: true, text: '', clear: true }
     case 'pwd':

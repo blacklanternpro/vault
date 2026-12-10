@@ -72,7 +72,7 @@ function Frame() {
         if (answer) {
           e.preventDefault()
           run('rm-r-folder', { id: ctx.ui.confirm.id, text: answer })
-        }
+        } else if (def?.focus === 'all') e.preventDefault() // it waits, and the browser's own (save, open) does not stand in for it
         return
       }
       if (e.key === 'Escape') {

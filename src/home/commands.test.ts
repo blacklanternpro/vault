@@ -239,4 +239,10 @@ describe('a line that names no row runs its registry action', () => {
     const said = hint('export')
     expect(said.kind === 'command' && said.hint).toMatch(/^⏎ wrote vault-2026-12-10-2100\.json · \d+ KB$/)
   })
+  it('a search that starts with one of them stays a search: words after the verb are refused, so the line filters', () => {
+    const doc = updateNode(seedDoc(), 8, { title: 'import contacts' })
+    expect(hint('import contacts', doc)).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(hint(':import contacts', doc)).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
+    expect(hint(':import', doc)).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+  })
 })

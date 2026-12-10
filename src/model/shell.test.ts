@@ -482,6 +482,13 @@ describe('lines that name no row: the registry action to run', () => {
       expect(home(l).select, l).toBeUndefined()
     }
   })
+  it('they take no words: a line with words after them is refused, with no call', () => {
+    for (const [line, verb] of [['import contacts', 'import'], ['export report', 'export'], ['export pdf', 'export'], ['settings page', 'settings'], [':import contacts', 'import']]) {
+      expect(home(line), line).toMatchObject({ ok: false, code: 1, text: `${verb} takes no words` })
+      expect(home(line).call, line).toBeUndefined()
+    }
+    expect(home('import ').call).toEqual({ verb: 'do', action: 'import-file' })
+  })
   it('the old board never learns them', () => {
     expect(runShell('export', top()).code).toBe(127)
     expect(runShell('import', top()).code).toBe(127)
