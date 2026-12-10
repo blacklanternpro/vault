@@ -32,7 +32,7 @@ Fail any one: cut it. Don't argue for it.
 2. **Two sides of one set of rows.** The directory and the card board sit side by side beside a thin icon spine. One is open and the other is tucked; **it opens with the board open**, and clicking the tucked side swaps them. There is no toggle anywhere (`v` is only the key for the same swap).
 3. **Unix is the grammar, not the costume.** `ls -l`, `mv`, `rm -r`, pipes, `tail -f`, `man` are used because they are exact and short. No green-on-black, no phosphor, no CRT, no terminal skin. The field stays light.
 4. **The lack of costume is the position.** Character comes from three places a costume can't reach: who wrote it (§4), raw seams (§6), and the voice, rationed (§8).
-5. **Desktop first** (~1440), one column below 900px. Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
+5. **Desktop first** (~1440). The new home does not restack below 900px in slice 1 (the phone is its own build). Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
 6. Playing the standard straight is not permission to be careless: geometry measured, contrast held, type sized by ink width, motion that explains what moved. A quiet field shows every loose value.
 
 ---
@@ -79,7 +79,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 **Five signal colours, no more** *(this replaces "one accent")*. Blue means Claude wrote it and you haven't touched it. Red means late. Green is active, purple is r&d. Yellow marks search matches and nothing else. Anything else saturated is a sixth colour: cut it.
 
-**Status keeps its colour, on the word.** *(This replaces "status by weight alone": flat monotone was the complaint.)* Green and purple colour the status **word**: a lane plaque, a status word in the directory, the task card's plaque. Never a card fill, a card border, a row background or a chip. Claude's untouched cards are the one filled card, and the fill says who wrote it, not what state it is in.
+**Status keeps its colour, on the word.** *(This replaces "status by weight alone": flat monotone was the complaint.)* Green and purple colour the status **word**: a lane plaque, a status word in the directory, the task card's plaque. Never a card fill, a card border, a row background or a chip. The one ink-filled card is the cursor's. Claude's untouched cards are blue-edged, and the blue says who wrote it, not what state it is in.
 
 ### 3.2 Type — three faces, one job each
 
@@ -191,7 +191,7 @@ Box-drawing stems `│ ├── └──` (and the draft's dashed `┆ ├╌�
 The old law said "no Unicode glyph characters as icons" because a `▸` beside drawn chrome read as a different system. The new home has no drawn chrome in its directory, board or prompt line to clash with: **the characters are the system.** The rule becomes:
 
 1. Every icon in the directory, the board and the prompt line is a character from §6.1, set in mono. **The spine is the one place with drawn icons** *(overturned 10 Dec: "icons only" in the core design)*: small inline SVG line icons, no icon font, no emoji.
-2. Nothing outside §6.1–6.2 in text. No `▸ ⇄ ⇢ × ✓ ★ ⚑` or any other decorative Unicode. (The prototype's `⇄`, `⇢`, `×` and `::` grip are replaced: `/` between `tree` and `board`, ` →` after a loose row, `x` on a draft line, the whole head row as the draft's handle.)
+2. Nothing outside §6.1–6.2 in text. No `▸ ⇄ ⇢ × ✓ ★ ⚑` or any other decorative Unicode. (The prototype's `⇄`, `⇢`, `×` and `::` grip are replaced: there is no tree/board toggle to need the `⇄` (the swap is a click on the tucked side, or `v`), ` →` after a loose row, `x` on a draft line, the whole head row as the draft's handle.)
 3. The retiring shell keeps its drawn SVG icons until it is deleted. Don't add new ones there.
 4. Vendored design skills (e.g. `.agents/skills/impeccable`) say icons must be drawn and Unicode glyphs are a defect. For VAULT this section wins.
 
@@ -222,8 +222,8 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 | **Task card** (the drawer) | The same keys on the focused line of the card (a subtask is a row anywhere), or on the card's task when focus is on its head |
 | **Text field** (rename, new row, task-card fields, the prompt line) | Only the field's own keys. Enter commits. Esc leaves (§7.3). Ctrl+Z is the field's own undo |
 | **Menu or sheet** (right-click menu, `m` picker, `?`, the one confirm) | ↑↓ / `j` `k` move, Enter picks, Esc closes |
-| **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Ctrl+V pastes a tree into `inbox/` as a draft (undoable) |
-| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Ctrl+S export, Ctrl+O import, Esc |
+| **Anywhere but a text field** | `/` find, `:` prompt (both focus the one line), `?` help, and the keys that only open a sheet, strip or view (listed as `any` in `ACTIONS.md`). Slice 2: Ctrl+V pastes a tree into `inbox/` as a draft (undoable); it works at `/classic/` meanwhile |
+| **Anywhere** | Ctrl+K (the prompt line), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (outside a text field), Esc. Slice 2: Ctrl+S export, Ctrl+O import (at `/classic/` meanwhile) |
 
 A single key that changes data acts **only** when the tree, the board or the drawer has focus — never while typing, never from a key pressed elsewhere on the page. (This replaces "no global single-key shortcut changes data".)
 
@@ -307,7 +307,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 
 **Product**
 - Assignees, avatars, teams, mentions, presence, "shared with", client status pages
-- Estimates, story points, velocity, burndown, KPI rows, dashboards (the pulse sparkline is one line in the top bar, not a dashboard)
+- Estimates, story points, velocity, burndown, KPI rows, dashboards (the Phase 4 pulse sparkline is one line, not a dashboard; there is no top bar, so Phase 4 places it)
 - Progress bars. Progress is text (`2/5`, `2 of 3`), never a fill
 - A settings app. Settings are commands (`theme`, `ulimit`, `wire`)
 - A calendar or month view; month-as-OS; DateBlocks

@@ -84,6 +84,8 @@ type RowProps = {
 }
 
 const FIELD_RUN: Record<string, string> = { due: 'set-due', start: 'set-start', next: 'set-next', leftOff: 'left-off', link: 'link' }
+/** An accessible name is a sentence (VOICE 4.1): the drawn word with a capital. */
+const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 const FIELD_WORD: Record<string, string> = { due: 'due', start: 'start', next: 'next', leftOff: 'left off', link: 'link' }
 
 /** Where a drop on this line lands: inside it, or above or below it among its siblings. */
@@ -101,15 +103,17 @@ function dropZone(e: DragEvent<HTMLElement>, kind: RowKind, dragged: number, act
 
 function dropOn(acts: Acts, target: number, dragged: number, zone: 'in' | 'above' | 'below') {
   if (zone === 'in') return acts.run('move', { id: dragged, parent: target })
-  if (zone === 'above') return acts.run('reorder', { id: dragged, before: target })
   const { doc } = acts.ctx()
   const node = byId(doc, target)
   if (!node) return
+  // Among its own siblings a row is reordered; from under another parent it moves there, above the row, in one step.
+  const siblings = byId(doc, dragged)?.parent === node.parent
+  const place = (before: number | null) => acts.run(siblings ? 'reorder' : 'move', siblings ? { id: dragged, before } : { id: dragged, parent: node.parent, before })
+  if (zone === 'above') return place(target)
   const sibs = childrenOf(doc, node.parent)
   const next = sibs[sibs.findIndex((s) => s.id === target) + 1]
-  if (next && next.id !== dragged) return acts.run('reorder', { id: dragged, before: next.id })
-  if (byId(doc, dragged)?.parent === node.parent) return acts.run('reorder', { id: dragged, before: null })
-  acts.run('move', { id: dragged, parent: node.parent })
+  if (next?.id === dragged) return // already just below it
+  place(next ? next.id : null)
 }
 
 export const Row = memo(function Row(p: RowProps) {
@@ -174,7 +178,7 @@ export const Row = memo(function Row(p: RowProps) {
         </button>
       )}
       {p.edit === 'rename' ? (
-        <Field acts={acts} initial={p.title} label="rename" onEnter={(text) => run('rename', { id: p.id, text })} />
+        <Field acts={acts} initial={p.title} label="Rename" onEnter={(text) => run('rename', { id: p.id, text })} />
       ) : (
         <button
           type="button"
@@ -191,13 +195,13 @@ export const Row = memo(function Row(p: RowProps) {
       {p.meta && <em className="dr-meta">{p.meta}</em>}
       {p.late && <em className="dr-meta dr-late">{p.late}</em>}
       {p.claude && <em className="dr-meta">← claude</em>}
-      {field && <Field acts={acts} label={FIELD_WORD[field] ?? field} placeholder={FIELD_WORD[field] ?? field} onEnter={(text) => run(FIELD_RUN[field], { id: p.id, text })} />}
+      {field && <Field acts={acts} label={sentence(FIELD_WORD[field] ?? field)} placeholder={FIELD_WORD[field] ?? field} onEnter={(text) => run(FIELD_RUN[field], { id: p.id, text })} />}
       {hot && !p.edit && (
         <span className="dr-handles">
-          <button type="button" className="dr-handle live" aria-label="new row" onClick={() => run(p.kind === 'folder' ? 'new-task' : 'new-subtask', { id: p.id })}>
+          <button type="button" className="dr-handle live" aria-label="New row" onClick={() => run(p.kind === 'folder' ? 'new-task' : 'new-subtask', { id: p.id })}>
             +
           </button>
-          <button type="button" className="dr-handle live" aria-label="delete" onClick={() => run('delete', { id: p.id })}>
+          <button type="button" className="dr-handle live" aria-label={`Delete ${p.title.trim() || '_'}`} onClick={() => run('delete', { id: p.id })}>
             x
           </button>
         </span>

@@ -22,14 +22,24 @@ type ViewGroup = { project: number; name: string; cards: CardView[] }
 
 const HEAD: Record<BoardLane, string> = { pending: 'pending', rnd: 'r&d', active: 'active' }
 
-function viewOf(doc: Doc, n: Node): CardView {
+/**
+ * Where a loose card came from, lower-case as the mock draws it: `r1i/network map`;
+ * focused on its folder (no folder names on the board), just `network map`.
+ */
+function looseFrom(doc: Doc, n: Node, cwd: number | null): string {
+  const word = (t: string | undefined) => (t?.trim() || '_').toLowerCase()
+  const parent = word(byId(doc, n.parent)?.title)
+  return cwd == null ? `${word(projectOf(doc, n.id)?.title)}/${parent}` : parent
+}
+
+function viewOf(doc: Doc, n: Node, cwd: number | null): CardView {
   const p = progressOf(doc, n.id)
   return {
     id: n.id,
     project: projectOf(doc, n.id)?.id ?? -1,
     title: n.title,
     next: n.next,
-    from: n.loose ? byId(doc, n.parent)?.title : undefined,
+    from: n.loose ? looseFrom(doc, n, cwd) : undefined,
     progress: p.total ? `${p.done}/${p.total}` : '',
     due: n.due,
     urgent: n.urgent,
@@ -99,6 +109,12 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
               if (e.key === 'Enter') p.acts.name(p.lane, e.currentTarget.value)
               if (e.key === 'Escape') p.acts.cancel()
             }}
+            onBlur={(e) => {
+              // Clicked away: what was typed is kept (as Enter); an empty field just closes.
+              const text = e.currentTarget.value
+              if (text.trim()) p.acts.name(p.lane, text)
+              else p.acts.cancel()
+            }}
           />
         ) : (
           <button type="button" className="bk-ghost" data-testid={`ghost-${p.lane}`} aria-label={`New task in ${HEAD[p.lane]}`} onClick={() => p.acts.ghost(p.lane)}>
@@ -119,7 +135,7 @@ export function Board() {
   const lanes = useMemo(() => {
     const out = {} as Record<BoardLane, ViewGroup[]>
     for (const lane of BOARD_LANES)
-      out[lane] = laneGroups(doc, lane, cwd, today).map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n)) }))
+      out[lane] = laneGroups(doc, lane, cwd, today).map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n, cwd)) }))
     return out
   }, [doc, cwd, today])
   const { projectIndex, laneIndex } = useMemo(() => {
@@ -152,7 +168,7 @@ export function Board() {
   const piles = useMemo(() => {
     const one = (lane: 'rnd' | 'pending', lift: number | null): Pile => {
       const { top, under } = pile(doc, lane, cwd, today, lift)
-      return { top: top ? viewOf(doc, top) : null, under, count: top ? under + 1 : 0 }
+      return { top: top ? viewOf(doc, top, cwd) : null, under, count: top ? under + 1 : 0 }
     }
     return { rnd: one('rnd', liftRnd), pending: one('pending', liftPending) }
   }, [doc, cwd, today, liftRnd, liftPending])
@@ -168,7 +184,9 @@ export function Board() {
         const edit = ctx().ui.edit
         if (edit?.kind === 'new') run('new-task', { parent: edit.parent, before: edit.before, lane, text })
       },
-      cancel: () => send({ type: 'edit', edit: null }),
+      cancel: () => {
+        if (ctx().ui.edit?.kind === 'new') send({ type: 'edit', edit: null })
+      },
     }),
     [run, send, ctx],
   )
@@ -214,7 +232,7 @@ export function Board() {
         </div>
       </div>
       <Tucked active={active} piles={piles} cursor={cursor} dim={dim} done={done} today={today} shown={tree} acts={acts} />
-      <button type="button" className="ground" aria-label="open the board" onClick={() => send({ type: 'face', face: 'board' })} />
+      <button type="button" className="ground" aria-label="Open the board" onClick={() => send({ type: 'face', face: 'board' })} />
     </section>
   )
 }
