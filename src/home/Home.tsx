@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { actionForKey } from './actions'
+import { actionForKey, perform } from './actions'
 import { Board } from './Board'
 import { Directory } from './Directory'
 import { Drawer } from './Drawer'
@@ -28,6 +28,20 @@ declare global {
 
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+
+/**
+ * A focused link or button that is not a directory row's name or a board card:
+ * Enter and Space are its own (follow the link, press the button), never the
+ * cursor's.
+ */
+const ownControl = (el: EventTarget | null) => {
+  if (!(el instanceof Element)) return false
+  const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
+  return control !== null && !control.matches('[data-part="name"], [data-card]')
+}
+
+/** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
+const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
 
 export function Home() {
   const vault = useVaultSession()
@@ -63,11 +77,22 @@ function Frame() {
         send({ type: 'escape' })
         return
       }
+      if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
+      if (e.key === 'Tab' && !inDirectory(e.target)) return
       const def = actionForKey(e, ctx)
       if (!def) return
+      // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
+      if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
       e.preventDefault()
       if (BY_KEY.has(def.id)) run(def.id, { text: e.key })
       else run(def.id)
+      // A row that moved in the directory takes focus with it; the browser drops focus from a moved element.
+      if (inDirectory(e.target)) {
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return
+          document.querySelector<HTMLElement>('[data-testid="dir"] [data-cursor] [data-part="name"]')?.focus()
+        })
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

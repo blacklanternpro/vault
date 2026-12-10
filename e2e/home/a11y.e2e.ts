@@ -209,6 +209,80 @@ test.describe('keyboard only', () => {
   })
 })
 
+test.describe('keyboard only, with a cursor set', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  const REGIONS = [
+    ['spine', '[data-testid="spine"]'],
+    ['directory', '[data-testid="dir"]'],
+    ['board', '[data-testid="board"]'],
+    ['prompt', '.prompt'],
+  ] as const
+
+  for (const face of ['board', 'tree'] as const) {
+    test(`Tab walks every region and changes nothing (${face} open)`, async ({ page }) => {
+      await ready(page)
+      await page.evaluate((f) => window.__vault!.send({ type: 'face', face: f }), face)
+      // The first task of its folder: Tab in the directory would indent the cursor row, and this one cannot go in.
+      await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 4 }))
+      await page.waitForTimeout(800)
+      const before = await page.evaluate(() => localStorage.getItem('vault:doc'))
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      const seen = new Set<string>()
+      for (let i = 0; i < 400 && !REGIONS.every(([r]) => seen.has(r)); i++) {
+        await page.keyboard.press('Tab')
+        seen.add(
+          await page.evaluate((regions) => {
+            const el = document.activeElement
+            return !el || el === document.body ? 'none' : (regions.find(([, sel]) => el.closest(sel))?.[0] ?? 'other')
+          }, REGIONS as unknown as Array<[string, string]>),
+        )
+      }
+      expect([...seen]).toEqual(expect.arrayContaining(['spine', 'directory', 'board', 'prompt']))
+      // Tab moved focus only: nothing changed on the way.
+      expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe(before)
+    })
+  }
+
+  test('with the directory open and the cursor on a task that could go in, Tab outside the directory only moves focus', async ({ page }) => {
+    await ready(page)
+    await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+    await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14 }))
+    const before = await page.evaluate(() => localStorage.getItem('vault:doc'))
+    await page.getByRole('button', { name: 'Find', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Go to the inbox', exact: true })).toBeFocused()
+    expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe(before)
+  })
+
+  test('Enter on a spine button presses it; the old board is reachable by keyboard', async ({ page }) => {
+    await ready(page)
+    await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14 }))
+    await page.getByRole('button', { name: 'Find', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('prompt-input')).toBeFocused()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Open the old board', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/classic\/$/)
+  })
+
+  test('Enter on a link in the task card follows it', async ({ page, context }) => {
+    await context.route('https://example.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>ok</title>' }))
+    await ready(page)
+    await page.evaluate(() => window.__vault!.exec('link NETWORK https://example.com/spec spec'))
+    await page.evaluate(() => window.__vault!.send({ type: 'open', id: 4 }))
+    const link = page.getByTestId('drawer').getByRole('link', { name: 'spec' })
+    await link.focus()
+    const opened = context.waitForEvent('page')
+    await page.keyboard.press('Enter')
+    expect((await opened).url()).toBe('https://example.com/spec')
+  })
+})
+
 test.describe('reduced motion', () => {
   test.beforeEach(async ({ context }) => {
     await plant(context, sample())

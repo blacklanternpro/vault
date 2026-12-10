@@ -112,6 +112,7 @@ The same rules as `LANGUAGE.md` §7.2, restated for builders:
 7. **any:** `/`, `:`, `?`, `T`, `W`, `E`, `S`, `F`, `I`, `w` and `Ctrl+V` (paste a tree) work whenever no text field has focus. The single keys only open things (find, prompt, sheets, strips, the theme); `Ctrl+V` adds a draft to `inbox/` and is undoable. `u` (undo) is a field key.
 8. **Esc** backs out one level: confirm or menu → text field → drawer → marks → find/filter → cursor.
 9. A key that changes data never fires from a text field and never asks, except `rm -r` on a non-empty folder.
+10. **A focused control keeps its own keys.** Enter and Space on a focused link or button (a spine icon, a link in the task card, `open the old board`) do what that control does; they act on the cursor only from a directory row's name or a board card. `Tab` and `Shift+Tab` indent and outdent only while focus is inside the directory, and only when the cursor row can move; anywhere else, and when it cannot, they move focus.
 
 ## Grammar (the shell and the palette)
 
