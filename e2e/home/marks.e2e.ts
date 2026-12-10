@@ -144,7 +144,8 @@ test('a folder and its own child marked: the one confirm asks once with the true
   for (const id of [2, 20, 31]) await rowName(page, id).click({ modifiers: ['ControlOrMeta'] })
   await expect(marks(page)).toHaveText('3 marked · esc clears')
   await page.keyboard.press('x')
-  await expect(say(page)).toHaveText('this takes 5 things with it. sure?')
+  // The true count: every row that goes (estate-os, its five, PHONE APP).
+  await expect(say(page)).toHaveText('this takes 7 things with it. sure?')
   await page.keyboard.press('y')
   for (const id of [2, 20, 31]) await expect(row(page, id)).toHaveCount(0)
   await expect(say(page)).toHaveText('rm 2 rows · gone. undo')
@@ -152,6 +153,24 @@ test('a folder and its own child marked: the one confirm asks once with the true
   await page.keyboard.press('Control+z')
   for (const id of [2, 20, 31]) await expect(row(page, id)).toBeVisible()
   await expect.poll(() => count(page)).toBe(before)
+})
+
+test('the prompt line’s hint follows the marks: a command on a marked row says it takes them all, and Esc takes that back', async ({ page }) => {
+  await page.goto('/')
+  await page.keyboard.press(':')
+  await input(page).fill('done nav')
+  const hint = page.getByTestId('prompt-hint')
+  await expect(hint).toHaveText('⏎ done. NAV RESTRUCTURE ↓')
+  // The line stays when focus leaves it; marking rows changes what Enter will do.
+  await card(page, 14).click({ modifiers: ['ControlOrMeta'] })
+  await card(page, 24).click({ modifiers: ['ControlOrMeta'] })
+  await expect(input(page)).toHaveValue('done nav')
+  await expect(hint).toHaveText('⏎ done · 2 rows')
+  // Esc clears the marks before the line, and the hint says so.
+  await page.keyboard.press('Escape')
+  await expect(marks(page)).toHaveCount(0)
+  await expect(input(page)).toHaveValue('done nav')
+  await expect(hint).toHaveText('⏎ done. NAV RESTRUCTURE ↓')
 })
 
 test('a focused button keeps Space; a text field keeps Ctrl+A; Ctrl+A elsewhere marks every row shown, and again clears', async ({ page }) => {

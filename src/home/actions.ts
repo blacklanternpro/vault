@@ -10,7 +10,6 @@ import {
   childrenOf,
   claim,
   depthOf,
-  dockCard,
   editRows,
   hostOf,
   inSubtree,
@@ -23,13 +22,10 @@ import {
   moveCard,
   outdentNode,
   projectOf,
-  pullCard,
-  removeNode,
+  removeRows,
   reparentNode,
-  setStatus,
   shiftNode,
   subtreeIds,
-  toggleDone,
   tonightOf,
   topRows,
   updateNode,
@@ -399,6 +395,147 @@ function setText(field: TextField) {
   }
 }
 
+/* ------------------------------------------------------------ row edits */
+/*
+ * What one row's change is, worked out once for a single action and for a
+ * batch alike, then made by doc.ts `editRows` (`removeRows` for a delete): a
+ * single action reads the doc, a batch reads each row as the rows before it
+ * left it, and every batch is one copy of the board, however many rows.
+ */
+
+/** The rows as the edits so far have left them (lane, loose, tonight; the order for placing), over the doc. */
+type View = { doc: Doc; read: (id: number | null | undefined) => Node | undefined; order: () => number[]; put: (e: RowEdit) => void }
+
+function viewOf(doc: Doc): View {
+  const over = new Map<number, Node>()
+  let ids: number[] | null = null
+  const read = (id: number | null | undefined) => (id == null ? undefined : (over.get(id) ?? byId(doc, id)))
+  const order = () => (ids ??= doc.nodes.map((n) => n.id))
+  return {
+    doc,
+    read,
+    order,
+    put(e) {
+      const n = read(e.id)
+      if (!n) return
+      const m: Node = { ...n }
+      if (e.status !== undefined && m.parent != null) m.status = e.status
+      if (e.loose) m.loose = true
+      if (e.patch?.tonight !== undefined) {
+        if (e.patch.tonight) m.tonight = true
+        else delete m.tonight
+      }
+      over.set(e.id, m)
+      if (e.before === undefined || e.before === e.id) return
+      const list = order()
+      list.splice(list.indexOf(e.id), 1)
+      const to = e.before == null ? -1 : list.indexOf(e.before)
+      if (to < 0) list.push(e.id)
+      else list.splice(to, 0, e.id)
+    },
+  }
+}
+
+const cardIn = (v: View, node: Node): boolean => node.parent != null && (node.loose === true || v.read(node.parent)?.parent == null)
+
+/** The card a row is shown inside: itself if it is one, else the nearest one above it. */
+function cardAbove(v: View, id: number): Node | undefined {
+  const seen = new Set<number>()
+  for (let n = v.read(id); n && !seen.has(n.id); n = v.read(n.parent)) {
+    if (cardIn(v, n)) return n
+    seen.add(n.id)
+  }
+  return undefined
+}
+
+/** A card dropped where it already is: its lane, just above the card it already sits above. */
+function samePlace(v: View, node: Node, lane: Lane, before: number | null): boolean {
+  if (before === node.id) return true
+  if (node.status !== lane) return false
+  const order = v.order()
+  for (let i = order.indexOf(node.id) + 1; i < order.length; i += 1) {
+    const n = v.read(order[i])
+    if (n && cardIn(v, n) && n.status === lane) return n.id === before
+  }
+  return before === null
+}
+
+/**
+ * A row sent to a lane (placed above `before` when given), as the classic
+ * screen writes it: a card changes lane (done again on a done card is
+ * undone, back to pending); a line inside a task is ticked or unticked for
+ * done, else pulled out as its own card. Null: nothing would change.
+ */
+function laneEdit(v: View, node: Node, lane: Lane, before?: number | null): RowEdit | null {
+  if (!isRow(node)) return null
+  const id = node.id
+  const place = before !== undefined ? { before } : {}
+  if (!cardIn(v, node)) {
+    if (lane === 'done') {
+      const status: Lane = node.status === 'done' ? 'pending' : 'done'
+      const card = cardAbove(v, id)?.id ?? id
+      return { id, status, claim: true, touch: [id, card], event: { kind: 'ticked', text: `${status === 'done' ? 'ticked' : 'unticked'} ${quoted(node.title)}`, node: card } }
+    }
+    return { id, status: lane, loose: true, ...place, claim: true, touch: [id], event: { kind: 'moved', text: `pulled → ${LANE_LABEL[lane]}`, node: id } }
+  }
+  const to: Lane = lane === 'done' && before === undefined && node.status === 'done' ? 'pending' : lane
+  if (before !== undefined ? samePlace(v, node, to, before) : node.status === to) return null
+  const line = node.status !== to ? { event: { kind: 'moved' as const, text: `→ ${LANE_LABEL[to]}`, node: id } } : {}
+  return { id, status: to, ...place, claim: true, touch: [id], ...line }
+}
+
+/** Urgent flipped. */
+const urgentEdit = (node: Node): RowEdit => ({ id: node.id, patch: { urgent: !node.urgent }, claim: true, touch: [node.id] })
+
+const TONIGHT_MAX = 3
+
+/** The row's card on or off tonight's shelf; `full` for a fourth. Null: no card. */
+function tonightEdit(v: View, node: Node, held: number): RowEdit | 'full' | null {
+  const card = cardAbove(v, node.id)
+  if (!card) return null
+  const on = !card.tonight
+  if (on && held >= TONIGHT_MAX) return 'full'
+  return { id: card.id, patch: { tonight: on }, claim: true, touch: [card.id], event: { kind: 'tonight', text: on ? "on tonight's shelf" : "off tonight's shelf", node: card.id } }
+}
+
+/** A due or start date set (`''` clears); a due date writes the trail line on the row's card. Null: it is already so. */
+function dateEdit(v: View, node: Node, field: 'due' | 'start', date: string, now: number): RowEdit | null {
+  if ((node[field] ?? '') === date) return null
+  const edit: RowEdit = { id: node.id, patch: { [field]: date }, claim: true, touch: [node.id] }
+  if (field !== 'due') return edit
+  const card = cardAbove(v, node.id)?.id ?? node.id
+  return { ...edit, touch: [node.id, card], event: { kind: 'due', text: date ? `due ${dueDate(date, new Date(now))}` : 'due date cleared', node: card } }
+}
+
+/** A row docked under `parent` where it stands, a line again; the trail line goes on the parent's card. Null: it cannot go there, or is there. */
+function dockEdit(doc: Doc, node: Node, parent: number): RowEdit | null {
+  if (!byId(doc, parent) || node.parent == null || parent === node.id || inSubtree(doc, node.id, parent)) return null
+  if (node.parent === parent && !node.loose) return null
+  const card = cardOf(doc, parent)?.id ?? parent
+  return { id: node.id, dock: parent, claim: true, touch: [parent, card, node.id], event: { kind: 'moved', text: `docked ${quoted(node.title)}`, node: card } }
+}
+
+/**
+ * A row moved into `to` (null: a folder of its own), above `before` when that
+ * is a row there; a loose card back onto the task it came out of docks.
+ */
+function moveEdit(doc: Doc, node: Node, to: number | null, before?: number | null): { edit: RowEdit } | { refuse: string } | null {
+  if (to != null && !byId(doc, to)) return null
+  if (to != null && (to === node.id || inSubtree(doc, node.id, to))) return { refuse: `can't move ${name(node)} into itself` }
+  if (node.loose && to != null && node.parent === to) {
+    const edit = dockEdit(doc, node, to)
+    return edit ? { edit } : null
+  }
+  if (node.parent === to) return { refuse: `${name(node)} is already in ${dest(doc, to)}` }
+  const at = before != null && byId(doc, before)?.parent === to ? { before } : {}
+  return { edit: { id: node.id, reparent: to, ...at, claim: true, touch: [node.id] } }
+}
+
+/** The trail line a delete writes. */
+const deletedLine = (n: Node): string => `deleted ${quoted(n.title)}`
+
+/* ------------------------------------------------------- the runs, again */
+
 function setDate(field: 'due' | 'start') {
   return (ctx: Ctx, t: Target): Outcome => {
     const node = nodeOf(ctx, t)
@@ -409,11 +546,10 @@ function setDate(field: 'due' | 'start') {
     const date = clear ? '' : parseDate(typed, new Date(ctx.now))
     if (date === null) return refuse(NOT_A_DATE)
     const close: UiEvent[] = [{ type: 'edit', edit: null }]
-    if ((node[field] ?? '') === date) return { ui: close }
-    const next = updateNode(ctx.doc, node.id, { [field]: date })
-    const line: Line | undefined = field === 'due' ? { kind: 'due', text: date ? `due ${dueDate(date, new Date(ctx.now))}` : 'due date cleared' } : undefined
+    const edit = dateEdit(viewOf(ctx.doc), node, field, date, ctx.now)
+    if (!edit) return { ui: close }
     const said = field === 'due' ? (clear ? 'no due' : `${name(node)} !${typed}`) : clear ? 'no wait' : `${name(node)} waits till ${typed}`
-    return { doc: mine(next, node.id, ctx.now, line), say: ok(said), ui: close }
+    return { doc: editRows(ctx.doc, [edit], ctx.now), say: ok(said), ui: close }
   }
 }
 
@@ -442,68 +578,29 @@ function linkRemove(ctx: Ctx, t: Target): Outcome {
 function urgent(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   if (!isRow(node)) return NOTHING
-  const on = !node.urgent
-  return { doc: mine(updateNode(ctx.doc, node.id, { urgent: on }), node.id, ctx.now), say: ok(`${on ? '' : 'no '}^ ${name(node)}`) }
+  return { doc: editRows(ctx.doc, [urgentEdit(node)], ctx.now), say: ok(`${node.urgent ? 'no ' : ''}^ ${name(node)}`) }
 }
-
-const TONIGHT_MAX = 3
 
 function tonight(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
-  const card = node && cardOf(ctx.doc, node.id)
-  if (!card) return NOTHING
-  const on = !card.tonight
+  if (!node) return NOTHING
   const held = tonightOf(ctx.doc).length
-  if (on && held >= TONIGHT_MAX) return refuse('tonight holds three. drop one first.')
-  const next = updateNode(ctx.doc, card.id, { tonight: on })
-  return {
-    doc: mine(next, card.id, ctx.now, { kind: 'tonight', text: on ? "on tonight's shelf" : "off tonight's shelf" }),
-    say: ok(on ? `→ tonight ${held + 1}/${TONIGHT_MAX}` : `off tonight ${held - 1}/${TONIGHT_MAX}`),
-  }
-}
-
-/** A card dropped where it already is: its lane, just above the card it already sits above. */
-function samePlace(doc: Doc, node: Node, lane: Lane, before: number | null): boolean {
-  if (before === node.id) return true
-  if (node.status !== lane) return false
-  const cards = doc.nodes.filter((n) => isCard(doc, n) && n.status === lane)
-  return (cards[cards.indexOf(cards.find((c) => c.id === node.id)!) + 1]?.id ?? null) === before
-}
-
-/** A line inside a card: ticked or unticked. */
-function tickLine(ctx: Ctx, node: Node): Outcome {
-  const next = toggleDone(ctx.doc, node.id)
-  if (same(ctx.doc, next)) return NOTHING
-  const done = byId(next, node.id)?.status === 'done'
-  return {
-    doc: mine(next, node.id, ctx.now, { kind: 'ticked', text: `${done ? 'ticked' : 'unticked'} ${quoted(node.title)}` }),
-    say: ok(`[${done ? 'x' : ' '}] ${name(node)}`),
-  }
+  const edit = tonightEdit(viewOf(ctx.doc), node, held)
+  if (edit === 'full') return refuse('tonight holds three. drop one first.')
+  if (!edit) return NOTHING
+  return { doc: editRows(ctx.doc, [edit], ctx.now), say: ok(edit.patch!.tonight ? `→ tonight ${held + 1}/${TONIGHT_MAX}` : `off tonight ${held - 1}/${TONIGHT_MAX}`) }
 }
 
 function setLane(lane: Lane) {
   return (ctx: Ctx, t: Target): Outcome => {
-    const { doc } = ctx
     const node = nodeOf(ctx, t)
     if (!isRow(node)) return NOTHING
-    const placed = t.before !== undefined
-    if (!isCard(doc, node)) {
-      if (lane === 'done') return tickLine(ctx, node)
-      const next = pullCard(doc, node.id, lane, t.before)
-      if (same(doc, next)) return NOTHING
-      return {
-        doc: mine(next, node.id, ctx.now, { kind: 'moved', text: `pulled → ${LANE_LABEL[lane]}` }),
-        say: ok(`${name(node)} → ${LANE_LABEL[lane]} · own card now`),
-      }
-    }
-    const back = lane === 'done' && !placed && node.status === 'done'
-    const to: Lane = back ? 'pending' : lane
-    if (placed ? samePlace(doc, node, to, t.before ?? null) : node.status === to) return NOTHING
-    const next = placed ? moveCard(doc, node.id, to, t.before) : setStatus(doc, node.id, to)
-    if (same(doc, next)) return NOTHING
-    const line: Line | undefined = node.status !== to ? { kind: 'moved', text: `→ ${LANE_LABEL[to]}` } : undefined
-    const after = mine(next, node.id, ctx.now, line)
-    let said = back ? `undone ${name(node)} → PENDING` : to === 'done' ? `done. ${name(node)} ↓` : to === 'dusted' ? `${name(node)} → .dusted/` : `${name(node)} → ${LANE_LABEL[to]}`
+    const edit = laneEdit(viewOf(ctx.doc), node, lane, t.before)
+    if (!edit) return NOTHING
+    const after = editRows(ctx.doc, [edit], ctx.now)
+    const to = edit.status!
+    if (!isCard(ctx.doc, node)) return { doc: after, say: ok(edit.loose ? `${name(node)} → ${LANE_LABEL[to]} · own card now` : `[${to === 'done' ? 'x' : ' '}] ${name(node)}`) }
+    let said = lane === 'done' && to !== 'done' ? `undone ${name(node)} → PENDING` : to === 'done' ? `done. ${name(node)} ↓` : to === 'dusted' ? `${name(node)} → .dusted/` : `${name(node)} → ${LANE_LABEL[to]}`
     if (to === 'active' && node.status !== 'active' && laneCount(after, 'active', null, ctx.today) > ACTIVE_CAP) said = 'no. finish something.'
     return { doc: after, say: ok(said) }
   }
@@ -524,17 +621,15 @@ function shove(ctx: Ctx, t: Target): Outcome {
   return to ? setLane(to)(ctx, { id: node.id }) : NOTHING
 }
 
-/** One row and everything inside it gone, with its trail line; the ids that went and what it says. */
-function removeOne(doc: Doc, node: Node, at: number): { doc: Doc; ids: number[]; say: Say } {
-  const ids = subtreeIds(doc, node.id)
-  const inside = ids.length - 1
-  const after = logEvent(removeNode(doc, node.id), 'deleted', `deleted ${quoted(node.title)}`, undefined, at)
-  return { doc: after, ids, say: ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`) }
+/** What a delete of one row says. VOICE `delete`, `delete-inside`. */
+const rmSaid = (doc: Doc, node: Node): Say => {
+  const inside = subtreeIds(doc, node.id).length - 1
+  return ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`)
 }
 
 function remove(ctx: Ctx, node: Node): Outcome {
-  const out = removeOne(ctx.doc, node, ctx.now)
-  return { doc: out.doc, say: out.say, ui: cursorAfterRemove(ctx, new Set(out.ids), out.doc) }
+  const after = removeRows(ctx.doc, [node.id], ctx.now, deletedLine)
+  return { doc: after, say: rmSaid(ctx.doc, node), ui: cursorAfterRemove(ctx, new Set(subtreeIds(ctx.doc, node.id)), after) }
 }
 
 function del(ctx: Ctx, t: Target): Outcome {
@@ -558,32 +653,20 @@ function move(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   if (!node) return NOTHING
   if (t.parent === undefined) return { ui: [{ type: 'picker', id: node.id }] }
-  const to = t.parent
-  if (to != null && !byId(ctx.doc, to)) return NOTHING
-  if (to != null && (to === node.id || inSubtree(ctx.doc, node.id, to))) return refuse(`can't move ${name(node)} into itself`)
-  // A loose card picked back onto the task it came out of goes home: that is a dock.
-  if (node.loose && node.parent === to) return dock(ctx, { id: node.id, parent: to })
-  if (node.parent === to) return refuse(`${name(node)} is already in ${dest(ctx.doc, to)}`)
-  // With `before` (a directory drop above a row under another parent) it lands there in the same step.
-  const before = t.before != null && byId(ctx.doc, t.before)?.parent === to ? t.before : undefined
-  const moved = reparentNode(ctx.doc, node.id, to)
-  const next = before === undefined ? moved : placeAbove(moved, node.id, before)
-  if (same(ctx.doc, next)) return NOTHING
-  return { doc: mine(next, node.id, ctx.now), say: ok(`mv ${name(node)} → ${dest(next, to)}`), ui: [{ type: 'picker', id: null }] }
+  const out = moveEdit(ctx.doc, node, t.parent, t.before)
+  if (!out) return NOTHING
+  if ('refuse' in out) return refuse(out.refuse)
+  return { doc: editRows(ctx.doc, [out.edit], ctx.now), say: ok(`mv ${name(node)} → ${dest(ctx.doc, t.parent)}`), ui: [{ type: 'picker', id: null }] }
 }
 
 function dock(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   if (!node) return NOTHING
   if (t.parent === undefined) return { ui: [{ type: 'picker', id: node.id }] }
-  if (t.parent == null || t.parent === node.id) return NOTHING
-  const next = dockCard(ctx.doc, node.id, t.parent)
-  if (same(ctx.doc, next)) return NOTHING
-  return {
-    doc: mine(next, node.id, ctx.now, { kind: 'moved', text: `docked ${quoted(node.title)}`, on: t.parent }),
-    say: ok(`mv ${name(node)} → ${dest(next, t.parent)}`),
-    ui: [{ type: 'picker', id: null }],
-  }
+  if (t.parent == null) return NOTHING
+  const edit = dockEdit(ctx.doc, node, t.parent)
+  if (!edit) return NOTHING
+  return { doc: editRows(ctx.doc, [edit], ctx.now), say: ok(`mv ${name(node)} → ${dest(ctx.doc, t.parent)}`), ui: [{ type: 'picker', id: null }] }
 }
 
 /** Shift a row among its siblings until it sits just above `before` (null: last). */
@@ -877,120 +960,138 @@ export function batches(id: string, ctx: Ctx, t: Target = {}): boolean {
   return t.id === undefined || (t.id !== null && ctx.ui.marks.includes(t.id))
 }
 
-/** Rows a batch passes over: done rows for done and tick (never flipped back); urgent and tonight go one way. */
-function skipper(id: string, doc: Doc, rows: readonly number[]): (now: Doc, node: Node) => boolean {
-  if (id === 'set-done' || id === 'tick') return (_now, n) => n.status === 'done'
-  if (id === 'set-urgent') {
-    const on = !rows.every((r) => {
-      const n = byId(doc, r)
-      return !isRow(n) || n.urgent === true
-    })
-    return (_now, n) => (n.urgent === true) === on
-  }
-  if (id === 'tonight') {
-    const on = !rows.every((r) => {
-      const card = cardOf(doc, r)
-      return !card || card.tonight === true
-    })
-    return (now, n) => {
-      const card = cardOf(now, n.id)
-      return !card || (card.tonight === true) === on
-    }
-  }
-  return () => false
-}
-
 /** The lane keys and their lanes; `shove` reads its way from `t.text`. */
 const LANE_OF: Record<string, Lane> = { 'set-pending': 'pending', 'set-rnd': 'rnd', 'set-active': 'active', 'set-done': 'done', tick: 'done', 'set-dusted': 'dusted' }
 
-/**
- * The lane keys on many rows, made on one copy of the board (doc.ts
- * `editRows`), the trail lines written in one pass after: each row's edit is
- * worked out as `setLane` makes it (a card changes lane, a line inside a task
- * is ticked or pulled out as its own card), read from the rows as the earlier
- * edits left them. Copying the board once per row costs over a second on
- * 1,000 rows. Null when it is not for this path: another action, a drop with
- * a `before` (placement), or one row or none changing (the per-row fold says
- * that row's own words).
- */
-function laneBatch(def: ActionDef, ctx: Ctx, t: Target, rows: readonly number[], skip: (now: Doc, node: Node) => boolean): Outcome | null {
-  if (t.before !== undefined || (def.id !== 'shove' && !LANE_OF[def.id])) return null
-  const { doc, now } = ctx
-  // What earlier edits changed (status, loose), over the doc as it was.
-  const was = new Map<number, Partial<Node>>()
-  const read = (id: number | null): Node | undefined => {
-    const n = byId(doc, id)
-    const over = n && was.get(n.id)
-    return over ? { ...n, ...over } : n
-  }
-  const cardIn = (id: number): number => {
-    const seen = new Set<number>()
-    for (let n = read(id); n && !seen.has(n.id); n = read(n.parent)) {
-      if (n.parent != null && (n.loose === true || read(n.parent)?.parent == null)) return n.id
-      seen.add(n.id)
-    }
-    return id
-  }
-  const edits: RowEdit[] = []
+/** What a batch's rows came to: the edits, the rows and targets they were made for, the first refusal, and whether a field just closed. */
+type Fold = { edits: RowEdit[]; made: Array<{ row: number; t: Target }>; refused?: Say; closed?: true }
+
+/** The lane keys: each row's lane edit as the rows before it left things; a drop's `before` places only its siblings. */
+function laneFold(def: ActionDef, ctx: Ctx, t: Target, rows: readonly number[]): Fold {
+  const v = viewOf(ctx.doc)
+  const fold: Fold = { edits: [], made: [] }
   for (const row of rows) {
-    const node = read(row)
-    if (!isRow(node) || skip(doc, node)) continue
+    const node = v.read(row)
+    // A batch never flips a done row back.
+    if (!isRow(node) || ((def.id === 'set-done' || def.id === 'tick') && node.status === 'done')) continue
     const lane = def.id === 'shove' ? shoveLane(node, t.text) : LANE_OF[def.id]
     if (!lane) continue
-    const card = node.loose === true || read(node.parent)?.parent == null
-    let edit: RowEdit
-    if (!card && lane === 'done') {
-      // A line ticked (or unticked): its card is touched and carries the line.
-      const status: Lane = node.status === 'done' ? 'pending' : 'done'
-      const on = cardIn(row)
-      edit = { id: row, status, claim: true, touch: [row, on], event: { kind: 'ticked', text: `${status === 'done' ? 'ticked' : 'unticked'} ${quoted(node.title)}`, node: on } }
-    } else if (!card) {
-      // A line sent to a lane: pulled out as its own card.
-      edit = { id: row, status: lane, loose: true, claim: true, touch: [row], event: { kind: 'moved', text: `pulled → ${LANE_LABEL[lane]}`, node: row } }
-    } else {
-      const to: Lane = lane === 'done' && node.status === 'done' ? 'pending' : lane
-      if (node.status === to) continue
-      edit = { id: row, status: to, claim: true, touch: [row], event: { kind: 'moved', text: `→ ${LANE_LABEL[to]}`, node: row } }
-    }
-    edits.push(edit)
-    was.set(row, { status: edit.status, ...(edit.loose && { loose: true }) })
+    const here = t.before != null && v.read(t.before)?.parent !== node.parent ? { ...t, before: undefined } : t
+    const edit = laneEdit(v, node, lane, here.before)
+    if (!edit) continue
+    v.put(edit)
+    fold.edits.push(edit)
+    fold.made.push({ row, t: here })
   }
-  if (edits.length < 2) return null
-  return { doc: editRows(doc, edits, now), say: ok(`${def.label} · ${edits.length} rows`), ui: [{ type: 'marks', ids: [] }] }
+  return fold
 }
 
-/** Every top row gone, as one doc: `rm N rows · gone. undo` (one row: its own words). VOICE `delete-batch`. */
-function removeRows(ctx: Ctx, rows: readonly number[]): Outcome {
-  let doc = ctx.doc
-  const gone = new Set<number>()
-  let said: Say | undefined
-  let n = 0
-  for (const id of rows) {
-    const node = byId(doc, id)
-    if (!node) continue
-    const out = removeOne(doc, node, ctx.now)
-    out.ids.forEach((x) => gone.add(x))
-    doc = out.doc
-    said = out.say
-    n += 1
+/** Urgent, tonight, due and start: one way for the lot (on, unless every row already is), tonight held to three. */
+function fieldFold(def: ActionDef, ctx: Ctx, t: Target, rows: readonly number[]): Fold {
+  const v = viewOf(ctx.doc)
+  const fold: Fold = { edits: [], made: [] }
+  const add = (row: number, edit: RowEdit) => {
+    v.put(edit)
+    fold.edits.push(edit)
+    fold.made.push({ row, t })
   }
-  if (!n) return { say: ok(NO_CHANGE) }
-  return { doc, say: n === 1 ? said : ok(`rm ${n} rows · gone. undo`), ui: [...cursorAfterRemove(ctx, gone, doc), { type: 'marks', ids: [] }] }
+  if (def.id === 'set-urgent') {
+    const on = !rows.every((r) => v.read(r)?.urgent === true)
+    for (const row of rows) {
+      const node = v.read(row)
+      if (isRow(node) && (node.urgent === true) !== on) add(row, urgentEdit(node))
+    }
+  } else if (def.id === 'tonight') {
+    const on = !rows.every((r) => cardAbove(v, r)?.tonight === true)
+    let held = tonightOf(ctx.doc).length
+    for (const row of rows) {
+      const node = v.read(row)
+      const card = node && cardAbove(v, row)
+      if (!node || !card || (card.tonight === true) === on) continue
+      const edit = tonightEdit(v, node, held)
+      if (edit === 'full') fold.refused ??= { text: 'tonight holds three. drop one first.', code: 1 }
+      else if (edit) {
+        add(row, edit)
+        held += edit.patch!.tonight ? 1 : -1
+      }
+    }
+  } else {
+    const field = def.id === 'set-due' ? 'due' : 'start'
+    const typed = (t.text ?? '').trim().toLowerCase()
+    const date = typed === '' || typed === '-' ? '' : parseDate(typed, new Date(ctx.now))
+    if (date === null) {
+      if (rows.length) fold.refused = { text: NOT_A_DATE, code: 1 }
+      return fold
+    }
+    for (const row of rows) {
+      const node = v.read(row)
+      if (!isRow(node)) continue
+      const edit = dateEdit(v, node, field, date, ctx.now)
+      if (edit) add(row, edit)
+      else fold.closed = true
+    }
+  }
+  return fold
+}
+
+/** Move: every top row into the one place, read from the doc as it was (moving one never changes where another can go). */
+function moveFold(ctx: Ctx, t: Target, rows: readonly number[]): Fold {
+  const fold: Fold = { edits: [], made: [] }
+  for (const row of rows) {
+    const node = byId(ctx.doc, row)
+    const out = node && moveEdit(ctx.doc, node, t.parent ?? null, t.before)
+    if (!out) continue
+    if ('refuse' in out) fold.refused ??= { text: out.refuse, code: 1 }
+    else {
+      fold.edits.push(out.edit)
+      fold.made.push({ row, t })
+    }
+  }
+  return fold
 }
 
 /**
- * Runs one BATCH action on every marked row that still exists, in doc order
- * (delete, rm-r-folder and move on the top rows only), folded over one working
- * doc into one doc: one undo step. A row whose run changes nothing is skipped.
- * A two-step action without its answer (move with no parent, due or start
- * with no text) runs once, on a marked row, to open the picker or field; its
- * answer comes back aimed at that marked row. A delete that takes a non-empty
- * folder asks the one confirm, once, with every row inside the marked folders;
- * `rm-r-folder` with `y` then removes every top row. The lane keys on many
- * rows are made on one copy of the board (`laneBatch`). Says the row's own words
+ * How a batch ends. One row changed: that row's own run, its own words. More:
+ * one doc, `<label> · N rows`, the field or picker closed. None: the first
+ * refusal, else `nothing changed.`. The marks go once anything changed.
+ */
+function settled(def: ActionDef, ctx: Ctx, fold: Fold, close: UiEvent[]): Outcome {
+  const clear: UiEvent = { type: 'marks', ids: [] }
+  if (fold.edits.length === 1) {
+    const out = def.run(ctx, { ...fold.made[0].t, id: fold.made[0].row })
+    return { ...out, ui: [...(out.ui ?? []), clear] }
+  }
+  if (!fold.edits.length) return { ...(fold.closed && { ui: close }), say: fold.refused ?? ok(NO_CHANGE) }
+  return { doc: editRows(ctx.doc, fold.edits, ctx.now), say: ok(`${def.label} · ${fold.edits.length} rows`), ui: [...close, clear] }
+}
+
+/** Every top row gone, on one copy: `rm N rows · gone. undo` (one row: its own words). VOICE `delete-batch`. */
+function removeMarked(ctx: Ctx, rows: readonly number[]): Outcome {
+  const here = rows.map((id) => byId(ctx.doc, id)).filter((n): n is Node => n !== undefined)
+  if (!here.length) return { say: ok(NO_CHANGE) }
+  const doc = removeRows(ctx.doc, rows, ctx.now, deletedLine)
+  const gone = new Set(here.flatMap((n) => subtreeIds(ctx.doc, n.id)))
+  return { doc, say: here.length === 1 ? rmSaid(ctx.doc, here[0]) : ok(`rm ${here.length} rows · gone. undo`), ui: [...cursorAfterRemove(ctx, gone, doc), { type: 'marks', ids: [] }] }
+}
+
+/** Does a batch take this row? A lane key takes any row (with a place it may still move; its edit says when nothing changes); the rest, what their own `when` takes. */
+function takes(def: ActionDef, ctx: Ctx, row: number): boolean {
+  if (def.id === 'rm-r-folder') return true
+  if (def.id in LANE_OF) return isRow(byId(ctx.doc, row))
+  return !def.when || def.when(ctx, row)
+}
+
+/**
+ * Runs one BATCH action on every marked row it applies to that still exists,
+ * in doc order (delete, rm-r-folder and move on the top rows only), made on
+ * one copy of the board: one undo step, however many rows. A two-step action
+ * without its answer (move with no parent, due or start with no text) runs
+ * once, on a marked row, to open the picker or field; its answer comes back
+ * aimed at that marked row. A delete that takes a non-empty folder asks the
+ * one confirm, once, with the true count (every row that goes);
+ * `rm-r-folder` with `y` then removes every top row. Says the row's own words
  * when one changed, `<label> · N rows` when more did, the first refusal when
- * none did and one was refused, else `nothing changed.`; the marks go once
- * anything changed.
+ * none did and one was refused, else `nothing changed.`.
  */
 export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
   const def = ACTIONS.find((a) => a.id === id)
@@ -999,55 +1100,29 @@ export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
   const all = ctx.doc.nodes.filter((n) => marked.has(n.id)).map((n) => n.id)
   if ((id === 'move' && t.parent === undefined) || ((id === 'set-due' || id === 'set-start') && t.text === undefined)) {
     // On the row it is aimed at when that is marked, else the first marked row it applies to.
-    const takes = (row: number | null) => row != null && marked.has(row) && byId(ctx.doc, row) !== undefined && (!def.when || def.when(ctx, row))
+    const fits = (row: number | null) => row != null && marked.has(row) && byId(ctx.doc, row) !== undefined && (!def.when || def.when(ctx, row))
     const at = rowOf(ctx, t)
-    const on = takes(at) ? at : all.find(takes)
+    const on = fits(at) ? at : all.find(fits)
     return on == null ? NOTHING : def.run(ctx, { ...t, id: on })
   }
-  const rows = TAKES_TOP.has(id) ? topRows(ctx.doc, all) : all
+  const rows = (TAKES_TOP.has(id) ? topRows(ctx.doc, all) : all).filter((row) => takes(def, ctx, row))
   if (id === 'delete') {
-    const full = rows.filter((r) => isFolder(byId(ctx.doc, r)) && childrenOf(ctx.doc, r).length > 0)
-    if (full.length) return { ui: [{ type: 'confirm', confirm: { id: full[0], count: full.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length - 1, 0) } }] }
-    return removeRows(ctx, rows)
+    const full = rows.find((r) => isFolder(byId(ctx.doc, r)) && childrenOf(ctx.doc, r).length > 0)
+    if (full !== undefined) return { ui: [{ type: 'confirm', confirm: { id: full, count: rows.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length, 0) } }] }
+    return removeMarked(ctx, rows)
   }
   if (id === 'rm-r-folder') {
     const clear: UiEvent = { type: 'confirm', confirm: null }
     if (t.text !== 'y') return { ui: [clear] }
-    const out = removeRows(ctx, rows)
+    const out = removeMarked(ctx, rows)
     return { ...out, ui: [clear, ...(out.ui ?? [])] }
   }
-  const skip = skipper(id, ctx.doc, rows)
-  const fast = laneBatch(def, ctx, t, rows, skip)
-  if (fast) return fast
-  let doc = ctx.doc
-  let changed = 0
-  let said: Say | undefined
-  let refused: Say | undefined
-  const ui: UiEvent[] = []
-  const seen = new Set<string>()
-  for (const row of rows) {
-    const node = byId(doc, row)
-    if (!node || skip(doc, node)) continue
-    // A drop's `before` places only its siblings; a row from elsewhere just changes lane.
-    const elsewhere = t.before != null && id in LANE_OF && byId(doc, t.before)?.parent !== node.parent
-    const out = def.run({ ...ctx, doc }, elsewhere ? { ...t, id: row, before: undefined } : { ...t, id: row })
-    for (const e of out.ui ?? []) {
-      const k = JSON.stringify(e)
-      if (!seen.has(k)) {
-        seen.add(k)
-        ui.push(e)
-      }
-    }
-    if (!out.doc) {
-      if (out.say && out.say.code !== 0 && !refused) refused = out.say
-      continue
-    }
-    doc = out.doc
-    changed += 1
-    said = out.say
-  }
-  if (!changed) return { ...(ui.length && { ui }), say: refused ?? ok(NO_CHANGE) }
-  return { doc, say: changed === 1 && said ? said : ok(`${def.label} · ${changed} rows`), ui: [...ui, { type: 'marks', ids: [] }] }
+  if (id in LANE_OF || id === 'shove') return settled(def, ctx, laneFold(def, ctx, t, rows), [])
+  if (id === 'set-urgent' || id === 'tonight') return settled(def, ctx, fieldFold(def, ctx, t, rows), [])
+  if (id === 'set-due' || id === 'set-start') return settled(def, ctx, fieldFold(def, ctx, t, rows), [{ type: 'edit', edit: null }])
+  if (id === 'move') return settled(def, ctx, moveFold(ctx, t, rows), [{ type: 'picker', id: null }])
+  // A BATCH action is given its own one-copy path here, never a run per row (that copies the board once a row).
+  throw new Error(`no batch for ${id}`)
 }
 
 /* --------------------------------------------------------------- the whens */

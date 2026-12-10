@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pile, pulledFrom } from '../model/board'
+import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pulledFrom } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
@@ -225,13 +225,15 @@ export function Board() {
   const liftOf = (lane: BoardLane) => (hov != null && laneIndex.get(hov) === lane ? hov : cursor)
   const liftRnd = liftOf('rnd')
   const liftPending = liftOf('pending')
+  // The pile is the lane's cards, read from the lanes already worked out (model/board.ts `pile` takes the same top: the lifted card, else the first).
   const piles = useMemo(() => {
     const one = (lane: 'rnd' | 'pending', lift: number | null): Pile => {
-      const { top, under } = pile(doc, lane, cwd, today, lift)
-      return { top: top ? viewOf(doc, top, cwd) : null, under, count: top ? under + 1 : 0 }
+      const cards = lanes[lane].flatMap((g) => g.cards)
+      const top = (lift != null && cards.find((c) => c.id === lift)) || cards[0] || null
+      return { top, under: top ? cards.length - 1 : 0, count: cards.length }
     }
     return { rnd: one('rnd', liftRnd), pending: one('pending', liftPending) }
-  }, [doc, cwd, today, liftRnd, liftPending])
+  }, [lanes, liftRnd, liftPending])
   const active = useMemo(() => lanes.active.flatMap((g) => g.cards), [lanes])
 
   const acts = useMemo<BoardActs>(

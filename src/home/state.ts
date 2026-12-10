@@ -168,7 +168,7 @@ function escape(ui: Ui): Ui {
 }
 
 /** The rows an edit hangs on; the edit goes when any of them does. */
-function editRows(edit: Edit): number[] {
+function editAnchors(edit: Edit): number[] {
   if (edit.kind !== 'new') return [edit.id]
   return [edit.parent, edit.before].filter((id): id is number => id != null)
 }
@@ -186,7 +186,7 @@ function settle(ui: Ui, doc: Doc): Ui {
     drop('open', null)
     if (ui.zone === 'drawer') drop('zone', ui.face)
   }
-  if (ui.edit && !editRows(ui.edit).every(has)) drop('edit', null)
+  if (ui.edit && !editAnchors(ui.edit).every(has)) drop('edit', null)
   if (ui.cwd != null && !(has(ui.cwd) && isFolder(doc, ui.cwd))) drop('cwd', null)
   if (ui.picker != null && !has(ui.picker)) drop('picker', null)
   if (ui.confirm && !has(ui.confirm.id)) drop('confirm', null)

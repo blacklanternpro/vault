@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { briefOf } from '../model/brief'
 import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE } from '../model/dates'
-import { addNode, byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/doc'
+import { addNode, byId, cardOf, childrenOf, pullCard, removeNode, sanitizeDoc, topRows, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
@@ -771,7 +771,8 @@ describe('batch: an action on a marked row acts on every marked row', () => {
   // Review Focus 2: homepage/ (1), SITE REDESIGN inside it (2), MARKET RESEARCH elsewhere (13)
   it('a folder and its own child: the child rides with the folder; the one confirm asks once with the true count', () => {
     const c = tree({ marks: [1, 2, 13] })
-    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    // The true count: every row that goes, homepage and its 7 and MARKET RESEARCH.
+    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 9 } }] })
     const gone = performBatch('rm-r-folder', c, { id: 1, text: 'y' })
     expect(gone.doc!.nodes.map((n) => n.id)).toEqual(seedDoc().nodes.map((n) => n.id).filter((id) => id > 8 && id !== 13))
     expect(gone.say!.text).toBe('rm 2 rows · gone. undo')
@@ -827,6 +828,10 @@ describe('batch: an action on a marked row acts on every marked row', () => {
     const lit = performBatch('tonight', tree({ marks: [2, 5, 8] })) // 5 is inside 2: one card
     expect([2, 8].map((id) => byId(lit.doc!, id)!.tonight)).toEqual([true, true])
   })
+  it('every BATCH action has a batch of its own', () => {
+    for (const id of BATCH) expect(() => performBatch(id, tree({ marks: [8, 10] }), { parent: 9, text: 'fri' }), id).not.toThrow()
+    expect(() => performBatch('rename', tree({ marks: [8] }))).toThrow('no batch for rename')
+  })
   it('batch is no key and no menu row: it runs the action its text names', () => {
     const out = perform('batch', tree({ marks: [8, 10] }), { text: 'set-active' })
     expect([8, 10].map((id) => byId(out.doc!, id)!.status)).toEqual(['active', 'active'])
@@ -847,6 +852,8 @@ describe('batch on the lane keys: one copy of the board, exactly what one row at
     for (const r of marks) {
       const node = byId(d, r)
       if (!node || ((id === 'set-done' || id === 'tick') && node.status === 'done')) continue
+      // shove takes cards only (its own when); the lane keys take any row.
+      if (id === 'shove' && !ACTIONS.find((a) => a.id === 'shove')!.when!(c, r)) continue
       const out = perform(id, { ...c, doc: d }, { ...t, id: r })
       if (out.doc) {
         d = out.doc
@@ -875,13 +882,82 @@ describe('batch on the lane keys: one copy of the board, exactly what one row at
       expect(got.ui).toEqual([{ type: 'marks', ids: [] }])
     })
   }
-  it('a batch on 200 rows of a 1,000-row board copies the board once', () => {
-    let big = seedDoc()
-    for (let i = 0; i < 1000; i += 1) big = addNode(big, { parent: 1 + (i % 3) * 8, title: `row ${i}` }).doc
-    const many = big.nodes.slice(0, 200).map((n) => n.id)
-    const t0 = performance.now()
-    const out = performBatch('set-dusted', ctx(big, { zone: 'tree', face: 'tree', marks: many }))
-    expect(performance.now() - t0).toBeLessThan(150) // one row at a time: well over a second
-    expect(out.say!.text).toMatch(/^dust · \d+ rows$/)
+})
+
+describe('every batch on one copy: exactly what one row at a time gives', () => {
+  // The seed with Claude's rows, a three-deep line, a due date, an urgent row and one loose card.
+  const doc = (() => {
+    let d = addNode(claudeDoc(), { parent: 5, title: 'deep line' }).doc
+    d = updateNode(updateNode(updateNode(d, 10, { due: '2026-12-11', urgent: true }), 13, { urgent: true }), 2, { due: '2026-12-20' })
+    return pullCard(d, 7, 'rnd')
+  })()
+  const tree = (marks: number[]) => ctx(doc, { zone: 'tree', face: 'tree', marks })
+  /** The registry's own runs, one row after another, passing over what a batch passes over. */
+  const oneByOne = (id: string, c: Ctx, t: Target = {}) => {
+    const def = ACTIONS.find((a) => a.id === id)!
+    const marked = new Set(c.ui.marks)
+    const all = c.doc.nodes.filter((n) => marked.has(n.id)).map((n) => n.id)
+    // A lane key's own when only says the row is there already; with a place it may still move, so any row will do.
+    const lanes = ['set-pending', 'set-rnd', 'set-active', 'set-done', 'tick', 'set-dusted']
+    const applies = (r: number) => id === 'rm-r-folder' || (lanes.includes(id) ? byId(c.doc, r)?.parent != null : !def.when || def.when(c, r))
+    const rows = (['delete', 'rm-r-folder', 'move'].includes(id) ? topRows(c.doc, all) : all).filter(applies)
+    const on =
+      id === 'set-urgent' ? !rows.every((r) => byId(c.doc, r)!.urgent === true) : id === 'tonight' ? !rows.every((r) => cardOf(c.doc, r)?.tonight === true) : null
+    let d = c.doc
+    let changed = 0
+    for (const r of rows) {
+      const node = byId(d, r)
+      if (!node) continue
+      if ((id === 'set-done' || id === 'tick') && node.status === 'done') continue
+      if (id === 'set-urgent' && (node.urgent === true) === on) continue
+      if (id === 'tonight' && (cardOf(d, r)?.tonight === true) === on) continue
+      const elsewhere = lanes.includes(id) && t.before != null && byId(d, t.before)?.parent !== node.parent
+      const out = perform(id, { ...c, doc: d }, elsewhere ? { ...t, id: r, before: undefined } : { ...t, id: r })
+      if (out.doc) {
+        d = out.doc
+        changed += 1
+      }
+    }
+    return { doc: d, changed }
+  }
+  const label = (id: string) => ACTIONS.find((a) => a.id === id)!.label
+  const cases: Array<[string, string, number[], Target, string]> = [
+    ['urgent: on for all, one way', 'set-urgent', [8, 10, 13, 5, 1], {}, 'urgent'],
+    ['tonight: three, then refused', 'tonight', [2, 5, 8, 10, 11, 13, 14], {}, 'tonight'],
+    ['due fri', 'set-due', [2, 5, 8, 10, 1], { id: 8, text: 'fri' }, 'due'],
+    ['due cleared', 'set-due', [2, 8, 10], { id: 10, text: '-' }, 'due'],
+    ['start +3d', 'set-start', [2, 5, 8], { id: 8, text: '+3d' }, 'start'],
+    ['move into brand', 'move', [2, 5, 8, 13, 14, 19, 21, 3], { id: 8, parent: 9 }, 'move'],
+    ['move into brand, above UPDATE BRANDING', 'move', [2, 8, 13], { id: 8, parent: 9, before: 10 }, 'move'],
+    ['move back into SITE REDESIGN: the loose one docks', 'move', [7, 8, 13], { id: 8, parent: 2 }, 'move'],
+    ['drop on r&d above MARKET RESEARCH', 'set-rnd', [2, 8, 13, 14], { id: 14, before: 13 }, 'r&d'],
+  ]
+  for (const [what, id, marks, t, word] of cases) {
+    it(what, () => {
+      const want = oneByOne(id, tree(marks), t)
+      const got = performBatch(id, tree(marks), t)
+      expect(want.changed, what).toBeGreaterThan(1)
+      expect(got.doc).toEqual(want.doc)
+      expect(got.say).toEqual({ text: `${word} · ${want.changed} rows`, code: 0 })
+      expect(got.ui).toContainEqual({ type: 'marks', ids: [] })
+      expect(word).toBe(label(id))
+    })
+  }
+  it('delete and rm -r: the rows that go, on one copy, as one at a time', () => {
+    const plain = tree([2, 5, 8, 13])
+    expect(performBatch('delete', plain).doc).toEqual(oneByOne('delete', plain).doc)
+    const folders = tree([1, 2, 13, 20])
+    expect(performBatch('rm-r-folder', folders, { id: 1, text: 'y' }).doc).toEqual(oneByOne('rm-r-folder', folders, { text: 'y' }).doc)
+  })
+  it('a batch respects each row’s when: shove passes over a line; d finishes a card and ticks a line', () => {
+    const shoved = performBatch('shove', tree([5, 8]), { text: 'Shift+L' })
+    expect([5, 8].map((id) => byId(shoved.doc!, id)!.status)).toEqual(['pending', 'rnd'])
+    expect(byId(shoved.doc!, 5)!.loose).toBeUndefined()
+    expect(shoved.say).toEqual({ text: 'NAV RESTRUCTURE → R&D', code: 0 })
+    expect(actionForKey(key('d'), tree([5, 8]))?.id).toBe('set-done')
+    const done = performBatch('set-done', tree([5, 8]))
+    expect([5, 8].map((id) => byId(done.doc!, id)!.status)).toEqual(['done', 'done'])
+    expect(actionForKey(key('d'), tree([5, 6]))?.id).toBe('tick')
+    expect(performBatch('set-done', tree([1, 9])).say).toEqual({ text: 'nothing changed.', code: 0 }) // folders: nothing to finish
   })
 })

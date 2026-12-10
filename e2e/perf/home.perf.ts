@@ -179,7 +179,7 @@ test('keypress-to-paint: typing a five-letter filter', async ({ page }) => {
   })
 })
 
-test('keypress-to-paint: J x200, then a batch on 200 rows and its undo', async ({ page }) => {
+test('keypress-to-paint: J x200, then a batch on 200 rows (D, x, ^, m and ! answered) and the undos', async ({ page }) => {
   await open(page, 'tree')
   await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 1, zone: 'tree' }))
   // Keys match the typed character: J is Shift+j, D is Shift+d.
@@ -204,10 +204,69 @@ test('keypress-to-paint: J x200, then a batch on 200 rows and its undo', async (
   const of = (xs: number[]) => ({ median: r1(quantile(xs, 0.5)), p95: r1(quantile(xs, 0.95)), max: r1(Math.max(...xs)) })
   const [d, z] = [of(dust), of(undo)]
   const slower = d.median >= z.median ? d : z
-  const stat = judge({ runs: dust.length + undo.length, ...slower, longTasks: 0, verdict: 'ok' })
+  const stats: Array<[string, Stat]> = [['batch on 200 (D), undo', judge({ runs: dust.length + undo.length, ...slower, longTasks: 0, verdict: 'ok' })]]
   test.info().annotations.push({ type: 'perf', description: `batch on 200: D median ${d.median}ms p95 ${d.p95}ms; undo median ${z.median}ms p95 ${z.p95}ms` })
-  results.keypress['batch on 200 (D), undo'] = stat
-  report('batch on 200 (D), undo', stat)
+
+  // The other batch keys on the same rows, folders left out (so x takes them without the confirm): x and its undo, ^, and m and ! answered.
+  const kinds = await page.locator('[data-testid="dir"] [data-testid^="row-"]').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-testid')!.slice(4), e.getAttribute('data-kind')])))
+  const rows = marked.filter((id) => kinds[id] !== 'folder')
+  const remark = async () => {
+    await page.evaluate((ids) => window.__vault!.send({ type: 'marks', ids }), rows)
+    await expect(page.getByTestId('marks')).toHaveText(`${rows.length} marked · esc clears`)
+    await page.waitForTimeout(300)
+  }
+  const back = async () => {
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Control+z')
+    await page.waitForTimeout(300)
+  }
+  const times: Record<string, number[]> = { x: [], 'x undo': [], '^': [], m: [], '!': [] }
+  for (let round = 0; round < 5; round++) {
+    await remark()
+    times.x.push(await pressAndTime(page, 'x'))
+    await expect(page.getByTestId('say')).toHaveText(/^rm \d+ rows · gone\. undo$/)
+    await page.waitForTimeout(300)
+    times['x undo'].push(await pressAndTime(page, 'Control+z'))
+    await page.waitForTimeout(300)
+
+    await remark()
+    times['^'].push(await pressAndTime(page, '^'))
+    await expect(page.getByTestId('say')).toHaveText(/^urgent · \d+ rows/)
+    await back()
+
+    await remark()
+    await page.keyboard.press('m')
+    await page.getByTestId('picker').locator('input').fill('side-quests')
+    await page.waitForTimeout(300)
+    times.m.push(await pressAndTime(page, 'Enter'))
+    await expect(page.getByTestId('say')).toHaveText(/^move · \d+ rows/)
+    await back()
+
+    await remark()
+    await page.keyboard.press('!')
+    await page.getByTestId('field').fill('fri')
+    await page.waitForTimeout(300)
+    times['!'].push(await pressAndTime(page, 'Enter'))
+    await expect(page.getByTestId('say')).toHaveText(/^due · \d+ rows/)
+    await back()
+  }
+  const [x, xz] = [of(times.x), of(times['x undo'])]
+  stats.push(['batch on 200 (x), undo', judge({ runs: 10, ...(x.median >= xz.median ? x : xz), longTasks: 0, verdict: 'ok' })])
+  stats.push(['batch on 200 (^)', judge({ runs: 5, ...of(times['^']), longTasks: 0, verdict: 'ok' })])
+  stats.push(['batch on 200 (m, answered)', judge({ runs: 5, ...of(times.m), longTasks: 0, verdict: 'ok' })])
+  stats.push(['batch on 200 (!, answered)', judge({ runs: 5, ...of(times['!']), longTasks: 0, verdict: 'ok' })])
+  test.info().annotations.push({ type: 'perf', description: `batch on 200: x median ${x.median}ms p95 ${x.p95}ms; x undo median ${xz.median}ms p95 ${xz.p95}ms` })
+  for (const [name, stat] of stats) results.keypress[name] = stat
+  // Every row is written and annotated before the first miss fails the test.
+  const misses: string[] = []
+  for (const [name, stat] of stats) {
+    try {
+      report(name, stat)
+    } catch (e) {
+      misses.push(String(e))
+    }
+  }
+  expect(misses, misses.join('\n')).toEqual([])
 })
 
 test('the swap (v) x5: median frame at most 17.5 ms, at most 3 long frames', async ({ page }) => {

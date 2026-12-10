@@ -284,7 +284,8 @@ describe('a command that names a marked row acts on every marked row', () => {
     const d = perform('set-done', ctx(), { id: 8 }).doc!
     const out = call('undone nav', marked([8, 16], d))
     expect([8, 16].map((id) => byId(out.doc!, id)?.status)).toEqual(['pending', 'done'])
-    expect(call('rm nav', marked([8, 1]))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    // The true count: every row that goes (homepage and its 7; NAV RESTRUCTURE is one of them).
+    expect(call('rm nav', marked([8, 1]))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 8 } }] })
     const both = call('rm nav', marked([8, 10]))
     expect(both.say).toEqual({ text: 'rm 2 rows · gone. undo', code: 0 })
   })

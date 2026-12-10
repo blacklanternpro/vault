@@ -44,7 +44,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | `ls -l` due column, card meta |
 | active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | prompt line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
-| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside) | the one confirm; answers `y` `n` |
+| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes, the marked ones too | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
 | rot | `left to rot since 2 Oct` | a row untouched for four weeks | row, card meta, review |
 
@@ -139,6 +139,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
+| top | `that is the top; give a row to mark` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
 | usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` | a home verb with missing arguments | prompt output | — |
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` | a home verb that takes nothing (`export`, `import`, `settings`, `snapshots`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |

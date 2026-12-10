@@ -318,11 +318,8 @@ export type NodePatch = {
   spent?: number
 }
 
-/** Changes the fields given. Empty strings, false and empty lists clear a field. */
-export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
-  const next = clone(doc)
-  const node = byId(next, id)
-  if (!node) return doc
+/** Writes the fields given onto `node` (a node of a copy being made). Empty strings, false and empty lists clear a field. */
+function patchNode(node: Node, patch: NodePatch): void {
   if (patch.title !== undefined) node.title = patch.title
   const text = (key: 'body' | 'next' | 'leftOff' | 'due' | 'start' | 'prompt', value: string | undefined) => {
     if (value === undefined) return
@@ -352,6 +349,14 @@ export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
     if (patch.spent > 0) node.spent = Math.round(patch.spent)
     else delete node.spent
   }
+}
+
+/** Changes the fields given. Empty strings, false and empty lists clear a field. */
+export function updateNode(doc: Doc, id: number, patch: NodePatch): Doc {
+  const next = clone(doc)
+  const node = byId(next, id)
+  if (!node) return doc
+  patchNode(node, patch)
   return freeze(next)
 }
 
@@ -483,13 +488,25 @@ export function dockCard(doc: Doc, id: number, parentId: number): Doc {
   return freeze(normalize(next))
 }
 
-/** One row's part in a batch (src/home/actions.ts `performBatch`). */
+/**
+ * One row's change, as an action makes it (src/home/actions.ts): a single
+ * action's, or one row's part in a batch. Applied in this order: where it
+ * goes, its lane and flags, its fields, its place, then the stamps.
+ */
 export type RowEdit = {
   id: number
+  /** As reparentNode: the row and everything under it go last, under this parent (null: a folder), a line no longer loose. */
+  reparent?: number | null
+  /** As dockCard: under this parent where it stands, no longer loose. */
+  dock?: number
   /** Its new lane (a folder takes none). */
   status?: Lane
   /** Pulled out of its task onto the board, a card of its own. */
   loose?: true
+  /** Fields, as updateNode writes them (urgent, tonight, due, start…). */
+  patch?: NodePatch
+  /** Then placed just above this row (null: last), as moveCard places a card. */
+  before?: number | null
   /** Jake touched it: the claude mark goes. */
   claim?: true
   /** The rows stamped `touched` (the row, and its card). */
@@ -499,20 +516,59 @@ export type RowEdit = {
 }
 
 /**
- * A batch of row edits made on one copy of the doc, the trail lines appended
- * in one pass after: what making them one at a time gives, without copying
- * the board once per row. An edit to a row that has gone is skipped.
+ * Row edits made on one copy of the doc, the trail lines appended in one pass
+ * after, the tree normalized once when anything moved: what making them one
+ * at a time gives, without copying the board once per row. An edit to a row
+ * that has gone is skipped.
  */
 export function editRows(doc: Doc, edits: readonly RowEdit[], at: number): Doc {
   if (!edits.length) return doc
   const next = clone(doc)
   const ids = new Map(next.nodes.map((n) => [n.id, n]))
+  // Who is under whom, kept as rows move, for the blocks that move with them.
+  let kids: Map<number | null, Set<number>> | null = null
+  const kidsOf = () => {
+    if (!kids) {
+      kids = new Map()
+      for (const n of next.nodes) {
+        if (!kids.has(n.parent)) kids.set(n.parent, new Set())
+        kids.get(n.parent)!.add(n.id)
+      }
+    }
+    return kids
+  }
+  const hang = (node: Node, parent: number | null) => {
+    const map = kidsOf()
+    map.get(node.parent)?.delete(node.id)
+    if (!map.has(parent)) map.set(parent, new Set())
+    map.get(parent)!.add(node.id)
+    node.parent = parent
+    delete node.loose
+  }
+  let moved = false
   const lines: Event[] = []
   for (const e of edits) {
     const node = ids.get(e.id)
     if (!node) continue
+    if (e.reparent !== undefined) {
+      const block = new Set<number>()
+      const walk = (id: number) => {
+        block.add(id)
+        for (const k of kidsOf().get(id) ?? []) walk(k)
+      }
+      walk(e.id)
+      next.nodes = next.nodes.filter((n) => !block.has(n.id)).concat(next.nodes.filter((n) => block.has(n.id)))
+      hang(node, e.reparent)
+      moved = true
+    }
+    if (e.dock !== undefined) {
+      hang(node, e.dock)
+      moved = true
+    }
     if (e.status !== undefined && node.parent != null) node.status = e.status
     if (e.loose) node.loose = true
+    if (e.patch) patchNode(node, e.patch)
+    if (e.before !== undefined && e.before !== e.id) placeBefore(next, e.id, e.before)
     if (e.claim) delete node.by
     for (const id of e.touch ?? []) {
       const n = ids.get(id)
@@ -522,7 +578,26 @@ export function editRows(doc: Doc, edits: readonly RowEdit[], at: number): Doc {
   }
   next.events.push(...lines)
   if (next.events.length > MAX_EVENTS) next.events = next.events.slice(next.events.length - MAX_EVENTS)
-  return freeze(next)
+  // Frozen first, so normalizing reads by the index; it changes fields on the rows, never the lists.
+  const out = freeze(next)
+  return moved ? normalize(out) : out
+}
+
+/**
+ * Rows and everything under them gone, on one copy, each row's trail line
+ * (`line`) written in one pass after: what removing them one at a time gives.
+ * A row inside another one given goes with it; a row that has gone is skipped.
+ */
+export function removeRows(doc: Doc, ids: readonly number[], at: number, line: (node: Node) => string): Doc {
+  const tops = topRows(doc, ids).map((id) => byId(doc, id)!)
+  if (!tops.length) return doc
+  const gone = new Set<number>()
+  for (const n of tops) for (const id of subtreeIds(doc, n.id)) gone.add(id)
+  const next = clone(doc)
+  next.nodes = next.nodes.filter((n) => !gone.has(n.id))
+  next.events.push(...tops.map((n): Event => ({ at, kind: 'deleted', text: line(n) })))
+  if (next.events.length > MAX_EVENTS) next.events = next.events.slice(next.events.length - MAX_EVENTS)
+  return normalize(freeze(next))
 }
 
 /** Removes a node and everything under it. Notes hitched to any of it come loose. */

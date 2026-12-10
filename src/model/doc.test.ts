@@ -40,7 +40,9 @@ import {
   shiftNode,
   toggleDone,
   topRows,
+  reparentNode,
   editRows,
+  removeRows,
   updateNode,
 } from './doc'
 import { seedDoc } from './seed'
@@ -409,5 +411,73 @@ describe('editRows', () => {
   it('no edits: the same doc', () => {
     const doc = seedDoc()
     expect(editRows(doc, [], AT)).toBe(doc)
+  })
+})
+
+describe('editRows: fields, moves and places, on one copy', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11, research 12.
+  const AT = 1_765_000_000_000
+  /** Shifted among its siblings until it sits just above `before`: what the registry's placeAbove does. */
+  const above = (doc: Doc, id: number, before: number): Doc => {
+    for (let d = doc; ; ) {
+      const sibs = childrenOf(d, byId(d, id)!.parent).map((n) => n.id)
+      const a = sibs.indexOf(id)
+      const b = sibs.indexOf(before)
+      if (b === a + 1) return d
+      d = shiftNode(d, id, b > a ? 1 : -1)
+    }
+  }
+  it('a patch sets and clears fields as updateNode does', () => {
+    const doc = updateNode(updateNode(seedDoc(), 10, { tonight: true, start: '2026-12-01' }), 8, { urgent: true })
+    const out = editRows(
+      doc,
+      [
+        { id: 8, patch: { urgent: false, due: '2026-12-11' }, touch: [8] },
+        { id: 10, patch: { tonight: false, start: '' } },
+        { id: 11, patch: { urgent: true, tonight: true, due: 'soon' } },
+      ],
+      AT,
+    )
+    const one = updateNode(updateNode(updateNode(doc, 8, { urgent: false, due: '2026-12-11', touched: AT }), 10, { tonight: false, start: '' }), 11, { urgent: true, tonight: true, due: 'soon' })
+    expect(out).toEqual(one)
+  })
+  it('reparent moves the row and what is under it as reparentNode does, then places it as placeAbove does; dock as dockCard does', () => {
+    const doc = pullCard(seedDoc(), 5, 'rnd') // 5 is loose
+    const out = editRows(
+      doc,
+      [
+        { id: 2, reparent: 9, before: 10, claim: true, touch: [2] },
+        { id: 13, reparent: 9 },
+        { id: 8, reparent: null },
+      ],
+      AT,
+    )
+    let one = above(reparentNode(doc, 2, 9), 2, 10)
+    one = updateNode(one, 2, { touched: AT })
+    one = reparentNode(reparentNode(one, 13, 9), 8, null)
+    expect(out).toEqual(one)
+    expect(editRows(doc, [{ id: 5, dock: 8 }], AT)).toEqual(dockCard(doc, 5, 8))
+  })
+  it('a lane with a place, as moveCard places a card', () => {
+    const out = editRows(seedDoc(), [{ id: 14, status: 'pending', before: 8 }, { id: 13, status: 'pending', before: 8 }], AT)
+    expect(out).toEqual(moveCard(moveCard(seedDoc(), 14, 'pending', 8), 13, 'pending', 8))
+  })
+})
+
+describe('removeRows', () => {
+  const AT = 1_765_000_000_000
+  const line = (n: { title: string }) => `deleted “${n.title}”`
+  it('takes rows and everything under them on one copy, a trail line each: what one at a time gives', () => {
+    const doc = addNote(seedDoc(), 'pinned').doc
+    const pinned = hitchNote(doc, doc.notes.at(-1)!.id, 5)
+    const out = removeRows(pinned, [13, 2, 5], AT, line) // 5 rides with 2
+    let one = logEvent(removeNode(pinned, 2), 'deleted', 'deleted “SITE REDESIGN”', undefined, AT)
+    one = logEvent(removeNode(one, 13), 'deleted', 'deleted “MARKET RESEARCH”', undefined, AT)
+    expect(out).toEqual(one)
+    expect(out.notes.at(-1)!.node).toBeUndefined()
+  })
+  it('nothing there: the same doc', () => {
+    const doc = seedDoc()
+    expect(removeRows(doc, [99], AT, line)).toBe(doc)
   })
 })

@@ -164,12 +164,14 @@ export function useVaultSession(): Vault {
   const send = useCallback((e: UiEvent) => {
     const next = reduce(uiRef.current, e)
     if (next === uiRef.current) return
+    // The lines read the marks from marks.ts: told here, in the same event, they repaint in the same pass as the change that cleared them.
+    if (next.marks !== uiRef.current.marks) setMarks(next.marks)
     uiRef.current = next
     setUi(next)
   }, [])
 
   useEffect(() => writeFolded(ui.folded), [ui.folded])
-  // The lines read the marks from marks.ts: only the rows whose answer changed repaint.
+  // The lines read the marks from marks.ts: only the rows whose answer changed repaint (`send` tells it first; this keeps it true after a render).
   useEffect(() => setMarks(ui.marks), [ui.marks])
 
   /** What is already on disk, so a doc that came from another tab is not written straight back. */
@@ -460,9 +462,9 @@ export function useVaultSession(): Vault {
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
   const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
-  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`) and the wire (`wire on`) are all it depends on.
-  const { line, cwd, offer } = ui
-  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, today, wire])
+  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all) and the wire (`wire on`) are all it depends on.
+  const { line, cwd, offer, marks } = ui
+  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, marks, today, wire])
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
   // VOICE `held-save`.
