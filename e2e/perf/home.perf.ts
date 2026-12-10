@@ -179,6 +179,37 @@ test('keypress-to-paint: typing a five-letter filter', async ({ page }) => {
   })
 })
 
+test('keypress-to-paint: J x200, then a batch on 200 rows and its undo', async ({ page }) => {
+  await open(page, 'tree')
+  await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 1, zone: 'tree' }))
+  // Keys match the typed character: J is Shift+j, D is Shift+d.
+  await measure(page, 'mark: J', 200, () => 'Shift+J')
+  await expect(page.getByTestId('marks')).toHaveText(/^2\d\d marked · esc clears$/)
+  const marked = await page.locator('[data-testid="dir"] [data-marked]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-testid')!.slice(4))))
+  // One D dusts every marked row (one doc, one undo step); one Ctrl+Z puts them all back. Five rounds, the same rows marked
+  // again untimed between them, so each key has a median like every other row here; the slower of the two is judged.
+  // Each key after a breath, as a person takes before acting on 200 rows: timed on its own, not with the last one's garbage.
+  const dust: number[] = []
+  const undo: number[] = []
+  for (let round = 0; round < 5; round++) {
+    if (round) await page.evaluate((ids) => window.__vault!.send({ type: 'marks', ids }), marked)
+    await expect(page.getByTestId('marks')).toHaveText(`${marked.length} marked · esc clears`)
+    await page.waitForTimeout(300)
+    dust.push(await pressAndTime(page, 'Shift+D'))
+    await expect(page.getByTestId('say')).toHaveText(/^dust · \d+ rows/)
+    await expect(page.getByTestId('marks')).toHaveCount(0)
+    await page.waitForTimeout(300)
+    undo.push(await pressAndTime(page, 'Control+z'))
+  }
+  const of = (xs: number[]) => ({ median: r1(quantile(xs, 0.5)), p95: r1(quantile(xs, 0.95)), max: r1(Math.max(...xs)) })
+  const [d, z] = [of(dust), of(undo)]
+  const slower = d.median >= z.median ? d : z
+  const stat = judge({ runs: dust.length + undo.length, ...slower, longTasks: 0, verdict: 'ok' })
+  test.info().annotations.push({ type: 'perf', description: `batch on 200: D median ${d.median}ms p95 ${d.p95}ms; undo median ${z.median}ms p95 ${z.p95}ms` })
+  results.keypress['batch on 200 (D), undo'] = stat
+  report('batch on 200 (D), undo', stat)
+})
+
 test('the swap (v) x5: median frame at most 17.5 ms, at most 3 long frames', async ({ page }) => {
   await open(page, 'board')
   await page.locator('body').click({ position: { x: 700, y: 5 } })

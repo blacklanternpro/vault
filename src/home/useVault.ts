@@ -7,8 +7,9 @@ import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { isoToday } from '../shell/time'
-import { perform, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
+import { batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
 import { performCall, previewCall } from './commands'
+import { setMarks } from './marks'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
 
@@ -168,6 +169,8 @@ export function useVaultSession(): Vault {
   }, [])
 
   useEffect(() => writeFolded(ui.folded), [ui.folded])
+  // The lines read the marks from marks.ts: only the rows whose answer changed repaint.
+  useEffect(() => setMarks(ui.marks), [ui.marks])
 
   /** What is already on disk, so a doc that came from another tab is not written straight back. */
   // An untouched seed is not written; a migrated or recovered board is, so the next load reads it directly.
@@ -406,13 +409,20 @@ export function useVaultSession(): Vault {
     [back, copyThenSay, history.ref, put, sayWithUndo, send, setSettings, swap],
   )
 
-  const run = useCallback((id: string, target?: Target) => apply(perform(id, ctx(), target)), [apply, ctx])
+  /** While rows are marked, a BATCH action from a key, or aimed at a marked row, acts on every marked row. */
+  const run = useCallback(
+    (id: string, target?: Target) => {
+      const c = ctx()
+      apply(batches(id, c, target) ? performBatch(id, c, target) : perform(id, c, target))
+    },
+    [apply, ctx],
+  )
 
   const exec = useCallback(
     (line: string) => {
       const c = ctx()
       const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true })
-      // A line that changes the board is done by the registry, exactly as by key or mouse.
+      // A line that changes the board is done by the registry, exactly as by key or mouse; one that names a marked row, on every marked row (performCall).
       if (r.call) {
         const out = performCall(r.call, c)
         apply(out)

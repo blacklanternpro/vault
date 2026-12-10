@@ -64,6 +64,8 @@
 .bk-dark .bk-chip:not(.bk-late) { background: #2a2d34; color: #c3c7cf; }
 .bk-full.bk-hot { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--ink), 0 18px 24px -16px rgba(17, 19, 24, 0.6); }
 .bk-dark.bk-hot { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 22px 30px -20px rgba(17, 19, 24, 0.85); }
+/* A marked card: a dashed ring, quiet grey; never blue, yellow or a fill (call 4). */
+.bk-card[data-marked]:not(:focus-visible) { outline: 2px dashed var(--line); outline-offset: 2px; }
 .bk-dim { opacity: 0.25; }
 .bk-lifted { opacity: 0.35; }
 .bk-free, .bk-slot { height: 88px; border-radius: 12px; background: #dcdfe5; display: flex; align-items: center; justify-content: center; font: 12px var(--mono); color: var(--quiet); }

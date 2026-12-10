@@ -238,6 +238,7 @@ export function Board() {
     () => ({
       open: (id) => send({ type: 'open', id }),
       menu: (id, x, y) => send({ type: 'menu', menu: { id, x, y } }),
+      mark: (id, range) => run('mark', range ? { id, text: 'range' } : { id }),
       drop: (lane, id, before) => run(`set-${lane}`, before === undefined ? { id } : { id, before }),
       ghost: (lane) => run('new-task', { lane }),
       name: (lane, text) => {

@@ -10,9 +10,9 @@ import './prompt.css'
  * filters both sides (the directory and the board read `ui.line` themselves);
  * a command runs on Enter. The right end says what Enter will do before you
  * press it, and once the line is empty again, what happened, with its undo.
- * Left of that, two marks no message replaces: a held save, and the bridge's
- * offer (`restore mine`, `redo`), which stays until answered or the board
- * changes.
+ * Left of that, marks no message replaces: a held save, the bridge's offer
+ * (`restore mine`, `redo`), which stays until answered or the board changes,
+ * and how many rows are marked, while any are.
  */
 
 /** The lines run this session, oldest first (never saved). */
@@ -178,6 +178,12 @@ export function Prompt() {
               {ui.offer.act.label}
             </button>
           )}
+        </span>
+      )}
+      {ui.marks.length > 0 && (
+        // VOICE `marked`.
+        <span className="pr-held pr-marks" data-testid="marks" role="status">
+          {ui.marks.length} marked · esc clears
         </span>
       )}
       {hint ? (

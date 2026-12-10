@@ -1,7 +1,8 @@
-import { memo, useRef, type DragEvent, type ReactNode } from 'react'
+import { memo, useRef, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
 import { draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
+import { useMarked } from './marks'
 import type { Vault } from './useVault'
 
 /*
@@ -139,10 +140,14 @@ export const Row = memo(function Row(p: RowProps) {
   const { acts } = p
   const { run, send } = acts
   const hot = useHot(p.id)
+  const isMarked = useMarked(p.id)
   const field = p.edit && p.edit !== 'rename' ? p.edit : ''
   const shown = p.kind === 'folder' ? `${p.title}/` : p.title || '_'
 
-  const pick = () => {
+  // Ctrl/Cmd+click marks the line, Shift+click marks the range from the cursor: neither moves the cursor or focuses a folder.
+  const pick = (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) return run('mark', { id: p.id })
+    if (e.shiftKey) return run('mark', { id: p.id, text: 'range' })
     run('cursor-move', { id: p.id })
     if (p.kind === 'folder') run('focus-project', { id: p.id })
   }
@@ -153,6 +158,7 @@ export const Row = memo(function Row(p: RowProps) {
       data-testid={`row-${p.id}`}
       data-kind={p.kind}
       data-cursor={p.cursor ? '' : undefined}
+      data-marked={isMarked ? '' : undefined}
       data-hot={hot ? '' : undefined}
       data-done={p.done ? '' : undefined}
       data-claude={p.claude ? '' : undefined}
@@ -206,6 +212,8 @@ export const Row = memo(function Row(p: RowProps) {
           type="button"
           className={p.cursor ? 'dr-name live dr-cur' : 'dr-name live'}
           data-part="name"
+          // A Shift+click selects no text.
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
           onClick={pick}
           onDoubleClick={() => run('rename', { id: p.id })}
         >

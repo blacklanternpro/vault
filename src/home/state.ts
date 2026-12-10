@@ -50,6 +50,8 @@ export type Ui = {
    * it is answered or the board changes.
    */
   offer: Say | null
+  /** The marked rows: an action aimed at one of them acts on them all (actions.ts `performBatch`). */
+  marks: readonly number[]
 }
 
 export const INITIAL_UI: Ui = {
@@ -68,6 +70,7 @@ export const INITIAL_UI: Ui = {
   say: null,
   sheet: null,
   offer: null,
+  marks: [],
 }
 
 export type UiEvent =
@@ -87,18 +90,20 @@ export type UiEvent =
   | { type: 'say'; say: Say | null }
   /** Puts up the standing offer, or (null) takes it down. */
   | { type: 'offer'; say: Say | null }
+  /** Sets the marked rows; empty clears them. */
+  | { type: 'marks'; ids: readonly number[] }
   /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
   /**
    * The board was replaced (an import, a snapshot restore): whatever pointed
    * into the old one goes (cursor, task card, folder, field, picker, confirm,
-   * menu, sheet, the offer made on it) and the keys go back to the open side.
+   * menu, sheet, the offer made on it, the marks) and the keys go back to the open side.
    * Later tasks add what else it drops.
    */
   | { type: 'reset' }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
   | { type: 'settle'; doc: Doc }
-  /** Back out one level: confirm or menu → edit → picker → task card or sheet → line → cwd. */
+  /** Back out one level: confirm or menu → edit → picker → task card or sheet → marks → line → cwd. */
   | { type: 'escape' }
 
 const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
@@ -137,11 +142,13 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return { ...ui, say: e.say }
     case 'offer':
       return { ...ui, offer: e.say }
+    case 'marks':
+      return !e.ids.length && !ui.marks.length ? ui : { ...ui, marks: e.ids }
     case 'sheet':
       // Nothing stays open beneath it with its keys blocked.
       return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
     case 'reset':
-      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, zone: ui.face }
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], zone: ui.face }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':
@@ -154,6 +161,7 @@ function escape(ui: Ui): Ui {
   if (ui.edit) return { ...ui, edit: null }
   if (ui.picker != null) return { ...ui, picker: null }
   if (ui.open != null || ui.sheet) return { ...ui, open: null, sheet: null, zone: ui.face }
+  if (ui.marks.length) return { ...ui, marks: [] }
   if (ui.line) return { ...ui, line: '' }
   if (ui.cwd != null) return { ...ui, cwd: null }
   return ui
@@ -186,5 +194,7 @@ function settle(ui: Ui, doc: Doc): Ui {
   if (ui.sheet?.kind === 'report' && !has(ui.sheet.id)) drop('sheet', null)
   const folded = ui.folded.filter(has)
   if (folded.length !== ui.folded.length) drop('folded', folded)
+  const marks = ui.marks.filter(has)
+  if (marks.length !== ui.marks.length) drop('marks', marks)
   return changed ? next : ui
 }

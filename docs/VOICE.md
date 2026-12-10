@@ -84,7 +84,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- | --- |
 | delete | `rm SITE REDESIGN · gone. undo` | delete one row | prompt line | `Deleted “SITE REDESIGN” and 4 inside` + Undo |
 | delete-inside | `rm -r SITE REDESIGN (+4) · gone. undo` | a task with subtasks | prompt line | same |
-| delete-batch | `rm 6 rows · gone. undo` | marked rows or a pipe | prompt line | — |
+| delete-batch | `rm 6 rows · gone. undo` | marked rows | prompt line | — |
 | note-delete | `rm note · gone. undo` | a line in `inbox/` | prompt line | `Note removed` + Undo |
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
@@ -114,7 +114,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | tonight | `→ tonight 2/3` · `off tonight 1/3` | put on / taken off Tonight | prompt line | — |
 | tonight-full | `tonight holds three. drop one first.` | a fourth onto Tonight (a hard limit, unlike ACTIVE) | prompt line | `Tonight holds three. Finish or drop one first.` |
 | filter-cleared | `cleared p:homepage to show it` | a new row would be hidden by a filter | prompt line | `Cleared the project filter so you can see the new task` |
-| batch | `grep hero | done · 4 rows · undo` | a pipe or batch ran | prompt line | — |
+| batch | `r&d · 4 rows · undo` | an action ran on marked rows (one row changed: that row's own words) | prompt line | — |
 | yank | `yanked 5 rows` | `y` | prompt line | — |
 | put | `put 5 rows → r1i/` | `p` / `P` | prompt line | — |
 | ulimit | `ulimit active 3` · `ulimit active 0 · no cap` | `ulimit` | prompt line | — |
@@ -139,9 +139,10 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
-| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` | a home verb with missing arguments | prompt output | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` | a home verb with missing arguments | prompt output | — |
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` | a home verb that takes nothing (`export`, `import`, `settings`, `snapshots`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
+| marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
 | preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |

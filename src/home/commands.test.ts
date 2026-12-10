@@ -259,3 +259,37 @@ describe('a line that names no row runs its registry action', () => {
     expect(hint('restore mine')).toEqual({ kind: 'command', ok: false, hint: 'nothing to restore.' })
   })
 })
+
+describe('a command that names a marked row acts on every marked row', () => {
+  const marked = (marks: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, marks } })
+  const call = (line: string, c: Ctx) => {
+    const r = runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true })
+    return performCall(r.call!, c)
+  }
+  it('done PATH on a marked row: every marked row, one doc, `done · N rows`', () => {
+    const out = call('done nav', marked([8, 10]))
+    expect([8, 10].map((id) => byId(out.doc!, id)?.status)).toEqual(['done', 'done'])
+    expect(out.say).toEqual({ text: 'done · 2 rows', code: 0 })
+    expect(out.ui).toContainEqual({ type: 'marks', ids: [] })
+    expect(previewCall(runShell('done nav', { doc: seedDoc(), cwd: null, home: true }).call!, marked([8, 10]))).toEqual({ ok: true, text: 'done · 2 rows' })
+  })
+  it('the named row already done still takes the rest; a row that is not marked acts alone', () => {
+    const done = updateNode(seedDoc(), 8, {})
+    const d = perform('set-done', ctx(done), { id: 8 }).doc!
+    expect(byId(call('done nav', marked([8, 10], d)).doc!, 10)?.status).toBe('done')
+    const alone = call('done homepage/site', marked([8, 10]))
+    expect([2, 8, 10].map((id) => byId(alone.doc!, id)?.status)).toEqual(['done', 'pending', 'pending'])
+  })
+  it('undone never batches; rm on a marked row asks as a delete does', () => {
+    const d = perform('set-done', ctx(), { id: 8 }).doc!
+    const out = call('undone nav', marked([8, 16], d))
+    expect([8, 16].map((id) => byId(out.doc!, id)?.status)).toEqual(['pending', 'done'])
+    expect(call('rm nav', marked([8, 1]))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    const both = call('rm nav', marked([8, 10]))
+    expect(both.say).toEqual({ text: 'rm 2 rows · gone. undo', code: 0 })
+  })
+  it('mark PATH marks or unmarks; it changes nothing but the marks, and never says `nothing changed.`', () => {
+    expect(call('mark nav', marked([]))).toEqual({ ui: [{ type: 'marks', ids: [8] }] })
+    expect(call('mark nav', marked([10, 8]))).toEqual({ ui: [{ type: 'marks', ids: [10] }] })
+  })
+})

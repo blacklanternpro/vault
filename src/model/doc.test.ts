@@ -36,8 +36,11 @@ import {
   sanitizeDoc,
   searchPaths,
   setNoteText,
+  setStatus,
   shiftNode,
   toggleDone,
+  topRows,
+  editRows,
   updateNode,
 } from './doc'
 import { seedDoc } from './seed'
@@ -359,5 +362,52 @@ describe('start, prompt and by', () => {
     expect(bad.nodes[0]).not.toHaveProperty('start')
     expect(bad.nodes[0]).not.toHaveProperty('prompt')
     expect(bad.nodes[0]).not.toHaveProperty('by')
+  })
+})
+
+describe('topRows', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, MARKET RESEARCH 13.
+  it('keeps the ids that still exist and have no ancestor among them, in doc order', () => {
+    expect(topRows(seedDoc(), [5, 2, 1, 13, 99])).toEqual([1, 13]) // 2 and 5 sit inside 1; 99 is gone
+    expect(topRows(seedDoc(), [5, 8, 2])).toEqual([2, 8]) // 5 rides with 2
+    expect(topRows(seedDoc(), [])).toEqual([])
+  })
+})
+
+describe('editRows', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, UPDATE BRANDING 10.
+  const AT = 1_765_000_000_000
+  it('applies every edit to one copy, trail lines in order: what one edit at a time gives', () => {
+    const doc = sanitizeDoc({ ...seedDoc(), nodes: seedDoc().nodes.map((n) => (n.id === 8 ? { ...n, by: 'claude' as const } : n)) })
+    const out = editRows(
+      doc,
+      [
+        { id: 8, status: 'dusted', claim: true, touch: [8], event: { kind: 'moved', text: '→ DUSTED', node: 8 } },
+        { id: 5, status: 'rnd', loose: true, touch: [5], event: { kind: 'moved', text: 'pulled → R&D', node: 5 } },
+        { id: 6, status: 'done', touch: [6, 2], event: { kind: 'ticked', text: 'ticked “Design high-fidelity mockups”', node: 2 } },
+      ],
+      AT,
+    )
+    let one = updateNode(setStatus(doc, 8, 'dusted'), 8, { touched: AT })
+    one = claim(one, 8)
+    one = logEvent(one, 'moved', '→ DUSTED', 8, AT)
+    one = updateNode(pullCard(one, 5, 'rnd'), 5, { touched: AT })
+    one = logEvent(one, 'moved', 'pulled → R&D', 5, AT)
+    one = updateNode(updateNode(setStatus(one, 6, 'done'), 6, { touched: AT }), 2, { touched: AT })
+    one = logEvent(one, 'ticked', 'ticked “Design high-fidelity mockups”', 2, AT)
+    expect(out).toEqual(one)
+    expect(doc).toEqual(sanitizeDoc({ ...seedDoc(), nodes: seedDoc().nodes.map((n) => (n.id === 8 ? { ...n, by: 'claude' as const } : n)) }))
+  })
+  it('skips a row that is gone, never gives a folder a lane, and keeps the trail under its cap', () => {
+    const out = editRows(seedDoc(), [{ id: 99, status: 'rnd', touch: [99] }, { id: 1, status: 'rnd' }], AT)
+    expect(out.nodes).toEqual(seedDoc().nodes)
+    const full = { ...seedDoc(), events: Array.from({ length: MAX_EVENTS }, (_, i) => ({ at: i, kind: 'note' as const, text: `e${i}` })) }
+    const capped = editRows(full, [{ id: 8, status: 'rnd', event: { kind: 'moved', text: '→ R&D', node: 8 } }], AT)
+    expect(capped.events).toHaveLength(MAX_EVENTS)
+    expect(capped.events.at(-1)).toEqual({ at: AT, kind: 'moved', text: '→ R&D', node: 8 })
+  })
+  it('no edits: the same doc', () => {
+    const doc = seedDoc()
+    expect(editRows(doc, [], AT)).toBe(doc)
   })
 })

@@ -541,6 +541,31 @@ describe('lines that name no row: the registry action to run', () => {
   })
 })
 
+describe('mark', () => {
+  it('mark PATH names one row: the registry marks or unmarks it', () => {
+    expect(home('mark nav').call).toEqual({ verb: 'mark', row: 8 })
+    expect(home('mark homepage/site').call).toEqual({ verb: 'mark', row: 2 })
+    expect(home('mark homepage').call).toEqual({ verb: 'mark', row: 1 })
+    expect(home('mark nav').doc).toBeUndefined()
+  })
+  it('a path that names no row is refused, so `mark the hero` stays a search', () => {
+    for (const l of ['mark the hero', 'mark', 'mark zzz']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('mark').text).toBe('mark path')
+  })
+  it('has its help line, after the home lines; the old board never learns it', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'mark path          mark or unmark a row; an action on a marked row acts on them all'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man mark').text).toBe(line)
+    expect(runShell('mark nav', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/^mark /m)
+  })
+})
+
 describe('man', () => {
   it('man VERB prints that verb line; man vault and bare man print the sheet', () => {
     expect(go('man mv').text).toBe(HOME_HELP.split('\n').find((l) => l.startsWith('mv '))!)

@@ -133,6 +133,24 @@ export function subtreeIds(doc: Doc, id: number): number[] {
   return out
 }
 
+/**
+ * Of `ids`, the ones that still exist and have no ancestor among them, in doc
+ * order: what a batch delete or move acts on, so a row inside a marked folder
+ * rides with the folder and is acted on once.
+ */
+export function topRows(doc: Doc, ids: readonly number[]): number[] {
+  const want = new Set(ids)
+  const top = (n: Node): boolean => {
+    const seen = new Set<number>([n.id])
+    for (let up = byId(doc, n.parent); up && !seen.has(up.id); up = byId(doc, up.parent)) {
+      if (want.has(up.id)) return false
+      seen.add(up.id)
+    }
+    return true
+  }
+  return doc.nodes.filter((n) => want.has(n.id) && top(n)).map((n) => n.id)
+}
+
 export function inSubtree(doc: Doc, rootId: number, id: number): boolean {
   return subtreeIds(doc, rootId).includes(id)
 }
@@ -463,6 +481,48 @@ export function dockCard(doc: Doc, id: number, parentId: number): Doc {
   n.parent = parentId
   delete n.loose
   return freeze(normalize(next))
+}
+
+/** One row's part in a batch (src/home/actions.ts `performBatch`). */
+export type RowEdit = {
+  id: number
+  /** Its new lane (a folder takes none). */
+  status?: Lane
+  /** Pulled out of its task onto the board, a card of its own. */
+  loose?: true
+  /** Jake touched it: the claude mark goes. */
+  claim?: true
+  /** The rows stamped `touched` (the row, and its card). */
+  touch?: readonly number[]
+  /** Its trail line. */
+  event?: { kind: EventKind; text: string; node?: number }
+}
+
+/**
+ * A batch of row edits made on one copy of the doc, the trail lines appended
+ * in one pass after: what making them one at a time gives, without copying
+ * the board once per row. An edit to a row that has gone is skipped.
+ */
+export function editRows(doc: Doc, edits: readonly RowEdit[], at: number): Doc {
+  if (!edits.length) return doc
+  const next = clone(doc)
+  const ids = new Map(next.nodes.map((n) => [n.id, n]))
+  const lines: Event[] = []
+  for (const e of edits) {
+    const node = ids.get(e.id)
+    if (!node) continue
+    if (e.status !== undefined && node.parent != null) node.status = e.status
+    if (e.loose) node.loose = true
+    if (e.claim) delete node.by
+    for (const id of e.touch ?? []) {
+      const n = ids.get(id)
+      if (n) n.touched = at
+    }
+    if (e.event) lines.push({ at, kind: e.event.kind, text: e.event.text, ...(e.event.node != null && { node: e.event.node }) })
+  }
+  next.events.push(...lines)
+  if (next.events.length > MAX_EVENTS) next.events = next.events.slice(next.events.length - MAX_EVENTS)
+  return freeze(next)
 }
 
 /** Removes a node and everything under it. Notes hitched to any of it come loose. */

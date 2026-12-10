@@ -4,6 +4,7 @@ import { dueWord } from '../model/dates'
 import { dateOf } from '../shell/time'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
+import { useMarked } from './marks'
 
 /*
  * One task on the board, in two sizes: the open board's 88px card and the
@@ -30,6 +31,8 @@ export type CardView = {
 export type CardActs = {
   open: (id: number) => void
   menu: (id: number, x: number, y: number) => void
+  /** Ctrl/Cmd+click marks the card; Shift+click (`range`) marks from the cursor to it. */
+  mark: (id: number, range: boolean) => void
 }
 
 type Props = CardView & { slim?: boolean; cursor: boolean; dim: boolean; today: string; acts: CardActs }
@@ -42,6 +45,7 @@ function dueChip(due: string, today: string): { text: string; late: boolean } {
 
 function CardImpl(p: Props) {
   const hot = useHot(p.id)
+  const isMarked = useMarked(p.id)
   const chip = p.due ? dueChip(p.due, p.today) : null
   const loose = p.from != null
   const cls = ['bk-card', p.slim ? 'bk-slim live' : 'bk-full', loose && 'bk-loose', p.claude && 'bk-claude', p.cursor && 'bk-dark', hot && 'bk-hot', p.dim && 'bk-dim']
@@ -55,11 +59,15 @@ function CardImpl(p: Props) {
       data-project={p.project}
       data-hot={hot ? '1' : undefined}
       data-cursor={p.cursor ? '1' : undefined}
+      data-marked={isMarked ? '' : undefined}
       data-dim={p.dim ? '1' : undefined}
       data-by={p.claude ? 'claude' : undefined}
       title={p.title}
       draggable
-      onClick={() => p.acts.open(p.id)}
+      // A Shift+click selects no text.
+      onMouseDown={(e: MouseEvent) => e.shiftKey && e.preventDefault()}
+      // A plain click opens the task card; Ctrl/Cmd+click and Shift+click mark, and open nothing.
+      onClick={(e: MouseEvent) => (e.ctrlKey || e.metaKey ? p.acts.mark(p.id, false) : e.shiftKey ? p.acts.mark(p.id, true) : p.acts.open(p.id))}
       onContextMenu={(e: MouseEvent) => {
         e.preventDefault()
         p.acts.menu(p.id, e.clientX, e.clientY)

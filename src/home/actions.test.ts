@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { briefOf } from '../model/brief'
 import { coworkLink, coworkText } from '../model/cowork'
 import { NOT_A_DATE } from '../model/dates'
-import { byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/doc'
+import { addNode, byId, childrenOf, removeNode, sanitizeDoc, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import type { Doc } from '../model/types'
-import { ACTIONS, LATER, actionForKey, menuFor, perform, wireLine, type Ctx, type WireState } from './actions'
+import { ACTIONS, BATCH, LATER, actionForKey, batches, menuFor, perform, performBatch, wireLine, type Ctx, type Target, type WireState } from './actions'
 import { INITIAL_UI, type Say, type Ui } from './state'
 
 /*
@@ -676,5 +676,212 @@ describe('fix wave: reorder, dock, body on a subtask, the delete trail', () => {
     const doc = updateNode(seedDoc(), 8, { title: '   ' })
     const out = perform('delete', ctx(doc), { id: 8 })
     expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'deleted', text: 'deleted “_”' })
+  })
+})
+
+describe('marks', () => {
+  const tree = (ui: Partial<Ui>, doc = seedDoc()) => ctx(doc, { zone: 'tree', face: 'tree', ...ui })
+  it('Space toggles the cursor row (or t.id); it changes nothing but the ui', () => {
+    expect(perform('mark', tree({ cursor: 8 }), { text: 'Space' }).ui).toEqual([{ type: 'marks', ids: [8] }])
+    expect(perform('mark', tree({ cursor: 8, marks: [8] }), { text: 'Space' }).ui).toEqual([{ type: 'marks', ids: [] }])
+    expect(perform('mark', tree({ cursor: 8, marks: [10] }), { id: 2 })).toEqual({ ui: [{ type: 'marks', ids: [10, 2] }] })
+    expect(perform('mark', tree({ cursor: null }), { text: 'Space' })).toEqual({})
+  })
+  it('J and Shift+↓ mark the cursor row and the one below and move there; K and Shift+↑ go up', () => {
+    expect(perform('mark', tree({ cursor: 2, folded: [2] }), { text: 'J' }).ui).toEqual([{ type: 'marks', ids: [2, 8] }, { type: 'cursor', id: 8 }])
+    expect(perform('mark', tree({ cursor: 2, folded: [2] }), { text: 'Shift+↓' }).ui).toEqual([{ type: 'marks', ids: [2, 8] }, { type: 'cursor', id: 8 }])
+    expect(perform('mark', tree({ cursor: 8, folded: [2] }), { text: 'K' }).ui).toEqual([{ type: 'marks', ids: [8, 2] }, { type: 'cursor', id: 2 }])
+    expect(perform('mark', tree({ cursor: 8, folded: [2] }), { text: 'Shift+↑' }).ui).toEqual([{ type: 'marks', ids: [8, 2] }, { type: 'cursor', id: 2 }])
+    // In the task card they walk its lines, as j and k do.
+    const card = ctx(seedDoc(), { zone: 'drawer', face: 'board', open: 2, cursor: 2 })
+    expect(perform('mark', card, { text: 'J' }).ui).toEqual([{ type: 'marks', ids: [2, 3] }, { type: 'cursor', id: 3 }])
+    // At the end it marks the cursor row and stays.
+    expect(perform('mark', tree({ cursor: 1 }), { text: 'K' }).ui).toEqual([{ type: 'marks', ids: [1] }])
+  })
+  it('range adds every shown row from the cursor to t.id; Ctrl+A marks every row shown, or clears when all are', () => {
+    expect(perform('mark', tree({ cursor: 8, marks: [8] }), { id: 10, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }])
+    expect(perform('mark', tree({ cursor: 10 }), { id: 8, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }])
+    expect(perform('mark', tree({ folded: [1, 9, 12, 15, 20] }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [1, 9, 12, 15, 20] }])
+    expect(perform('mark', tree({ folded: [1, 9, 12, 15, 20], marks: [20, 15, 12, 9, 1] }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [] }])
+  })
+  it('on the board the order is the lanes’', () => {
+    const board = ctx(seedDoc(), { zone: 'board', face: 'board', cursor: 8 })
+    // pending 8 10, r&d 11 13 14, active 2 19
+    expect(perform('mark', board, { text: 'J' }).ui).toEqual([{ type: 'marks', ids: [8, 10] }, { type: 'cursor', id: 10 }])
+    expect(perform('mark', board, { id: 13, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 10, 11, 13] }])
+    expect(perform('mark', ctx(seedDoc(), { zone: 'board', face: 'board' }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [8, 10, 11, 13, 14, 2, 19] }])
+  })
+  it('its keys: Space, J, K, Shift+↓, Shift+↑, Ctrl+A, with field focus', () => {
+    const c = tree({ cursor: 8 })
+    expect(actionForKey(key(' '), c)?.id).toBe('mark')
+    expect(actionForKey(key('J', { shiftKey: true }), c)?.id).toBe('mark')
+    expect(actionForKey(key('K', { shiftKey: true }), c)?.id).toBe('mark')
+    expect(actionForKey(key('ArrowDown', { shiftKey: true }), c)?.id).toBe('mark')
+    expect(actionForKey(key('ArrowUp', { shiftKey: true }), c)?.id).toBe('mark')
+    expect(actionForKey(key('a', { ctrlKey: true }), c)?.id).toBe('mark')
+    expect(actionForKey(key('ArrowDown'), c)?.id).toBe('cursor-move')
+    expect(actionForKey(key('j'), c)?.id).toBe('cursor-move')
+    expect(actionForKey(key('a', { ctrlKey: true }), tree({ cursor: 8, zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key(' '), tree({ cursor: 8, edit: { kind: 'rename', id: 8 } }))).toBeUndefined()
+  })
+})
+
+describe('batch: an action on a marked row acts on every marked row', () => {
+  const tree = (ui: Partial<Ui>, doc = seedDoc()) => ctx(doc, { zone: 'tree', face: 'tree', ...ui })
+  it('folds the action over the marked rows into one doc and says how many', () => {
+    const moved = performBatch('set-rnd', tree({ marks: [8, 10, 11] })) // 11 is r&d already
+    expect([8, 10, 11].map((id) => byId(moved.doc!, id)!.status)).toEqual(['rnd', 'rnd', 'rnd'])
+    expect(moved.say).toEqual({ text: 'r&d · 2 rows', code: 0 })
+    expect(moved.ui).toContainEqual({ type: 'marks', ids: [] })
+    // Each row gets its own trail line, as by key.
+    expect(moved.doc!.events.slice(-2)).toEqual([
+      { at: NOW, kind: 'moved', text: '→ R&D', node: 8 },
+      { at: NOW, kind: 'moved', text: '→ R&D', node: 10 },
+    ])
+  })
+  it('one row changed: that row’s own words; nothing changed: says so, or the first refusal', () => {
+    expect(performBatch('set-rnd', tree({ marks: [8, 11] })).say).toEqual({ text: 'NAV RESTRUCTURE → R&D', code: 0 })
+    const none = performBatch('set-rnd', tree({ marks: [11, 13] }))
+    expect(none).toEqual({ say: { text: 'nothing changed.', code: 0 } })
+    const full = { ...seedDoc(), nodes: seedDoc().nodes.map((n) => ([2, 8, 10].includes(n.id) ? { ...n, tonight: true } : n)) }
+    expect(performBatch('tonight', tree({ marks: [13] }, sanitizeDoc(full))).say).toEqual({ text: 'tonight holds three. drop one first.', code: 1 })
+  })
+  it('a key acts on the marks: the when holds if it holds for any marked row', () => {
+    expect(actionForKey(key('2'), tree({ cursor: null, marks: [8, 10] }))?.id).toBe('set-rnd')
+    expect(actionForKey(key('d'), tree({ cursor: 1, marks: [5] }))?.id).toBe('tick')
+    expect(actionForKey(key('d'), tree({ cursor: 1 }))).toBeUndefined()
+  })
+  it('batches: a BATCH action from a key (no row named) or aimed at a marked row, while rows are marked', () => {
+    const c = tree({ cursor: 8, marks: [10, 11] })
+    expect(batches('set-rnd', c, {})).toBe(true)
+    expect(batches('set-rnd', c, { text: 'x' })).toBe(true)
+    expect(batches('set-rnd', c, { id: 10 })).toBe(true)
+    expect(batches('set-rnd', c, { id: 8 })).toBe(false) // the mouse on an unmarked row: that row alone
+    expect(batches('rename', c, {})).toBe(false)
+    expect(batches('set-rnd', tree({ cursor: 8 }), {})).toBe(false)
+    expect([...BATCH].sort()).toEqual(['delete', 'move', 'rm-r-folder', 'set-active', 'set-done', 'set-due', 'set-dusted', 'set-pending', 'set-rnd', 'set-start', 'set-urgent', 'shove', 'tick', 'tonight'])
+  })
+  it('the menu on a marked row lists what applies to any marked row', () => {
+    const c = tree({ cursor: 1, marks: [1, 8] })
+    expect(menuFor(c, 1).map((a) => a.id)).toContain('set-rnd')
+    expect(menuFor(c, 9).map((a) => a.id)).not.toContain('set-rnd') // 9 is not marked
+    expect(menuFor(c, 8).map((a) => a.id)).toContain('mark')
+    expect(menuFor(c, 8).map((a) => a.id)).not.toContain('batch')
+  })
+  // Review Focus 2: homepage/ (1), SITE REDESIGN inside it (2), MARKET RESEARCH elsewhere (13)
+  it('a folder and its own child: the child rides with the folder; the one confirm asks once with the true count', () => {
+    const c = tree({ marks: [1, 2, 13] })
+    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    const gone = performBatch('rm-r-folder', c, { id: 1, text: 'y' })
+    expect(gone.doc!.nodes.map((n) => n.id)).toEqual(seedDoc().nodes.map((n) => n.id).filter((id) => id > 8 && id !== 13))
+    expect(gone.say!.text).toBe('rm 2 rows · gone. undo')
+    expect(gone.ui).toContainEqual({ type: 'confirm', confirm: null })
+    expect(gone.ui).toContainEqual({ type: 'marks', ids: [] })
+    expect(performBatch('rm-r-folder', c, { id: 1, text: 'n' })).toEqual({ ui: [{ type: 'confirm', confirm: null }] })
+  })
+  it('without a non-empty folder a delete just goes, top rows only', () => {
+    const out = performBatch('delete', tree({ marks: [2, 5, 8], cursor: 8 }))
+    expect(out.doc!.nodes.map((n) => n.id).filter((id) => id <= 8)).toEqual([1])
+    expect(out.say).toEqual({ text: 'rm 2 rows · gone. undo', code: 0 })
+    expect(out.ui).toContainEqual({ type: 'cursor', id: 9 })
+  })
+  it('move takes the top rows; a row moved into itself is skipped', () => {
+    const out = performBatch('move', tree({ marks: [2, 5, 13] }), { parent: 9 })
+    expect([2, 5, 13].map((id) => byId(out.doc!, id)!.parent)).toEqual([9, 2, 9])
+    expect(out.say).toEqual({ text: 'move · 2 rows', code: 0 })
+    // 8 rides with 1, and 1 cannot go into its own 2: nothing changed, and the refusal says why.
+    expect(performBatch('move', tree({ marks: [1, 8] }), { parent: 2 })).toEqual({ say: { text: "can't move homepage into itself", code: 1 } })
+  })
+  it('a two-step action without its answer opens its picker or field once, on a marked row', () => {
+    expect(performBatch('move', tree({ marks: [10, 8], cursor: 1 }))).toEqual({ ui: [{ type: 'picker', id: 8 }] })
+    expect(performBatch('move', tree({ marks: [10, 8], cursor: 10 }))).toEqual({ ui: [{ type: 'picker', id: 10 }] })
+    expect(performBatch('set-due', tree({ marks: [10, 8] }))).toEqual({ ui: [{ type: 'edit', edit: { kind: 'field', id: 8, field: 'due' } }] })
+    // A folder takes no due date: the field opens on the first marked row that does.
+    expect(performBatch('set-due', tree({ marks: [1, 10] }))).toEqual({ ui: [{ type: 'edit', edit: { kind: 'field', id: 10, field: 'due' } }] })
+    const due = performBatch('set-due', tree({ marks: [10, 8] }), { id: 8, text: 'fri' })
+    expect([8, 10].map((id) => byId(due.doc!, id)!.due)).toEqual(['2026-12-11', '2026-12-11'])
+    expect(due.say).toEqual({ text: 'due · 2 rows', code: 0 })
+    expect(due.ui).toContainEqual({ type: 'edit', edit: null })
+    expect(performBatch('set-due', tree({ marks: [10, 8] }), { id: 8, text: 'soonish' })).toEqual({ say: { text: NOT_A_DATE, code: 1 } })
+  })
+  it('a drag with a `before` places the rows beside it; a row from another folder just changes lane, its place in the tree kept', () => {
+    // MARKET RESEARCH (13, research) and UPDATE BRANDING (10, brand) dropped onto r&d above DESIGN EXPLORATION (11, brand).
+    const out = performBatch('set-rnd', tree({ marks: [13, 10] }), { id: 10, before: 11 })
+    expect([10, 13].map((id) => byId(out.doc!, id)!.status)).toEqual(['rnd', 'rnd'])
+    expect(childrenOf(out.doc!, 12).map((n) => n.id)).toEqual([13, 14])
+    const ids = out.doc!.nodes.map((n) => n.id)
+    expect(ids.indexOf(10)).toBe(ids.indexOf(11) - 1)
+    expect(ids.indexOf(13)).toBeGreaterThan(ids.indexOf(12))
+  })
+  it('a row that went is skipped without an error', () => {
+    expect(byId(performBatch('set-dusted', tree({ marks: [8, 10] }, removeNode(seedDoc(), 10))).doc!, 8)!.status).toBe('dusted')
+  })
+  it('done never flips a done row back; urgent and tonight go one way', () => {
+    expect([16, 8].map((id) => byId(performBatch('set-done', tree({ marks: [16, 8] })).doc!, id)!.status)).toEqual(['done', 'done'])
+    expect(byId(performBatch('tick', tree({ marks: [3, 5] })).doc!, 3)!.status).toBe('done')
+    const one = updateNode(seedDoc(), 8, { urgent: true })
+    const on = performBatch('set-urgent', tree({ marks: [8, 10] }, one))
+    expect([8, 10].map((id) => byId(on.doc!, id)!.urgent)).toEqual([true, true])
+    const off = performBatch('set-urgent', tree({ marks: [8, 10] }, on.doc!))
+    expect([8, 10].map((id) => byId(off.doc!, id)!.urgent)).toEqual([undefined, undefined])
+    const lit = performBatch('tonight', tree({ marks: [2, 5, 8] })) // 5 is inside 2: one card
+    expect([2, 8].map((id) => byId(lit.doc!, id)!.tonight)).toEqual([true, true])
+  })
+  it('batch is no key and no menu row: it runs the action its text names', () => {
+    const out = perform('batch', tree({ marks: [8, 10] }), { text: 'set-active' })
+    expect([8, 10].map((id) => byId(out.doc!, id)!.status)).toEqual(['active', 'active'])
+    expect(menuFor(tree({ marks: [8] }), 8).map((a) => a.id)).not.toContain('batch')
+  })
+})
+
+describe('batch on the lane keys: one copy of the board, exactly what one row at a time gives', () => {
+  // Every row of the seed, Claude's rows and a three-deep line included: folders, cards in every lane, done cards, lines ticked and not.
+  const deep = addNode(claudeDoc(), { parent: 5, title: 'deep line' })
+  const doc = deep.doc
+  const marks = doc.nodes.map((n) => n.id)
+  const c = ctx(doc, { zone: 'tree', face: 'tree', marks })
+  /** The per-row registry runs, one after another, skipping what a batch skips. */
+  const oneByOne = (id: string, t: Target = {}) => {
+    let d = doc
+    let changed = 0
+    for (const r of marks) {
+      const node = byId(d, r)
+      if (!node || ((id === 'set-done' || id === 'tick') && node.status === 'done')) continue
+      const out = perform(id, { ...c, doc: d }, { ...t, id: r })
+      if (out.doc) {
+        d = out.doc
+        changed += 1
+      }
+    }
+    return { doc: d, changed }
+  }
+  const cases: Array<[string, Target]> = [
+    ['set-pending', {}],
+    ['set-rnd', {}],
+    ['set-active', {}],
+    ['set-done', {}],
+    ['tick', {}],
+    ['set-dusted', {}],
+    ['shove', { text: 'Shift+L' }],
+    ['shove', { text: 'Shift+H' }],
+  ]
+  for (const [id, t] of cases) {
+    it(`${id} ${t.text ?? ''}`, () => {
+      const want = oneByOne(id, t)
+      const got = performBatch(id, c, t)
+      expect(want.changed).toBeGreaterThan(1)
+      expect(got.doc).toEqual(want.doc)
+      expect(got.say).toEqual({ text: `${ACTIONS.find((a) => a.id === id)!.label} · ${want.changed} rows`, code: 0 })
+      expect(got.ui).toEqual([{ type: 'marks', ids: [] }])
+    })
+  }
+  it('a batch on 200 rows of a 1,000-row board copies the board once', () => {
+    let big = seedDoc()
+    for (let i = 0; i < 1000; i += 1) big = addNode(big, { parent: 1 + (i % 3) * 8, title: `row ${i}` }).doc
+    const many = big.nodes.slice(0, 200).map((n) => n.id)
+    const t0 = performance.now()
+    const out = performBatch('set-dusted', ctx(big, { zone: 'tree', face: 'tree', marks: many }))
+    expect(performance.now() - t0).toBeLessThan(150) // one row at a time: well over a second
+    expect(out.say!.text).toMatch(/^dust · \d+ rows$/)
   })
 })

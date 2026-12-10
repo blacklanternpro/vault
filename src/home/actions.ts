@@ -11,6 +11,7 @@ import {
   claim,
   depthOf,
   dockCard,
+  editRows,
   hostOf,
   inSubtree,
   indentNode,
@@ -30,7 +31,9 @@ import {
   subtreeIds,
   toggleDone,
   tonightOf,
+  topRows,
   updateNode,
+  type RowEdit,
 } from '../model/doc'
 import { nestOrder } from '../model/nest'
 import { findLink, pathOf, withoutLink } from '../model/shell'
@@ -56,7 +59,11 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - Actions that depend on which of their keys was pressed read it from
  *     `t.text`, as ACTIONS.md writes it or as KeyboardEvent.key spells it:
  *     cursor-move (`j` `k` `↓` `↑` `g` `G` `Home` `End`), cursor-lane (`h` `l`),
- *     reorder (`↑` `↓`), shove (`Shift+H` `Shift+L`). cursor-move also takes `t.id`.
+ *     reorder (`↑` `↓`), shove (`Shift+H` `Shift+L`), mark (`Space` `J` `K`
+ *     `Shift+↓` `Shift+↑` `Ctrl+A`, or `range` for a Shift+click). cursor-move
+ *     and mark also take `t.id`.
+ *   - While rows are marked, a BATCH action from a key, or aimed at a marked
+ *     row, is `performBatch`'s: it acts on every marked row (`batches` says when).
  *   - A drop that means nothing returns no doc (so no undo step).
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
@@ -117,6 +124,8 @@ export type ActionDef = {
 const name = (n: Node): string => n.title.trim() || '_'
 const quoted = (title: string): string => `“${title.trim() || '_'}”`
 const ok = (text: string): Say => ({ text, code: 0 })
+/** A command or batch that would change nothing: the change is already so. VOICE `no-change`. */
+export const NO_CHANGE = 'nothing changed.'
 const refuse = (text: string): Outcome => ({ say: { text, code: 1 } })
 const NOTHING: Outcome = {}
 
@@ -502,24 +511,30 @@ function setLane(lane: Lane) {
 
 const TRAVEL: Lane[] = ['pending', 'rnd', 'active', 'done']
 
+/** The lane one along from `node`'s: back with `Shift+H`, on with `Shift+L`; none past the ends or from dusted. */
+function shoveLane(node: Node, key: string | undefined): Lane | undefined {
+  const at = TRAVEL.indexOf(laneOf(node.status))
+  return at < 0 ? undefined : TRAVEL[at + (/^(shift\+)?h$/i.test(key ?? '') ? -1 : 1)]
+}
+
 function shove(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   if (!isRow(node)) return NOTHING
-  const back = /^(shift\+)?h$/i.test(t.text ?? '')
-  const at = TRAVEL.indexOf(laneOf(node.status))
-  const to = at < 0 ? undefined : TRAVEL[at + (back ? -1 : 1)]
+  const to = shoveLane(node, t.text)
   return to ? setLane(to)(ctx, { id: node.id }) : NOTHING
 }
 
-function remove(ctx: Ctx, node: Node): Outcome {
-  const ids = subtreeIds(ctx.doc, node.id)
+/** One row and everything inside it gone, with its trail line; the ids that went and what it says. */
+function removeOne(doc: Doc, node: Node, at: number): { doc: Doc; ids: number[]; say: Say } {
+  const ids = subtreeIds(doc, node.id)
   const inside = ids.length - 1
-  const after = logEvent(removeNode(ctx.doc, node.id), 'deleted', `deleted ${quoted(node.title)}`, undefined, ctx.now)
-  return {
-    doc: after,
-    say: ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`),
-    ui: cursorAfterRemove(ctx, new Set(ids), after),
-  }
+  const after = logEvent(removeNode(doc, node.id), 'deleted', `deleted ${quoted(node.title)}`, undefined, at)
+  return { doc: after, ids, say: ok(inside ? `rm -r ${name(node)} (+${inside}) · gone. undo` : `rm ${name(node)} · gone. undo`) }
+}
+
+function remove(ctx: Ctx, node: Node): Outcome {
+  const out = removeOne(ctx.doc, node, ctx.now)
+  return { doc: out.doc, say: out.say, ui: cursorAfterRemove(ctx, new Set(out.ids), out.doc) }
 }
 
 function del(ctx: Ctx, t: Target): Outcome {
@@ -774,6 +789,267 @@ function copyPrompt(ctx: Ctx, t: Target): Outcome {
   return card.prompt ? { copy: card.prompt, say: ok('prompt copied.') } : refuse('no prompt yet.')
 }
 
+/* ------------------------------------------------------------------ marks */
+
+/**
+ * The rows the mark keys walk: the tree's shown order, or on the board the
+ * lanes' in lane order. `inLane`: J and K walk as j and k do, in the cursor's
+ * lane, or in the task card its lines.
+ */
+function markOrder(ctx: Ctx, inLane: boolean): number[] {
+  if (inLane && ctx.ui.zone === 'drawer' && ctx.ui.open != null) return subtreeIds(ctx.doc, ctx.ui.open)
+  if (onTree(ctx.ui)) return treeOrder(ctx)
+  const lanes = boardLanes(ctx)
+  const spot = inLane ? boardSpot(ctx) : null
+  return spot ? lanes[spot.lane] : lanes.flat()
+}
+
+const MARK_DOWN = new Set(['J', 'Shift+↓', 'Shift+ArrowDown'])
+const MARK_UP = new Set(['K', 'Shift+↑', 'Shift+ArrowUp'])
+
+/**
+ * Marks rows; ui only, never the doc. `Space` (or no key) toggles `t.id`, the
+ * cursor by default; `J` / `Shift+↓` mark the cursor row and the one below and
+ * move there, `K` / `Shift+↑` upward; `range` adds every shown row from the
+ * cursor to `t.id`; `Ctrl+A` marks every row shown on the side with the keys,
+ * or clears them when all are.
+ */
+function mark(ctx: Ctx, t: Target): Outcome {
+  const key = t.text === undefined || t.text === ' ' ? 'Space' : t.text
+  const marks = ctx.ui.marks
+  const has = new Set(marks)
+  const add = (ids: readonly number[]): UiEvent => ({ type: 'marks', ids: [...marks, ...ids.filter((id, i) => !has.has(id) && ids.indexOf(id) === i)] })
+  if (key === 'Ctrl+A') {
+    const shown = markOrder(ctx, false)
+    if (!shown.length) return NOTHING
+    return { ui: [shown.every((id) => has.has(id)) ? { type: 'marks', ids: [] } : add(shown)] }
+  }
+  const down = MARK_DOWN.has(key)
+  if (down || MARK_UP.has(key)) {
+    const order = markOrder(ctx, true)
+    if (!order.length) return NOTHING
+    const at = ctx.ui.cursor == null ? -1 : order.indexOf(ctx.ui.cursor)
+    if (at < 0) return { ui: [add([order[0]]), { type: 'cursor', id: order[0] }] }
+    const to = order[Math.min(Math.max(at + (down ? 1 : -1), 0), order.length - 1)]
+    return { ui: [add([order[at], to]), ...(cursorTo(ctx, to).ui ?? [])] }
+  }
+  const id = rowOf(ctx, t)
+  if (id == null || !byId(ctx.doc, id)) return NOTHING
+  if (key === 'range') {
+    const order = markOrder(ctx, false)
+    const a = ctx.ui.cursor == null ? -1 : order.indexOf(ctx.ui.cursor)
+    const b = order.indexOf(id)
+    return { ui: [add(a < 0 || b < 0 ? [id] : order.slice(Math.min(a, b), Math.max(a, b) + 1))] }
+  }
+  return { ui: [has.has(id) ? { type: 'marks', ids: marks.filter((m) => m !== id) } : add([id])] }
+}
+
+/* ------------------------------------------------------------------ batch */
+
+/** What an action on a marked row does to every marked row (ACTIONS `batch`). */
+export const BATCH: ReadonlySet<string> = new Set([
+  'set-pending',
+  'set-rnd',
+  'set-active',
+  'set-done',
+  'tick',
+  'set-dusted',
+  'shove',
+  'delete',
+  'rm-r-folder',
+  'move',
+  'set-urgent',
+  'tonight',
+  'set-due',
+  'set-start',
+])
+
+/** These take the top rows: a row inside a marked folder rides with it, acted on once. */
+const TAKES_TOP = new Set(['delete', 'rm-r-folder', 'move'])
+
+/**
+ * Does this run act on every marked row? While rows are marked: a BATCH action
+ * from a key (no row named: `t.id` absent), or one aimed at a marked row (the
+ * menu, a drag, a picker or field opened on one, a command that names one).
+ */
+export function batches(id: string, ctx: Ctx, t: Target = {}): boolean {
+  if (!BATCH.has(id) || !ctx.ui.marks.length) return false
+  return t.id === undefined || (t.id !== null && ctx.ui.marks.includes(t.id))
+}
+
+/** Rows a batch passes over: done rows for done and tick (never flipped back); urgent and tonight go one way. */
+function skipper(id: string, doc: Doc, rows: readonly number[]): (now: Doc, node: Node) => boolean {
+  if (id === 'set-done' || id === 'tick') return (_now, n) => n.status === 'done'
+  if (id === 'set-urgent') {
+    const on = !rows.every((r) => {
+      const n = byId(doc, r)
+      return !isRow(n) || n.urgent === true
+    })
+    return (_now, n) => (n.urgent === true) === on
+  }
+  if (id === 'tonight') {
+    const on = !rows.every((r) => {
+      const card = cardOf(doc, r)
+      return !card || card.tonight === true
+    })
+    return (now, n) => {
+      const card = cardOf(now, n.id)
+      return !card || (card.tonight === true) === on
+    }
+  }
+  return () => false
+}
+
+/** The lane keys and their lanes; `shove` reads its way from `t.text`. */
+const LANE_OF: Record<string, Lane> = { 'set-pending': 'pending', 'set-rnd': 'rnd', 'set-active': 'active', 'set-done': 'done', tick: 'done', 'set-dusted': 'dusted' }
+
+/**
+ * The lane keys on many rows, made on one copy of the board (doc.ts
+ * `editRows`), the trail lines written in one pass after: each row's edit is
+ * worked out as `setLane` makes it (a card changes lane, a line inside a task
+ * is ticked or pulled out as its own card), read from the rows as the earlier
+ * edits left them. Copying the board once per row costs over a second on
+ * 1,000 rows. Null when it is not for this path: another action, a drop with
+ * a `before` (placement), or one row or none changing (the per-row fold says
+ * that row's own words).
+ */
+function laneBatch(def: ActionDef, ctx: Ctx, t: Target, rows: readonly number[], skip: (now: Doc, node: Node) => boolean): Outcome | null {
+  if (t.before !== undefined || (def.id !== 'shove' && !LANE_OF[def.id])) return null
+  const { doc, now } = ctx
+  // What earlier edits changed (status, loose), over the doc as it was.
+  const was = new Map<number, Partial<Node>>()
+  const read = (id: number | null): Node | undefined => {
+    const n = byId(doc, id)
+    const over = n && was.get(n.id)
+    return over ? { ...n, ...over } : n
+  }
+  const cardIn = (id: number): number => {
+    const seen = new Set<number>()
+    for (let n = read(id); n && !seen.has(n.id); n = read(n.parent)) {
+      if (n.parent != null && (n.loose === true || read(n.parent)?.parent == null)) return n.id
+      seen.add(n.id)
+    }
+    return id
+  }
+  const edits: RowEdit[] = []
+  for (const row of rows) {
+    const node = read(row)
+    if (!isRow(node) || skip(doc, node)) continue
+    const lane = def.id === 'shove' ? shoveLane(node, t.text) : LANE_OF[def.id]
+    if (!lane) continue
+    const card = node.loose === true || read(node.parent)?.parent == null
+    let edit: RowEdit
+    if (!card && lane === 'done') {
+      // A line ticked (or unticked): its card is touched and carries the line.
+      const status: Lane = node.status === 'done' ? 'pending' : 'done'
+      const on = cardIn(row)
+      edit = { id: row, status, claim: true, touch: [row, on], event: { kind: 'ticked', text: `${status === 'done' ? 'ticked' : 'unticked'} ${quoted(node.title)}`, node: on } }
+    } else if (!card) {
+      // A line sent to a lane: pulled out as its own card.
+      edit = { id: row, status: lane, loose: true, claim: true, touch: [row], event: { kind: 'moved', text: `pulled → ${LANE_LABEL[lane]}`, node: row } }
+    } else {
+      const to: Lane = lane === 'done' && node.status === 'done' ? 'pending' : lane
+      if (node.status === to) continue
+      edit = { id: row, status: to, claim: true, touch: [row], event: { kind: 'moved', text: `→ ${LANE_LABEL[to]}`, node: row } }
+    }
+    edits.push(edit)
+    was.set(row, { status: edit.status, ...(edit.loose && { loose: true }) })
+  }
+  if (edits.length < 2) return null
+  return { doc: editRows(doc, edits, now), say: ok(`${def.label} · ${edits.length} rows`), ui: [{ type: 'marks', ids: [] }] }
+}
+
+/** Every top row gone, as one doc: `rm N rows · gone. undo` (one row: its own words). VOICE `delete-batch`. */
+function removeRows(ctx: Ctx, rows: readonly number[]): Outcome {
+  let doc = ctx.doc
+  const gone = new Set<number>()
+  let said: Say | undefined
+  let n = 0
+  for (const id of rows) {
+    const node = byId(doc, id)
+    if (!node) continue
+    const out = removeOne(doc, node, ctx.now)
+    out.ids.forEach((x) => gone.add(x))
+    doc = out.doc
+    said = out.say
+    n += 1
+  }
+  if (!n) return { say: ok(NO_CHANGE) }
+  return { doc, say: n === 1 ? said : ok(`rm ${n} rows · gone. undo`), ui: [...cursorAfterRemove(ctx, gone, doc), { type: 'marks', ids: [] }] }
+}
+
+/**
+ * Runs one BATCH action on every marked row that still exists, in doc order
+ * (delete, rm-r-folder and move on the top rows only), folded over one working
+ * doc into one doc: one undo step. A row whose run changes nothing is skipped.
+ * A two-step action without its answer (move with no parent, due or start
+ * with no text) runs once, on a marked row, to open the picker or field; its
+ * answer comes back aimed at that marked row. A delete that takes a non-empty
+ * folder asks the one confirm, once, with every row inside the marked folders;
+ * `rm-r-folder` with `y` then removes every top row. The lane keys on many
+ * rows are made on one copy of the board (`laneBatch`). Says the row's own words
+ * when one changed, `<label> · N rows` when more did, the first refusal when
+ * none did and one was refused, else `nothing changed.`; the marks go once
+ * anything changed.
+ */
+export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
+  const def = ACTIONS.find((a) => a.id === id)
+  if (!def) throw new Error(`no action ${id}`)
+  const marked = new Set(ctx.ui.marks)
+  const all = ctx.doc.nodes.filter((n) => marked.has(n.id)).map((n) => n.id)
+  if ((id === 'move' && t.parent === undefined) || ((id === 'set-due' || id === 'set-start') && t.text === undefined)) {
+    // On the row it is aimed at when that is marked, else the first marked row it applies to.
+    const takes = (row: number | null) => row != null && marked.has(row) && byId(ctx.doc, row) !== undefined && (!def.when || def.when(ctx, row))
+    const at = rowOf(ctx, t)
+    const on = takes(at) ? at : all.find(takes)
+    return on == null ? NOTHING : def.run(ctx, { ...t, id: on })
+  }
+  const rows = TAKES_TOP.has(id) ? topRows(ctx.doc, all) : all
+  if (id === 'delete') {
+    const full = rows.filter((r) => isFolder(byId(ctx.doc, r)) && childrenOf(ctx.doc, r).length > 0)
+    if (full.length) return { ui: [{ type: 'confirm', confirm: { id: full[0], count: full.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length - 1, 0) } }] }
+    return removeRows(ctx, rows)
+  }
+  if (id === 'rm-r-folder') {
+    const clear: UiEvent = { type: 'confirm', confirm: null }
+    if (t.text !== 'y') return { ui: [clear] }
+    const out = removeRows(ctx, rows)
+    return { ...out, ui: [clear, ...(out.ui ?? [])] }
+  }
+  const skip = skipper(id, ctx.doc, rows)
+  const fast = laneBatch(def, ctx, t, rows, skip)
+  if (fast) return fast
+  let doc = ctx.doc
+  let changed = 0
+  let said: Say | undefined
+  let refused: Say | undefined
+  const ui: UiEvent[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const node = byId(doc, row)
+    if (!node || skip(doc, node)) continue
+    // A drop's `before` places only its siblings; a row from elsewhere just changes lane.
+    const elsewhere = t.before != null && id in LANE_OF && byId(doc, t.before)?.parent !== node.parent
+    const out = def.run({ ...ctx, doc }, elsewhere ? { ...t, id: row, before: undefined } : { ...t, id: row })
+    for (const e of out.ui ?? []) {
+      const k = JSON.stringify(e)
+      if (!seen.has(k)) {
+        seen.add(k)
+        ui.push(e)
+      }
+    }
+    if (!out.doc) {
+      if (out.say && out.say.code !== 0 && !refused) refused = out.say
+      continue
+    }
+    doc = out.doc
+    changed += 1
+    said = out.say
+  }
+  if (!changed) return { ...(ui.length && { ui }), say: refused ?? ok(NO_CHANGE) }
+  return { doc, say: changed === 1 && said ? said : ok(`${def.label} · ${changed} rows`), ui: [...ui, { type: 'marks', ids: [] }] }
+}
+
 /* --------------------------------------------------------------- the whens */
 
 type When = NonNullable<ActionDef['when']>
@@ -873,6 +1149,9 @@ export const ACTIONS: readonly ActionDef[] = [
     run: shove,
   },
   { id: 'tick', keys: ['d'], focus: 'field', label: 'tick', when: aLine, run: setLane('done') },
+  { id: 'mark', keys: ['Space', 'Shift+↓', 'Shift+↑', 'J', 'K', 'Ctrl+A'], focus: 'field', label: 'mark', when: (ctx, id, key) => key !== undefined || anyRow(ctx, id), run: mark },
+  // No key and no menu row of its own: any BATCH key while rows are marked, or the menu or a drag on a marked row.
+  { id: 'batch', keys: [], focus: 'field', label: 'act on marked rows', when: () => false, run: (ctx, t) => performBatch(t.text!, ctx) },
   { id: 'pivot', keys: ['v'], focus: 'field', label: 'tree / board', when: always, run: (ctx) => ({ ui: [{ type: 'face', face: ctx.ui.face === 'board' ? 'tree' : 'board' }] }) },
   { id: 'find', keys: ['/'], focus: 'any', label: 'find', when: always, run: () => ({ ui: [{ type: 'zone', zone: 'prompt' }] }) },
   { id: 'palette', keys: ['Ctrl+K'], focus: 'all', label: 'the palette', when: always, run: () => ({ ui: [{ type: 'zone', zone: 'prompt' }] }) },
@@ -914,8 +1193,6 @@ export const ACTIONS: readonly ActionDef[] = [
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
   'jump-inbox',
-  'mark',
-  'batch',
   'yank',
   'put',
   'report',
@@ -955,18 +1232,26 @@ function fits(focus: ActionDef['focus'], ui: Ui): boolean {
   return ui.zone === focus
 }
 
-/** The first def whose key matches, whose focus fits ui.zone and whose `when` holds for the cursor row. */
+/** A BATCH def whose `when` holds for any marked row: it acts on them all. */
+const forMarks = (def: ActionDef, ctx: Ctx, key?: string): boolean => BATCH.has(def.id) && ctx.ui.marks.some((id) => def.when!(ctx, id, key))
+
+/**
+ * The first def whose key matches, whose focus fits ui.zone and whose `when`
+ * holds for the cursor row, or (a BATCH def, while rows are marked) for any
+ * marked row.
+ */
 export function actionForKey(e: KeyLike, ctx: Ctx): ActionDef | undefined {
   for (const def of ACTIONS) {
     const key = def.keys.find((k) => matches(k, e))
     if (key === undefined || !fits(def.focus, ctx.ui)) continue
-    if (def.when && !def.when(ctx, ctx.ui.cursor, key)) continue
+    if (def.when && !def.when(ctx, ctx.ui.cursor, key) && !forMarks(def, ctx, key)) continue
     return def
   }
   return undefined
 }
 
-/** Every action that applies to that row, in table order. */
+/** Every action that applies to that row, in table order; on a marked row, a BATCH action that applies to any marked row. */
 export function menuFor(ctx: Ctx, id: number | null): ActionDef[] {
-  return ACTIONS.filter((a) => !NOT_IN_MENU.has(a.id) && (!a.when || a.when(ctx, id)))
+  const marked = id != null && ctx.ui.marks.includes(id)
+  return ACTIONS.filter((a) => !NOT_IN_MENU.has(a.id) && (!a.when || a.when(ctx, id) || (marked && forMarks(a, ctx))))
 }

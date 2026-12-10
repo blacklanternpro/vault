@@ -25,6 +25,7 @@ describe('INITIAL_UI', () => {
       say: null,
       sheet: null,
       offer: null,
+      marks: [],
     })
   })
 })
@@ -72,6 +73,24 @@ describe('the sheet', () => {
     expect(reduce(r, { type: 'settle', doc: removeNode(seedDoc(), 8) }).sheet).toBeNull()
     expect(reduce(r, { type: 'settle', doc: seedDoc() }).sheet).toEqual({ kind: 'report', id: 8 })
     expect(reduce(s, { type: 'settle', doc: removeNode(seedDoc(), 8) })).toBe(s)
+  })
+})
+
+describe('marks', () => {
+  it('marks sets them; escape clears them after the task card or sheet and before the line', () => {
+    expect(reduce(INITIAL_UI, { type: 'marks', ids: [8, 10] }).marks).toEqual([8, 10])
+    let ui: Ui = { ...INITIAL_UI, open: 2, zone: 'drawer', marks: [8, 10], line: 'hero' }
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui).toMatchObject({ open: null, marks: [8, 10] })
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui).toMatchObject({ marks: [], line: 'hero' })
+    expect(reduce({ ...INITIAL_UI, sheet: { kind: 'settings' }, marks: [8] }, { type: 'escape' })).toMatchObject({ sheet: null, marks: [8] })
+  })
+  it('settle drops the marks whose rows went; reset drops them all', () => {
+    expect(reduce({ ...INITIAL_UI, marks: [8, 10] }, { type: 'settle', doc: removeNode(seedDoc(), 8) }).marks).toEqual([10])
+    const kept: Ui = { ...INITIAL_UI, marks: [8, 10] }
+    expect(reduce(kept, { type: 'settle', doc: seedDoc() })).toBe(kept)
+    expect(reduce({ ...INITIAL_UI, marks: [8, 10] }, { type: 'reset' }).marks).toEqual([])
   })
 })
 

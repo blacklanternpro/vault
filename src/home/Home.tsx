@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { actionForKey, perform } from './actions'
-import { typed } from './keys'
+import { matches, typed } from './keys'
 import { Board } from './Board'
 import { Directory } from './Directory'
 import { Drawer } from './Drawer'
@@ -19,7 +19,7 @@ import { useVault, useVaultSession, VaultContext } from './useVault'
  */
 
 /** Actions whose direction comes from the key that was pressed. */
-const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove'])
+const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove', 'mark'])
 
 declare global {
   interface Window {
@@ -86,7 +86,9 @@ function Frame() {
       // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
       if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
       e.preventDefault()
-      if (BY_KEY.has(def.id)) run(def.id, { text: typed(e) })
+      // mark reads its key as ACTIONS.md writes it: `Shift+↓` and `Ctrl+A` are not their letter or arrow alone.
+      if (def.id === 'mark') run(def.id, { text: def.keys.find((k) => matches(k, e)) })
+      else if (BY_KEY.has(def.id)) run(def.id, { text: typed(e) })
       else run(def.id)
       // A row that moved in the directory takes focus with it; the browser drops focus from a moved element.
       if (inDirectory(e.target)) {

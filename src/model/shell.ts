@@ -19,7 +19,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -93,7 +93,7 @@ export type ShellCall =
   | { verb: 'mv-above'; row: number; above: number }
   /** `st`, `start`, `mv PATH LANE`. */
   | { verb: 'lane'; row: number; lane: Lane }
-  | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight'; row: number }
+  | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight' | 'mark'; row: number }
   | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
   /** A line that names no row: the registry action to run, with its text when it takes one. */
   | { verb: 'do'; action: string; text?: string }
@@ -374,6 +374,7 @@ export const HOME_HELP = [
   'settings           export, import, snapshots, wire',
   'snapshots          list them · restore N puts the Nth back',
   'wire on            sync with the PC helper · wire off · wire status',
+  'mark path          mark or unmark a row; an action on a marked row acts on them all',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -560,6 +561,13 @@ function exec(line: string, ctx: ShellContext): Out {
       const how = args[0].toLowerCase()
       if (args.length === 1 && (how === 'on' || how === 'off' || how === 'status')) return calls({ verb: 'do', action: 'wire', text: how })
       return fail('wire on — or wire off, wire status')
+    }
+    case 'mark': {
+      // Exactly one path, and one that names a row: refused, `mark the hero` stays a search.
+      if (!args.length) return fail('mark path')
+      const hit = need(rest, 'a row to mark')
+      if (!hit.ok) return fail(hit.error)
+      return calls({ verb: 'mark', row: hit.node.id })
     }
     case 'clear':
       return { ok: true, text: '', clear: true }

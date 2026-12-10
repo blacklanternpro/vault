@@ -223,6 +223,10 @@
 
 .dr-cc { color: #6ea4ff; }
 
+/* A marked line: a quiet bar at its left edge and a dotted ring on its name; never blue, yellow or a fill (call 4). */
+.dr-row[data-marked] { box-shadow: -4px 0 0 -1px var(--line); }
+.dr-row[data-marked] .dr-name:not(:focus-visible) { outline: 1px dotted var(--line); outline-offset: 1px; }
+
 .dr-row[data-hot] .dr-name:not(.dr-cur) {
   background: #dfe6f3;
   box-shadow: 0 0 0 4px #dfe6f3;
