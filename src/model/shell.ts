@@ -1,4 +1,7 @@
-import { addNode, byId, cardOf, childrenOf, depthOf, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
+import { briefOf } from './brief'
+import { parseCapture } from './capture'
+import { NOT_A_DATE, parseDate } from './dates'
+import { addNode, byId, cardOf, childrenOf, claim, depthOf, hostOf, inSubtree, isCard, isSafeUrl, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, shiftNode, subtreeIds, tonightOf, updateNode } from './doc'
 import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 
 /*
@@ -14,14 +17,26 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
  *   commands  ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear
  */
 
-export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
+export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
 export type Verb = (typeof VERBS)[number]
 
 export function isVerb(word: string): word is Verb {
   return (VERBS as readonly string[]).includes(word)
 }
 
-export type ShellContext = { doc: Doc; cwd: number | null }
+export type ShellContext = { doc: Doc; cwd: number | null; /** For date words; defaults to new Date(). */ now?: Date }
+
+/** What the screen should do besides commit a Doc. */
+export type ShellEffect =
+  | { kind: 'pivot' }
+  | { kind: 'undo' }
+  | { kind: 'redo' }
+  | { kind: 'close' }
+  | { kind: 'dusted' }
+  | { kind: 'fold'; id: number; folded: boolean }
+  | { kind: 'filter'; text: string }
+  /** `text` for the clipboard; `open` is a link to follow after. */
+  | { kind: 'copy'; text: string; open?: string }
 
 export type ShellResult = {
   ok: boolean
@@ -38,6 +53,9 @@ export type ShellResult = {
   /** A node to delete through the studio's own delete, which carries the Undo toast. */
   remove?: number
   clear?: boolean
+  effect?: ShellEffect
+  /** 0 done, 1 refused, 127 not a verb. */
+  code: 0 | 1 | 127
 }
 
 /* ------------------------------------------------------------------ tokens */
@@ -48,9 +66,16 @@ export function tokenize(line: string): string[] {
   let cur = ''
   let quote: string | null = null
   let has = false
+  let escaped = false
   for (const ch of line) {
+    if (escaped) {
+      cur += ch === quote || ch === '\\' ? ch : '\\' + ch
+      escaped = false
+      continue
+    }
     if (quote) {
-      if (ch === quote) quote = null
+      if (ch === '\\') escaped = true
+      else if (ch === quote) quote = null
       else cur += ch
       continue
     }
@@ -68,8 +93,14 @@ export function tokenize(line: string): string[] {
     cur += ch
     has = true
   }
+  if (escaped) cur += '\\'
   if (has) out.push(cur)
   return out
+}
+
+/** One argument written so `tokenize` gives it back whole: newlines, quotes and backslashes survive. */
+export function quote(text: string): string {
+  return `"${text.replace(/[\\"]/g, '\\$&')}"`
 }
 
 /* ------------------------------------------------------------------- paths */
@@ -134,6 +165,30 @@ export function resolvePath(doc: Doc, cwd: number | null, path: string): Resolve
   if (relative.ok) return relative
   const fromTop = walk(null)
   return fromTop.ok ? fromTop : relative
+}
+
+/**
+ * A row by loose name, for when a one-segment path finds nothing: a unique
+ * case-insensitive prefix among the cards under cwd, then among all cards,
+ * then the same by substring. Several at the first tier that finds any are refused.
+ */
+export function resolveLoose(doc: Doc, cwd: number | null, word: string): Resolved {
+  const want = fold(word)
+  if (!want) return { ok: false, error: 'empty name in path' }
+  const all = doc.nodes.filter((n) => isCard(doc, n))
+  const under = cwd != null && byId(doc, cwd) ? all.filter((n) => inSubtree(doc, cwd, n.id)) : all
+  const scopes = under.length === all.length ? [all] : [under, all]
+  const tests: Array<(t: string) => boolean> = [(t) => t.startsWith(want), (t) => t.includes(want)]
+  for (const test of tests) {
+    for (const scope of scopes) {
+      const hits = scope.filter((n) => test(fold(n.title)))
+      const exact = hits.filter((n) => fold(n.title) === want)
+      if (exact.length === 1) return { ok: true, node: exact[0] }
+      if (hits.length === 1) return { ok: true, node: hits[0] }
+      if (hits.length > 1) return { ok: false, error: `which one? ${hits.map(name).sort((a, b) => a.localeCompare(b)).join(', ')}` }
+    }
+  }
+  return { ok: false, error: `no such path: ${word}` }
 }
 
 /** `~/homepage/SITE REDESIGN` — the full path of a node, `~` for the top. */
@@ -237,40 +292,188 @@ export const HELP = [
   'rename path "NAME" new name',
   'open path          open it in the drawer',
   'pwd · help · clear',
+  'man [verb]         the line for a verb, or the whole sheet (man vault)',
+  'start path         set it ACTIVE · st path next / prev goes one lane along',
+  'defer path DATE    hide it until DATE (defer path - to show it again)',
+  'due path DATE      set the due date (due path - clears it)',
+  'next path "TEXT"   the one next action · leftoff path "TEXT" where you got to',
+  'link path URL [LABEL]  add a link',
+  'tonight path       on or off tonight (three at most)',
+  'brief path         copy the task as a brief',
+  'body path "TEXT"   the description · prompt path "TEXT" saves a prompt, prompt path copies it',
+  'fold path          fold a folder · unfold path opens it',
+  'grep WORD          filter the tree to rows that hold WORD',
+  'close · pivot · undo · redo',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
 /* --------------------------------------------------------------------- run */
 
-const fail = (error: string): ShellResult => ({ ok: false, text: error })
+type Out = Omit<ShellResult, 'code'> & { code?: ShellResult['code'] }
+const fail = (error: string): Out => ({ ok: false, text: error })
+
+/** Lanes in the order a card travels them. */
+const TRAVEL: Lane[] = ['pending', 'rnd', 'active', 'done']
+
+/** The line from HELP that covers a verb, or null. */
+function helpLine(verb: string): string | null {
+  const at = new RegExp(`(^|· )${verb.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`)
+  return HELP.split('\n').find((l) => at.test(l)) ?? null
+}
 
 /** Runs one line. Pure: the result carries what to print and any Doc to commit. */
 export function runShell(line: string, ctx: ShellContext): ShellResult {
+  const out = exec(line, ctx)
+  return { ...out, code: out.code ?? (out.ok ? 0 : 1) }
+}
+
+function exec(line: string, ctx: ShellContext): Out {
   const { doc } = ctx
+  const now = ctx.now ?? new Date()
   const cwd = ctx.cwd != null && byId(doc, ctx.cwd) ? ctx.cwd : null
-  const tokens = tokenize(line.replace(/^\s*>\s*/, ''))
+  const tokens = tokenize(line.replace(/^\s*[>:]\s*/, ''))
   if (!tokens.length) return { ok: true, text: '' }
   const [verb, ...args] = tokens
   const word = verb.toLowerCase()
   const rest = args.join(' ')
 
   const node = (path: string): Resolved => resolvePath(doc, cwd, path)
-  const need = (path: string, what = 'a task or subtask'): { ok: true; node: Node } | { ok: false; error: string } => {
+  /** A row by path, or by loose name when a one-segment path finds nothing. */
+  const find = (path: string): Resolved => {
     const hit = node(path)
+    if (hit.ok || /[/~]/.test(path) || ['', '.', '..'].includes(path.trim())) return hit
+    const loose = resolveLoose(doc, cwd, path.trim())
+    return loose.ok || loose.error.startsWith('which one?') ? loose : hit
+  }
+  const need = (path: string, what = 'a task or subtask'): { ok: true; node: Node } | { ok: false; error: string } => {
+    const hit = find(path)
     if (!hit.ok) return hit
     if (!hit.node) return { ok: false, error: `that is the top; give ${what}` }
     return { ok: true, node: hit.node }
   }
 
+  /** A task or subtask (never a project) by path. */
+  const row = (path: string, verb: string): { ok: true; node: Node } | { ok: false; error: string } => {
+    const hit = need(path)
+    if (!hit.ok) return hit
+    if (hit.node.parent == null) return { ok: false, error: `${name(hit.node)}/ is a project; ${verb} takes a task or subtask` }
+    return hit
+  }
+  /** Changes one row; whoever does it has claimed it. */
+  const changed = (id: number, next: Doc): Doc => claim(next, id)
+  const toLane = (path: string, lane: Lane): Out => {
+    const hit = row(path, 'st')
+    if (!hit.ok) return fail(hit.error)
+    return { ok: true, text: `${name(hit.node)} → ${LANE_LABEL[lane]}`, doc: changed(hit.node.id, setStatus(doc, hit.node.id, lane)), select: hit.node.id }
+  }
+  /** `PATH TEXT` where the last argument is the text. */
+  const pathAndText = (usage: string): { ok: true; path: string; text: string } | { ok: false; error: string } =>
+    args.length < 2 ? { ok: false, error: usage } : { ok: true, path: args.slice(0, -1).join(' '), text: args[args.length - 1] }
+  const setField = (field: 'next' | 'leftOff' | 'body', label: string): Out => {
+    const t = pathAndText(`${word} path "TEXT"`)
+    if (!t.ok) return fail(t.error)
+    const hit = row(t.path, word)
+    if (!hit.ok) return fail(hit.error)
+    const text = t.text.trim() ? t.text : ''
+    const next = changed(hit.node.id, updateNode(doc, hit.node.id, { [field]: text }))
+    const shown = field === 'next' ? `${name(hit.node)} > ${text}` : `${name(hit.node)} ${label} ${text ? 'set' : 'cleared'}`
+    return { ok: true, text: text || field !== 'next' ? shown : `${name(hit.node)} next cleared`, doc: next, select: hit.node.id }
+  }
+  const setDate = (field: 'due' | 'start'): Out => {
+    const t = pathAndText(`${word} path DATE — or ${word} path - to clear`)
+    if (!t.ok) return fail(t.error)
+    const hit = row(t.path, word)
+    if (!hit.ok) return fail(hit.error)
+    const clear = t.text.trim() === '-'
+    const date = clear ? '' : parseDate(t.text, now)
+    if (date === null) return fail(NOT_A_DATE)
+    const next = changed(hit.node.id, updateNode(doc, hit.node.id, { [field]: date }))
+    const typed = t.text.trim().toLowerCase()
+    const text = field === 'due' ? (clear ? 'no due' : `${name(hit.node)} !${typed}`) : clear ? 'no wait' : `${name(hit.node)} waits till ${typed}`
+    return { ok: true, text, doc: next, select: hit.node.id }
+  }
+
   switch (word) {
     case 'help':
       return { ok: true, text: HELP }
+    case 'man': {
+      const verb = (args[0] ?? 'vault').toLowerCase()
+      if (verb === 'vault') return { ok: true, text: HELP }
+      const hit = helpLine(verb)
+      return hit ? { ok: true, text: hit } : fail(`no manual for ${args[0]}.`)
+    }
+    case 'start':
+      return toLane(rest, 'active')
+    case 'defer':
+      return setDate('start')
+    case 'due':
+      return setDate('due')
+    case 'next':
+      return setField('next', 'next')
+    case 'leftoff':
+      return setField('leftOff', 'left off')
+    case 'body':
+      return setField('body', 'body')
+    case 'link': {
+      const at = args.findIndex((a) => /^[a-z][a-z0-9+.-]*:/i.test(a))
+      if (at < 1) return fail('link path URL [LABEL]')
+      if (!isSafeUrl(args[at])) return fail('not a link. http or https only.')
+      const hit = row(args.slice(0, at).join(' '), 'link')
+      if (!hit.ok) return fail(hit.error)
+      const url = args[at].trim()
+      const label = args.slice(at + 1).join(' ').trim() || hostOf(url)
+      const next = updateNode(doc, hit.node.id, { links: [...(hit.node.links ?? []), { label, url }] })
+      return { ok: true, text: `${name(hit.node)} linked ${label}`, doc: changed(hit.node.id, next), select: hit.node.id }
+    }
+    case 'tonight': {
+      const hit = row(rest, 'tonight')
+      if (!hit.ok) return fail(hit.error)
+      if (!isCard(doc, hit.node)) return fail(`${name(hit.node)} is a line inside a task; tonight takes a task`)
+      const on = !hit.node.tonight
+      const held = tonightOf(doc).length
+      if (on && held >= 3) return fail('tonight holds three. drop one first.')
+      const next = changed(hit.node.id, updateNode(doc, hit.node.id, { tonight: on }))
+      return { ok: true, text: on ? `→ tonight ${held + 1}/3` : `off tonight ${held - 1}/3`, doc: next, select: hit.node.id }
+    }
+    case 'brief': {
+      const hit = need(rest)
+      if (!hit.ok) return fail(hit.error)
+      return { ok: true, text: `copied the brief for ${name(hit.node)}`, effect: { kind: 'copy', text: briefOf(doc, hit.node.id, ctx.now?.getTime()) } }
+    }
+    case 'prompt': {
+      if (args.length === 1) {
+        const hit = row(rest, 'prompt')
+        if (!hit.ok) return fail(hit.error)
+        if (!hit.node.prompt) return fail('no prompt yet.')
+        return { ok: true, text: `copied the prompt for ${name(hit.node)}`, effect: { kind: 'copy', text: hit.node.prompt } }
+      }
+      const t = pathAndText('prompt path "TEXT" — or prompt path to copy it')
+      if (!t.ok) return fail(t.error)
+      const hit = row(t.path, 'prompt')
+      if (!hit.ok) return fail(hit.error)
+      const next = changed(hit.node.id, updateNode(doc, hit.node.id, { prompt: t.text }))
+      return { ok: true, text: `${name(hit.node)} prompt ${t.text.trim() ? 'saved' : 'cleared'}`, doc: next, select: hit.node.id }
+    }
+    case 'fold':
+    case 'unfold': {
+      const hit = need(rest, 'a folder or task')
+      if (!hit.ok) return fail(hit.error)
+      return { ok: true, text: `${word}ed ${name(hit.node)}`, effect: { kind: 'fold', id: hit.node.id, folded: word === 'fold' } }
+    }
+    case 'close':
+    case 'pivot':
+    case 'undo':
+    case 'redo':
+      return { ok: true, text: '', effect: { kind: word } }
+    case 'grep':
+      return rest.trim() ? { ok: true, text: '', effect: { kind: 'filter', text: rest.trim() } } : fail('grep what? grep WORD')
     case 'clear':
       return { ok: true, text: '', clear: true }
     case 'pwd':
       return { ok: true, text: pathOf(doc, cwd) }
     case 'ls': {
-      const hit = node(rest)
+      if (args.includes('-a')) return { ok: true, text: '', effect: { kind: 'dusted' } }
+      const hit = node(args.filter((a) => a !== '-l').join(' '))
       if (!hit.ok) return fail(hit.error)
       return { ok: true, text: listing(doc, hit.node ? hit.node.id : null) }
     }
@@ -287,20 +490,48 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
       return { ok: true, text: `made ${title}/`, doc: made.doc, select: made.id }
     }
     case 'touch': {
-      const cut = rest.lastIndexOf('/')
-      const title = (cut < 0 ? rest : rest.slice(cut + 1)).trim()
+      // The path ends at the last `/` before the first sigil word, so a `/` in `> next` text stays text.
+      const sigil = /(^|\s)(![^\s]*|\^[^\s]*|>)(?=\s|$)/.exec(rest)
+      const head = sigil ? rest.slice(0, sigil.index) : rest
+      const cut = head.lastIndexOf('/')
       const where = cut < 0 ? '.' : rest.slice(0, cut)
-      if (!title) return fail('touch what? touch project/NAME, or touch NAME inside a project')
+      const text = rest.slice(cut + 1).trim()
+      const title = (cut < 0 ? head : head.slice(cut + 1)).trim()
+      if (!title && !sigil) return fail('touch what? touch project/NAME, or touch NAME inside a project')
       const hit = node(where)
       if (!hit.ok) return fail(hit.error)
       if (!hit.node) return fail('touch where? touch project/NAME (or cd into a project first)')
-      const made = addNode(doc, { parent: hit.node.id, title })
-      return { ok: true, text: `created ${title} in ${name(hit.node)}/`, doc: made.doc, select: made.id }
+      const cap = parseCapture(text, now)
+      if (!cap.ok) return fail(cap.error)
+      const made = addNode(doc, { parent: hit.node.id, title: cap.title, due: cap.due, urgent: cap.urgent, next: cap.next })
+      return { ok: true, text: `created ${cap.title} in ${name(hit.node)}/`, doc: made.doc, select: made.id }
     }
     case 'mv': {
       if (args.length < 2) return fail('mv path dest/ — or mv path . to outdent')
+      const above = args.indexOf('--above')
+      if (above >= 0) {
+        const a = need(args.slice(0, above).join(' '), 'something to move')
+        if (!a.ok) return fail(a.error)
+        const b = need(args.slice(above + 1).join(' '), 'a row to go above')
+        if (!b.ok) return fail(b.error)
+        if (a.node.id === b.node.id) return fail(`${name(a.node)} cannot go above itself`)
+        if (a.node.parent !== b.node.parent) return fail(`${name(a.node)} and ${name(b.node)} are not siblings. mv it there first`)
+        const sibs = childrenOf(doc, a.node.parent)
+        const from = sibs.findIndex((n) => n.id === a.node.id)
+        const to = sibs.findIndex((n) => n.id === b.node.id)
+        if (to === from + 1) return { ok: true, text: `${name(a.node)} is already above ${name(b.node)}` }
+        let next = doc
+        const steps = to > from ? to - 1 - from : from - to
+        for (let i = 0; i < steps; i += 1) next = shiftNode(next, a.node.id, to > from ? 1 : -1)
+        return { ok: true, text: `moved ${name(a.node)} above ${name(b.node)}`, doc: changed(a.node.id, next), select: a.node.id }
+      }
       const destWord = args[args.length - 1]
       const path = args.slice(0, -1).join(' ')
+      if (!destWord.includes('/') && !['.', '..'].includes(destWord)) {
+        const lane = laneFrom(destWord.replace(/^\.(?=dusted$)/i, ''))
+        const exact = resolvePath(doc, cwd, destWord)
+        if (lane.ok && !(exact.ok && exact.node && fold(exact.node.title) === fold(destWord))) return toLane(path, lane.lane)
+      }
       const hit = need(path, 'something to move')
       if (!hit.ok) return fail(hit.error)
       const moving = hit.node
@@ -309,7 +540,7 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
         if (next === doc) return fail(`${name(moving)} is already at the top`)
         const parent = byId(doc, moving.parent!)
         const up = parent?.parent == null ? '~' : `${name(byId(doc, parent.parent)!)}/`
-        return { ok: true, text: `moved ${name(moving)} → ${up}`, doc: next, select: moving.id }
+        return { ok: true, text: `moved ${name(moving)} → ${up}`, doc: changed(moving.id, next), select: moving.id }
       }
       const dest = node(destWord)
       if (!dest.ok) return fail(dest.error)
@@ -320,7 +551,7 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
       if (moving.parent === parentId && !moving.loose) return fail(`${name(moving)} is already in ${dest.node ? name(dest.node) + '/' : '~'}`)
       const next = reparentNode(doc, moving.id, parentId)
       if (next === doc) return fail(`could not move ${name(moving)}`)
-      return { ok: true, text: `moved ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: next, select: moving.id }
+      return { ok: true, text: `moved ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: changed(moving.id, next), select: moving.id }
     }
     case 'rm': {
       const recursive = args.includes('-r') || args.includes('-rf')
@@ -341,23 +572,30 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; done takes a task or subtask`)
       const lane: Lane = word === 'done' ? 'done' : 'pending'
       const next = setStatus(doc, hit.node.id, lane)
-      return { ok: true, text: `${word} ${name(hit.node)}`, doc: next, select: hit.node.id }
+      return { ok: true, text: `${word} ${name(hit.node)}`, doc: changed(hit.node.id, next), select: hit.node.id }
     }
     case 'st': {
       if (args.length < 2) return fail('st path lane — pending rnd active done dusted')
+      const last = args[args.length - 1].toLowerCase()
+      if (last === 'next' || last === 'prev') {
+        const hit = row(args.slice(0, -1).join(' '), 'st')
+        if (!hit.ok) return fail(hit.error)
+        const at = TRAVEL.indexOf(laneOf(hit.node.status))
+        if (at < 0) return fail(`${name(hit.node)} is dusted; give st a lane`)
+        const to = TRAVEL[at + (last === 'next' ? 1 : -1)]
+        if (!to) return fail(last === 'next' ? `nothing after ${LANE_LABEL[TRAVEL[at]]}` : `nothing before ${LANE_LABEL[TRAVEL[at]]}`)
+        return toLane(args.slice(0, -1).join(' '), to)
+      }
       const lane = laneFrom(args[args.length - 1])
       if (!lane.ok) return fail(lane.error)
-      const hit = need(args.slice(0, -1).join(' '))
-      if (!hit.ok) return fail(hit.error)
-      if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; st takes a task or subtask`)
-      return { ok: true, text: `${name(hit.node)} → ${LANE_LABEL[lane.lane]}`, doc: setStatus(doc, hit.node.id, lane.lane), select: hit.node.id }
+      return toLane(args.slice(0, -1).join(' '), lane.lane)
     }
     case 'urgent': {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; urgent takes a task or subtask`)
       const on = !hit.node.urgent
-      return { ok: true, text: `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`, doc: updateNode(doc, hit.node.id, { urgent: on }), select: hit.node.id }
+      return { ok: true, text: `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { urgent: on })), select: hit.node.id }
     }
     case 'rename': {
       if (args.length < 2) return fail('rename path "NEW NAME"')
@@ -365,7 +603,7 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
       if (!title) return fail('rename to what?')
       const hit = need(args.slice(0, -1).join(' '), 'something to rename')
       if (!hit.ok) return fail(hit.error)
-      return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: updateNode(doc, hit.node.id, { title }), select: hit.node.id }
+      return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: changed(hit.node.id, updateNode(doc, hit.node.id, { title })), select: hit.node.id }
     }
     case 'open': {
       const hit = need(rest, 'a task to open')
@@ -375,7 +613,7 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
       return { ok: true, text: `opened ${name(card)}`, open: card.id, select: hit.node.id }
     }
     default:
-      return fail(`unknown command "${verb}"; try help`)
+      return { ok: false, text: 'not a thing.', code: 127 }
   }
 }
 
