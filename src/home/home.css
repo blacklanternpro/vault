@@ -50,6 +50,13 @@ body {
   cursor: pointer;
 }
 
+/* A search match (the mock's mark); yellow is for this only. */
+.home mark {
+  background: var(--mark);
+  color: inherit;
+  border-radius: 2px;
+}
+
 .home :focus-visible {
   outline: 2px solid var(--claude);
   outline-offset: 2px;

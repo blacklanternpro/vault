@@ -175,3 +175,14 @@ test.describe('the task card over the open board', () => {
     await expect(page.getByTestId('drawer')).toContainText('NAV RESTRUCTURE')
   })
 })
+
+test('a filter marks its matches in the search yellow (#ffe27a)', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('row-10')).toBeVisible()
+  await page.locator('body').press('/')
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
+  await page.keyboard.type('hero')
+  const mark = page.getByTestId('row-10').locator('mark')
+  await expect(mark).toHaveText('hero')
+  expect(await mark.evaluate((m) => getComputedStyle(m).backgroundColor)).toBe('rgb(255, 226, 122)')
+})
