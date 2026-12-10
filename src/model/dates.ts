@@ -30,7 +30,8 @@ export function parseDate(word: string, now: Date): string | null {
   const day = short >= 0 ? short : WEEKDAYS_LONG.findIndex((d) => d === w)
   if (day >= 0) return plusDays(now, (day - now.getDay() + 7) % 7 || 7)
 
-  const offset = /^\+(\d+)([dw])$/.exec(w)
+  // At most four digits: past that the Date arithmetic overflows into NaN.
+  const offset = /^\+(\d{1,4})([dw])$/.exec(w)
   if (offset) return plusDays(now, Number(offset[1]) * (offset[2] === 'w' ? 7 : 1))
 
   const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w)

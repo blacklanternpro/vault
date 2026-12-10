@@ -1,5 +1,5 @@
 import { searchIds, byId } from './doc'
-import { isHomeVerb, runShell, tokenize, type ShellContext } from './shell'
+import { isHomeVerb, pathOf, runShell, tokenize, type ShellContext } from './shell'
 
 /*
  * What a typed line will do before Enter, for the prompt's hint. Pure: a
@@ -32,8 +32,9 @@ export function readLine(line: string, ctx: ShellContext): Reading {
   if (hits > 0) return { kind: 'filter', hits, hint: `${hits} match · esc clears` }
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
   if (here) {
-    const made = `touch ${here.title.trim() || '_'}/${text}`
-    return { kind: 'create', line: made, hint: `⏎ ${made}` }
+    // The hint reads short; what runs is absolute, so a task in the folder whose name starts like it cannot capture the line.
+    const name = here.title.trim() || '_'
+    return { kind: 'create', line: `touch ${pathOf(ctx.doc, here.id)}/${text}`, hint: `⏎ touch ${name}/${text}` }
   }
   return { kind: 'filter', hits: 0, hint: 'no match.' }
 }

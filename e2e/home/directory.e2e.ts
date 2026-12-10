@@ -195,6 +195,17 @@ test.describe('the directory, open', () => {
     }).toBe(true)
   })
 
+  test('drag onto the top edge of a row under another parent moves it there, above that row, as one undo step', async ({ page }) => {
+    await openDir(page)
+    // motion pass 8 (in NETWORK MAP 4) onto the top edge of new headline 11 (in redraw the hero 10).
+    await row(page, 8).dragTo(row(page, 11), { targetPosition: { x: 20, y: 2 } })
+    await expect.poll(async () => (await nodeOf(page, 8))?.parent).toBe(10)
+    const order = await rowOrder(page)
+    expect(order.indexOf(8)).toBe(order.indexOf(11) - 1)
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => (await nodeOf(page, 8))?.parent).toBe(4)
+  })
+
   test('drag onto tonight/ puts it on the shelf', async ({ page }) => {
     await openDir(page)
     await row(page, 24).dragTo(page.locator('[data-place="tonight"]'))

@@ -24,6 +24,12 @@ describe('parseDate', () => {
     expect(parseDate('+30d', now)).toBe('2027-01-09')
   })
 
+  it('refuses an absurd offset instead of making NaN-NaN-NaN', () => {
+    expect(parseDate('+99999999999999d', now)).toBeNull()
+    expect(parseDate('+99999w', now)).toBeNull()
+    expect(parseDate('+9999d', now)).toBe('2054-04-26')
+  })
+
   it('passes a real ISO date through', () => {
     expect(parseDate('2026-12-05', now)).toBe('2026-12-05')
   })

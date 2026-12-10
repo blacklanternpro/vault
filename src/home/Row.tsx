@@ -101,15 +101,17 @@ function dropZone(e: DragEvent<HTMLElement>, kind: RowKind, dragged: number, act
 
 function dropOn(acts: Acts, target: number, dragged: number, zone: 'in' | 'above' | 'below') {
   if (zone === 'in') return acts.run('move', { id: dragged, parent: target })
-  if (zone === 'above') return acts.run('reorder', { id: dragged, before: target })
   const { doc } = acts.ctx()
   const node = byId(doc, target)
   if (!node) return
+  // Among its own siblings a row is reordered; from under another parent it moves there, above the row, in one step.
+  const siblings = byId(doc, dragged)?.parent === node.parent
+  const place = (before: number | null) => acts.run(siblings ? 'reorder' : 'move', siblings ? { id: dragged, before } : { id: dragged, parent: node.parent, before })
+  if (zone === 'above') return place(target)
   const sibs = childrenOf(doc, node.parent)
   const next = sibs[sibs.findIndex((s) => s.id === target) + 1]
-  if (next && next.id !== dragged) return acts.run('reorder', { id: dragged, before: next.id })
-  if (byId(doc, dragged)?.parent === node.parent) return acts.run('reorder', { id: dragged, before: null })
-  acts.run('move', { id: dragged, parent: node.parent })
+  if (next?.id === dragged) return // already just below it
+  place(next ? next.id : null)
 }
 
 export const Row = memo(function Row(p: RowProps) {
