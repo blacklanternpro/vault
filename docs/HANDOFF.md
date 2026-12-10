@@ -2,21 +2,27 @@
 
 Written 18 Nov 2026 at the end of the planning session; the current-phase section below was refreshed on 10 Dec. Read this, then the plan.
 
-## Right now (10 Dec): Phase 2, slice 1, the new home
+## Right now (10 Dec): Phase 2, slice 1, the new home — joined, waiting for Jake's feel check
 
 The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plan is [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
 
-**Branches.** `phase2/base` (tasks 1–7: model, state, actions, the frame) · `phase2/dir` (the directory) · `phase2/board` (the board) · `phase2/law` (docs, a11y and speed specs) · later `phase2/prompt` (prompt line, menu, picker) · `phase2/card` (the task card) · `phase2/home` (the join, journey spec and Jake's feel check). Nothing merges to `main` without Jake's yes.
+**Where it is.** Everything is joined on **`phase2/home`** (`phase2/base` + the directory, the board, the prompt line, the task card, the law docs and a fix wave, then the join). Preview for the feel check: `vault-git-phase2-home-jake1987king-1642s-projects.vercel.app`. Nothing merges to `main` without Jake's yes. The track branches (`phase2/dir`, `phase2/board`, `phase2/law`, `phase2/prompt`, `phase2/card`, `phase2/fixes`) are all inside it.
 
-**Previews.** Every pushed branch: `vault-git-<branch with / as ->-jake1987king-1642s-projects.vercel.app`, e.g. `vault-git-phase2-law-jake1987king-1642s-projects.vercel.app` for `phase2/law`.
+**What was built (slice 1).** The frame and the swap; the directory (every edit in place, fold, indent/outdent, dock, shove, tonight, drag); the board (lanes grouped by folder, project focus, drag across, the tucked stack, the connector); the prompt line (filter, `mv` / `done` / `start` and the home verbs, the preview at its right end, undo); the right-click menu, the move picker, the keys sheet (`?`); the task card (every field, start date, saved prompt, links, the Cowork button). The join added: `e2e/home/journey.e2e.ts` (the first five minutes, mouse then keys); the lanes make room for the task card so the card you opened is never under it; a press on a row or card outside an open task card closes it first; the accessibility spec on the real menu, picker, keys sheet and a full task card; tick boxes named by their subtask.
+
+**What waits.** Slice 2 (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3:** proposals in `inbox/`, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail and settings icons in the spine.
+
+**Still to prove by hand.** Jake presses `open in cowork` on one task from his Windows PC: the `claude://` link is the spec's unproven test (if it does nothing there, the brief is already on the clipboard — report what happened).
 
 **Routes.** `/` is the new home (`src/home/`); `/classic/` is the old five-lane board, kept until Jake says kill it. Both read and write the same saved board (`vault:doc`).
 
-**What the home does about sync and notices.** It keeps PC-helper sync running if it was already switched on, but it has one status line (the prompt line's say). A newer message replaces the last, so the `restore mine` offer is replaced by the next message; the old board at `/classic/` kept it sticky. Export, import, snapshots and the sync switch itself live at `/classic/` until slice 2.
+**What the home does about sync and notices.** It keeps PC-helper sync running if it was already switched on, but it has one message place (the prompt line's right end). A newer message replaces the last, so the `restore mine` offer is replaced by the next message; the old board at `/classic/` kept it sticky. Export, import, snapshots and the sync switch itself live at `/classic/` until slice 2.
 
-**Slice 2 holds** (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3** holds proposals in `inbox/` and the folder mapping for the Cowork link. **Phase 4** holds night, the dotted "waits on" connector, and the trail and settings icons in the spine.
+**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; `npm run perf`; hard budgets: keypress median under 50 ms and p95 under 100 ms, swap median frame at most 17.5 ms with at most 3 frames over 33.4 ms; `PERF_SOFT=1` turns misses into annotations).
 
-**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; run with `npm run perf`; hard budgets: keypress median under 50 ms and p95 under 100 ms, swap median frame at most 17.5 ms with at most 3 frames over 33.4 ms; `PERF_SOFT=1` turns misses into annotations and nothing else is soft; meant to pass fully once the tracks are joined).
+**Speed at the join** (10 Dec, the 2-CPU build box, headless Chromium with software rendering). Keypresses are inside budget: `j` ~29 ms median, set active ~38–46 ms, undo ~32–34 ms, a filter letter ~30 ms median / ~43–62 ms p95. The swap's median frame is 16.7 ms (it was 33.3 ms before the join's levers); its long frames are at the cap, 0–4 per five swaps from run to run (it was 35–43), so `npm run perf` passes most runs and misses some on this box. A 20-item board shows none, so the 1,000-item board still costs about one 50 ms frame in every few swaps to the tree. The old board's own harness (`e2e/perf/board.perf.ts`, `/classic/`) fails FIND and lane-move on this box, before and after the join.
+
+**Known.** `e2e/vault.e2e.ts` "a hostile import loads safely" (the old board) times out on slow 2-CPU machines on every branch, `main` included; the import itself takes 0.6 s. Not a regression.
 
 ---
 
