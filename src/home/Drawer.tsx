@@ -447,13 +447,24 @@ function Long(p: LongProps) {
   const pending = useRef<{ text: string | null; save: (text: string) => void; was: string }>({ text: null, save: p.save, was: p.value })
   pending.current.save = p.save
   pending.current.was = p.value
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const flush = () => {
       const { text, save, was } = pending.current
+      pending.current.text = null
       if (text != null && text !== was) save(text)
-    },
-    [],
-  )
+    }
+    // A reload or a tab close fires no blur: what was typed is saved as the page goes, before the session's last-seen stamp (capture runs first).
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush, true)
+    document.addEventListener('visibilitychange', onHide, true)
+    return () => {
+      window.removeEventListener('pagehide', flush, true)
+      document.removeEventListener('visibilitychange', onHide, true)
+      flush()
+    }
+  }, [])
   const value = draft ?? p.value
   useLayoutEffect(() => {
     const t = el.current

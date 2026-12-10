@@ -318,3 +318,22 @@ test('x on a focused subtask line deletes that line and moves focus to the next 
   await expect(page.getByTestId('drawer-tick-9')).toBeFocused()
   await expect(card(page, 4)).toBeVisible()
 })
+
+test('a reload while typing in the prompt or the description keeps what was typed', async ({ page }) => {
+  await page.goto('/')
+  await card(page, 4).click()
+  const prompt = page.getByTestId('drawer-prompt')
+  await prompt.click()
+  await prompt.pressSequentially('kept over a reload')
+  await expect(prompt).toBeFocused()
+  await page.reload()
+  await card(page, 4).click()
+  await expect(page.getByTestId('drawer-prompt')).toHaveValue('kept over a reload')
+
+  const body = page.getByTestId('drawer-body')
+  await body.click()
+  await body.pressSequentially('the body too')
+  await page.reload()
+  await card(page, 4).click()
+  await expect(page.getByTestId('drawer-body')).toHaveValue('the body too')
+})

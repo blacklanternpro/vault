@@ -167,6 +167,11 @@ export function useVaultSession(): Vault {
    */
   useEffect(() => {
     const mark = () => {
+      // Whatever is on the board now is written as the page goes: the effect that usually saves may never run.
+      if (!holdSave) {
+        const json = JSON.stringify(history.ref.current)
+        if (json !== lastSaved.current && save(history.ref.current)) lastSaved.current = json
+      }
       const t = Date.now()
       if (t - seenAt.current < 1000) return
       if (boot.origin === 'seed' && lastSaved.current === JSON.stringify(boot.doc)) return
