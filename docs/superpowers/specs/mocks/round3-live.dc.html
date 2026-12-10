@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VAULT, round 3 live: drag, prompt, hover</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Public+Sans:wght@400;500;600&family=Sofia+Sans+Semi+Condensed:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#e7e9ed;color:#16181d;font-family:'Public Sans',system-ui,sans-serif;font-size:14px}
+a{color:#0b5fe0}a:hover{color:#0847a8}
+.m,.tr{font-family:'JetBrains Mono',ui-monospace,monospace}
+.p{font-family:'Sofia Sans Semi Condensed','Public Sans',sans-serif;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{--t:.6s cubic-bezier(.22,.8,.2,1);--l:#7b808a}
+.dir,.brd{flex:none;position:relative;box-sizing:border-box;overflow:hidden;transition:width var(--t)}
+.dir{width:300px}.brd{width:calc(100% - 300px)}
+[data-f=tree] .dir{width:calc(100% - 292px)}[data-f=tree] .brd{width:292px}
+.cv{position:absolute;inset:0;z-index:5;border:0;background:none;display:none}
+[data-f=board] .dir .cv,[data-f=tree] .brd .cv{display:block}
+.app[data-drag="1"] .dir .cv,.app[data-drag="1"] .brd .cv{display:none}
+.ex{display:none;color:#565b66}[data-f=board] .dir .ex,[data-f=tree] .brd .ex{display:block}
+.rb{width:36px;height:36px;border:0;border-radius:10px;background:none;color:#aeb3bc;display:flex;align-items:center;justify-content:center}
+.sh{height:28px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:700}
+.tr{font-size:13px;line-height:26px;white-space:nowrap;margin-top:8px;height:calc(100% - 36px);overflow-y:auto;overflow-x:hidden}
+.nd{display:flex;align-items:flex-start}
+.hd{flex:none;display:flex;align-items:flex-start;gap:8px;overflow:hidden;transition:width var(--t)}
+.hd i{flex:1;min-width:8px;margin-top:12.5px;border-top:1.25px solid var(--l)}
+.w0{width:52px}.w1{width:132px}.w2{width:318px}
+[data-f=board] .w0{width:0}[data-f=board] .w1{width:96px}[data-f=board] .w2{width:150px}[data-f=board] .w2 i{opacity:0}
+.app .hd.ns{width:auto}.hd.ns i{display:none}
+.tr em{font-style:normal;color:#565b66}[data-f=board] .tr em{display:none}
+.tr em.lt{color:#c4291d;font-weight:700}
+.fb{font-weight:700}
+.tb{border:0;background:none;padding:0;margin:0;font:inherit;line-height:inherit;color:inherit;text-align:left;font-weight:500;border-radius:2px;transition:background .15s,box-shadow .15s}
+.tb.cur{background:#111318;color:#ffffff;padding:0 6px;margin-left:-6px}
+.hd.hl .tb:not(.cur){background:#dfe6f3;box-shadow:0 0 0 4px #dfe6f3}
+.hd[draggable=true]{cursor:grab}.hd.dg{opacity:.35}
+.cc{color:#6ea4ff}
+.c{position:relative;padding-left:20px}.g{padding-bottom:10px}
+.c::before{content:"";position:absolute;left:0;top:12.5px;width:13px;border-top:1.25px solid var(--l)}
+.c::after{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1.25px solid var(--l)}
+.c.f::after{top:12.5px}.c.l::after{bottom:auto;height:13.5px}
+.pv::after{border-left:2px solid #111318}
+.on::before,.hd.on i{border-top:2px solid #111318}
+.c.on::after{border:0;width:2px;background:linear-gradient(#111318,#111318) 0 0/2px 13.5px no-repeat,linear-gradient(var(--l),var(--l)) 0 13.5px/1.25px 100% no-repeat}
+.c.on.f::after{background:linear-gradient(var(--l),var(--l)) 0 0/1.25px 100% no-repeat}
+.c.on.l::after{background:#111318}
+.c.f.l::after{display:none}
+.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--t)}.fold>div{min-height:0;overflow:hidden}
+[data-f=board] .fold{grid-template-rows:0fr}
+.bl,.bl em{color:#0b5fe0}.bl .c{--l:#0b5fe0}.bl .hd i{border-color:#0b5fe0}
+.dn{color:#6c717b;text-decoration:line-through}
+.dt .tb{text-decoration:line-through;color:#6c717b}
+mark{background:#ffe27a;color:inherit;border-radius:2px}mark:empty{display:none}
+.tb:focus-visible,.cd:focus-visible,.cv:focus-visible{outline:2px solid #0b5fe0;outline-offset:2px}
+.bw{overflow:hidden;margin:0 -8px;padding:0 8px;transition:opacity .25s}[data-f=board] .bw{overflow-x:auto}[data-f=tree] .bw{opacity:0;pointer-events:none}
+.lanes{display:flex;gap:24px;align-items:flex-start;padding:30px 0 24px;width:max-content}
+.ln{width:244px;display:flex;flex-direction:column;gap:10px}
+.lh{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 2px;font-size:13px;font-weight:700}
+.v{color:#6b3fd4}.gr{color:#0b6337}
+.g2{font-size:11.5px;padding:2px 7px;border-radius:6px;font-weight:400;background:#d9dce3}
+.g2.gy{background:#eef0f4}.g2.rd{background:#fdecea;color:#c4291d;font-weight:700}
+.tray{min-height:88px;margin:-8px -8px 0;padding:6.5px;border:1.5px dashed #c3c8d2;border-radius:16px;display:flex;flex-direction:column;gap:12px;transition:border-color .15s,background .15s}
+.tray.ov,.chute.ov,.dz.ov{border-color:#0b5fe0;border-style:solid;background-color:rgba(11,95,224,.07)}
+.cd{box-sizing:border-box;width:100%;height:88px;padding:11px 13px;background:#fffffe;border:1px solid #dfe2e8;border-radius:12px;box-shadow:0 6px 12px -10px rgba(17,19,24,.4);display:flex;flex-direction:column;justify-content:space-between;text-align:left;transition:transform .18s,box-shadow .18s,opacity .2s}
+.cd[draggable=true]{cursor:grab}
+.cf{display:block;font-size:11.5px;color:#565b66}
+.ct{display:block;font-size:16.5px;letter-spacing:.02em;line-height:1.1}
+.cn{display:block;font-size:14px}
+.mt{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+.cd.cl{border-color:#a8c7fb;color:#0b5fe0}.cd.cl .cf{color:#0b5fe0}
+.cd.dk{background:#17191e;border-color:#17191e;color:#fefefe;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 22px 30px -20px rgba(17,19,24,.85)}.cd.dk .cf{color:#c3c7cf}.cd.dk .g2.gy{background:#2a2d34;color:#c3c7cf}
+.cd.hl{transform:translateY(-3px);box-shadow:0 0 0 2px #16181d,0 18px 24px -16px rgba(17,19,24,.6)}
+.cd.dk.hl{box-shadow:0 0 0 2px #e7e9ed,0 0 0 4px #16181d,0 22px 30px -20px rgba(17,19,24,.85)}
+.cd.dim,.sc.dim{opacity:.25}.cd.dg{opacity:.35}
+.free{height:88px;border-radius:12px;background:#dcdfe5;display:flex;align-items:center;justify-content:center;font-size:12px;color:#565b66}
+.chute{margin-top:-8px;height:396px;box-sizing:border-box;padding:18px 8px;border:1.5px dashed transparent;border-radius:16px;background:#d6d9e0;box-shadow:inset 0 10px 16px -10px rgba(17,19,24,.45);display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:12px;color:#4a4f59;text-align:center}
+.tk{position:absolute;left:20px;top:56px;width:252px;display:flex;flex-direction:column;gap:18px;pointer-events:none;opacity:0;transform:translateX(28px);transition:opacity .3s,transform var(--t)}
+[data-f=tree] .tk{opacity:1;transform:none;transition-delay:.12s;pointer-events:auto}
+.dz{margin:-7px;padding:6px;border:1.5px dashed transparent;border-radius:14px;transition:border-color .15s,background .15s}
+.app[data-drag="1"] .dz:not(.ov){border-color:#b9bfca}
+.th{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 2px;font-size:13px;font-weight:700}
+.sc{box-sizing:border-box;height:40px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fffffe;border:1px solid #dfe2e8;border-radius:10px;box-shadow:0 6px 10px -9px rgba(17,19,24,.45);font-size:12px;transition:transform .18s,box-shadow .18s}
+.sc .p{font-size:15px;letter-spacing:.02em}
+.sc.cl{border-color:#a8c7fb;color:#0b5fe0}
+.sc.dk{background:#17191e;border-color:#17191e;color:#fefefe;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 18px -12px rgba(17,19,24,.8)}
+.sc.hl{transform:translateX(-5px);box-shadow:0 0 0 2px #16181d,0 12px 16px -12px rgba(17,19,24,.6)}
+.sc.dk.hl{box-shadow:0 0 0 2px #e7e9ed,0 0 0 4px #16181d}
+.ed{height:6px;border:1px solid #dfe2e8;border-top:0;border-radius:0 0 8px 8px;background:#fffffe}
+.e1{margin:0 7px}.e2{margin:0 14px}.e3{margin:0 21px}.e4{margin:0 28px}
+.slot{height:40px;border-radius:10px;background:#dcdfe5;display:flex;align-items:center;justify-content:center;font-size:12px;color:#565b66}
+.dslot{height:44px;box-sizing:border-box;padding:0 12px;border-radius:10px;background:#d6d9e0;box-shadow:inset 0 8px 12px -9px rgba(17,19,24,.45);display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#4a4f59}
+.pr{flex:none;height:38px;box-sizing:border-box;padding:0 8px 0 16px;background:#111318;color:#ffffff;display:flex;align-items:center;gap:10px;font-size:12.5px}
+.pr:focus-within{box-shadow:inset 0 2px 0 #5b9bff}
+.pr input{flex:1;min-width:0;height:28px;border:0;outline:0;background:none;color:#ffffff;font-size:12.5px;caret-color:#5b9bff}
+.pr input::placeholder{color:#7d828c}
+.ht{color:#aeb3bc;white-space:nowrap}.ht.wr{color:#ff8a7a}.ht.go{color:#9cc0ff}
+.ub{height:24px;padding:0 9px;border:1px solid #3a3e46;border-radius:6px;background:#25282f;color:#ffffff;font-size:12px}
+@media (prefers-reduced-motion:reduce){.app{--t:0s}.cd,.sc,.tk,.bw{transition:none}}
+</style>
+</helmet>
+<div class="app" data-f="{{ focus }}" data-drag="{{ dragFlag }}" style="min-height: 900px; display: flex; overflow: hidden">
+<nav aria-label="Main" style="flex: none; width: 52px; box-sizing: border-box; padding: 14px 8px; background: #111318; display: flex; flex-direction: column; align-items: center; gap: 6px">
+<div class="m" aria-label="VAULT" style="width: 30px; height: 30px; margin-bottom: 10px; border-radius: 8px; background: #25282f; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); color: #5b9bff; font-size: 18px; font-weight: 700; line-height: 22px; text-align: center">_</div>
+<button class="rb" aria-label="Find"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="5.5"></circle><path d="M13.2 13.2 17 17"></path></svg></button>
+<button class="rb" aria-label="Inbox, 1 waiting" style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 5 4.5h10l2 7v4H3z"></path><path d="M3 11.5h4l1 2h4l1-2h4"></path></svg><span style="position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: #5b9bff"></span></button>
+<button class="rb" aria-label="Tonight"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 11.5A6.5 6.5 0 1 1 8.5 4a5 5 0 0 0 7.5 7.5z"></path></svg></button>
+<button class="rb" aria-label="Trail"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.5"></circle><path d="M10 6.5V10l2.5 1.5"></path></svg></button>
+<button class="rb" aria-label="Dusted"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h13v3h-13zM4.5 8v7.5h11V8M8 11h4"></path></svg></button>
+<button class="rb" aria-label="Day or night" style="margin-top: auto"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"></circle><path d="M10 3v1.6M10 15.4V17M3 10h1.6M15.4 10H17M5 5l1.1 1.1M13.9 13.9 15 15M5 15l1.1-1.1M13.9 6.1 15 5"></path></svg></button>
+<button class="rb" aria-label="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7M14 6h2M4 14h2M9 14h7"></path><circle cx="12.5" cy="6" r="1.6"></circle><circle cx="7.5" cy="14" r="1.6"></circle></svg></button>
+</nav>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="flex: 1; min-height: 0; height: 862px; display: flex">
+
+<section class="dir" aria-label="Directory" style="padding: 16px 18px; background: #fffffe; border-right: 1px solid #dfe2e8">
+<div class="m sh"><span>directory</span><svg class="ex" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4M12 16h4v-4M4 4l5 5M16 16l-5-5"></path></svg></div>
+<div class="tr">
+<div class="nd"><span class="hd w0 on"><b class="fb">~/</b><i></i></span><div style="flex: 1; min-width: 0">
+
+<sc-if value="{{ showSpecial }}" hint-placeholder-val="{{ true }}">
+<div class="{{ tonightCls }}"><div class="nd"><span class="hd w1"><b class="fb">tonight/</b><i></i></span><div>
+<sc-for list="{{ tonight }}" as="x" hint-placeholder-count="2"><div class="{{ x.cls }}">{{ x.name }} <em>→ {{ x.f }}/</em></div></sc-for>
+</div></div></div>
+<div class="{{ inboxCls }}"><div class="nd"><span class="hd w1"><b class="fb">inbox/</b><i></i></span><div>
+<div class="c f l">fix tenant login copy <em>2 lines ← claude</em></div>
+</div></div></div>
+</sc-if>
+
+<sc-for list="{{ folders }}" as="g" hint-placeholder-count="3">
+<div class="{{ g.cls }}"><div class="nd"><span class="{{ g.hcls }}"><b class="fb">{{ g.name }}/</b><i></i></span><div>
+<sc-for list="{{ g.ts }}" as="t" hint-placeholder-count="3">
+<div class="{{ t.cls }}"><div class="nd">
+<span class="{{ t.hcls }}" draggable="true" onDragStart="{{ t.ds }}" onDragEnd="{{ t.de }}" onMouseEnter="{{ t.en }}" onMouseLeave="{{ t.lv }}"><button class="{{ t.bcls }}" onClick="{{ t.pick }}">{{ t.n.a }}<mark>{{ t.n.b }}</mark>{{ t.n.c }}<sc-if value="{{ t.isCur }}" hint-placeholder-val="{{ false }}"><span class="cc">_</span></sc-if></button><em>{{ t.meta }}</em><sc-if value="{{ t.late }}" hint-placeholder-val="{{ false }}"><em class="lt">{{ t.late }}</em></sc-if><i></i></span>
+<div class="fold"><div>
+<sc-for list="{{ t.subs }}" as="s" hint-placeholder-count="3"><div class="{{ s.cls }}">{{ s.box }} {{ s.n.a }}<mark>{{ s.n.b }}</mark>{{ s.n.c }}</div></sc-for>
+</div></div>
+</div></div>
+</sc-for>
+</div></div></div>
+</sc-for>
+
+<sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}"><div class="c f l" style="color: #565b66">nothing matches. esc clears it.</div></sc-if>
+</div></div>
+</div>
+<button class="cv" aria-label="Open the directory" onClick="{{ openTree }}"></button>
+</section>
+
+<section class="brd" aria-label="Board" style="padding: 16px 20px">
+<div class="m sh"><span>board</span><svg class="ex" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4M12 16h4v-4M4 4l5 5M16 16l-5-5"></path></svg></div>
+<div class="bw"><div class="lanes">
+<sc-for list="{{ lanes }}" as="ln" hint-placeholder-count="3">
+<div class="ln"><div class="lh m"><span class="{{ ln.ncls }}">{{ ln.label }}</span><span class="{{ ln.ccls }}">{{ ln.count }}</span></div>
+<div class="{{ ln.tcls }}" onDragOver="{{ ln.over }}" onDrop="{{ ln.drop }}">
+<sc-for list="{{ ln.cards }}" as="c" hint-placeholder-count="2">
+<button class="{{ c.cls }}" draggable="true" onDragStart="{{ c.ds }}" onDragEnd="{{ c.de }}" onMouseEnter="{{ c.en }}" onMouseLeave="{{ c.lv }}" onClick="{{ c.pick }}"><span><span class="m cf">{{ c.f }}/</span><span class="{{ c.ncls }}">{{ c.n.a }}<mark>{{ c.n.b }}</mark>{{ c.n.c }}<sc-if value="{{ c.isCur }}" hint-placeholder-val="{{ false }}"><span class="cc">_</span></sc-if></span></span><span class="m mt"><span>{{ c.prog }}</span><sc-if value="{{ c.chip }}" hint-placeholder-val="{{ false }}"><span class="{{ c.chipCls }}">{{ c.chip }}</span></sc-if></span></button>
+</sc-for>
+<sc-if value="{{ ln.free }}" hint-placeholder-val="{{ false }}"><div class="m free">{{ ln.free }}</div></sc-if>
+</div></div>
+</sc-for>
+<div style="width: 72px; display: flex; flex-direction: column; gap: 10px"><div class="lh m" style="color: #565b66">done</div>
+<div class="{{ chuteCls }}" onDragOver="{{ overDone }}" onDrop="{{ dropDone }}"><svg aria-hidden="true" width="22" height="28" viewBox="0 0 22 28"><path d="M11 2v22M3 16l8 8 8-8" fill="none" stroke="#4a4f59" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg><span class="m">{{ doneToday }} today</span></div></div>
+</div></div>
+
+<div class="tk">
+<div class="{{ tkA.cls }}" onDragOver="{{ tkA.over }}" onDrop="{{ tkA.drop }}"><div class="th m"><span class="gr">active</span><span class="{{ tkA.ccls }}">{{ tkA.count }}</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px">
+<sc-for list="{{ tkA.cards }}" as="c" hint-placeholder-count="2"><div class="{{ c.cls }}"><span class="{{ c.ncls }}">{{ c.name }}<sc-if value="{{ c.isCur }}" hint-placeholder-val="{{ false }}"><span class="cc">_</span></sc-if></span><span class="{{ c.rcls }}">{{ c.right }}</span></div></sc-for>
+<sc-if value="{{ tkA.free }}" hint-placeholder-val="{{ true }}"><div class="m slot">{{ tkA.free }}</div></sc-if>
+</div></div>
+<sc-for list="{{ piles }}" as="p" hint-placeholder-count="2">
+<div class="{{ p.cls }}" onDragOver="{{ p.over }}" onDrop="{{ p.drop }}"><div class="th m"><span class="{{ p.ncls }}">{{ p.label }}</span><span class="g2">{{ p.count }}</span></div>
+<div style="margin-top: 4px">
+<sc-if value="{{ p.hasTop }}" hint-placeholder-val="{{ true }}"><div class="{{ p.top.cls }}"><span class="{{ p.top.ncls }}">{{ p.top.name }}<sc-if value="{{ p.top.isCur }}" hint-placeholder-val="{{ false }}"><span class="cc">_</span></sc-if></span><span class="{{ p.top.rcls }}">{{ p.top.right }}</span></div></sc-if>
+<sc-if value="{{ p.empty }}" hint-placeholder-val="{{ false }}"><div class="m slot">_</div></sc-if>
+<sc-for list="{{ p.edges }}" as="e" hint-placeholder-count="2"><div class="{{ e.cls }}"></div></sc-for>
+</div></div>
+</sc-for>
+<div class="{{ tkD.cls }}" onDragOver="{{ tkD.over }}" onDrop="{{ tkD.drop }}"><div class="m dslot"><span style="font-weight: 700">done</span><span>{{ doneToday }} today</span></div></div>
+</div>
+<button class="cv" aria-label="Open the board" onClick="{{ openBoard }}"></button>
+</section>
+</div>
+
+<footer class="m pr"><span style="color: #5b9bff">jake@vault</span><span>~/ $</span><input class="m" aria-label="Filter the directory, or run mv, done or start" placeholder="type to filter, or mv, done, start" value="{{ q }}" onChange="{{ onQ }}" onKeyDown="{{ onKey }}"><span class="{{ hintCls }}">{{ hint }}</span><sc-if value="{{ canUndo }}" hint-placeholder-val="{{ false }}"><button class="ub" onClick="{{ undo }}">undo</button></sc-if></footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["board","tree"],"default":"board"},"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+seed() {
+const S = (a) => a.map((x) => ({ t: x[0], d: !!x[1] }));
+return [
+{ id: 'nm', f: 'r1i', name: 'NETWORK MAP', st: 'active', due: 'fri', tn: true, subs: S([['wireframes', 1], ['information hierarchy', 1], ['hi-fi mockups', 0], ['motion pass', 0], ['handover notes', 0]]) },
+{ id: 'rh', f: 'r1i', name: 'redraw the hero', st: 'pending', cl: true, subs: S([['new headline', 0], ['swap the photo', 0], ['check on mobile', 0]]) },
+{ id: 'nr', f: 'r1i', name: 'NAV RESTRUCTURE', st: 'pending', late: '2d late', subs: [] },
+{ id: 'sd', f: 'r1i', name: 'SALES DECK', st: 'rnd', due: '12 dec', tn: true, subs: S([['outline', 1], ['pricing slide', 0], ['case study', 0], ['close', 0]]) },
+{ id: 'tp', f: 'estate-os', name: 'TENANT PORTAL', st: 'active', due: '19 dec', subs: S([['tenant login', 1], ['rent ledger view', 0], ['repair requests', 0]]) },
+{ id: 'li', f: 'estate-os', name: 'LEDGER IMPORT', st: 'pending', subs: [] },
+{ id: 'nh', f: 'vault', name: 'THE NEW HOME', st: 'rnd', subs: S([['icon spine', 1], ['directory nest', 1], ['card canvas', 0], ['the swap', 1], ['night', 0]]) },
+{ id: 'pa', f: 'vault', name: 'PHONE APP', st: 'pending', subs: [] }
+];
+}
+names() { return { pending: 'pending', rnd: 'r&d', active: 'active', done: 'done' }; }
+parse(q, tasks) {
+const s = q.trim();
+const m = s.match(/^(mv|done|start)(\s+(.*))?$/i);
+if (!m) return { needle: s };
+const verb = m[1].toLowerCase();
+let rest = (m[3] || '').trim();
+let lane = verb === 'done' ? 'done' : (verb === 'start' ? 'active' : '');
+const L = { pending: 'pending', 'r&d': 'rnd', rnd: 'rnd', active: 'active', done: 'done' };
+const find = (txt) => txt ? tasks.find((x) => x.name.toLowerCase().indexOf(txt.toLowerCase()) >= 0) : null;
+if (verb === 'mv') {
+const w = rest.split(/\s+/);
+const last = (w[w.length - 1] || '').toLowerCase();
+const hits = Object.keys(L).filter((k) => k.indexOf(last) === 0).map((k) => L[k]).filter((v, i, a) => a.indexOf(v) === i);
+const head = w.slice(0, -1).join(' ').replace(/^["']|["']$/g, '');
+if (w.length > 1 && last && hits.length === 1 && find(head)) { lane = hits[0]; rest = head; }
+}
+rest = rest.replace(/^["']|["']$/g, '');
+const t = find(rest);
+const N = this.names();
+let preview = '', ok = false;
+if (!rest) preview = verb === 'mv' ? 'mv <task> <lane>' : verb + ' <task>';
+else if (!t) preview = 'not a thing.';
+else if (!lane) preview = 'which lane? pending, r&d, active or done';
+else if (t.st === lane) preview = t.name + ' is already ' + N[lane];
+else { ok = true; preview = 'enter: ' + (lane === 'done' ? 'finish ' + t.name : 'move ' + t.name + ' to ' + N[lane]); }
+return { needle: rest, cmd: true, t: t, lane: lane, preview: preview, ok: ok };
+}
+move(id, lane) {
+const st = this.state || {};
+const tasks = st.tasks || this.seed();
+const t = tasks.find((x) => x.id === id);
+if (!t || t.st === lane) { this.setState({ drag: '', over: '' }); return; }
+const next = tasks.map((x) => x.id === id ? Object.assign({}, x, { st: lane }) : x);
+const act = next.filter((x) => x.st === 'active').length;
+const done = 3 + next.filter((x) => x.st === 'done').length;
+let msg = 'moved ' + t.name + ' to ' + this.names()[lane];
+let warn = false;
+if (lane === 'done') msg = 'done. ' + done + ' today';
+if (lane === 'active' && act > 3) { msg = 'no. finish something.'; warn = true; }
+this.setState({ tasks: next, drag: '', over: '', q: '', cur: id, last: { id: id, from: t.st }, msg: msg, warn: warn });
+}
+run() {
+const st = this.state || {};
+const tasks = st.tasks || this.seed();
+const c = this.parse(st.q || '', tasks);
+if (!c.cmd) return;
+if (c.ok) this.move(c.t.id, c.lane);
+else this.setState({ msg: c.preview, warn: true });
+}
+renderVals() {
+const st = this.state || {};
+const tasks = st.tasks || this.seed();
+const focus = st.focus || this.props.start || 'board';
+const q = st.q || '';
+const pc = this.parse(q, tasks);
+const nd = (pc.needle || '').toLowerCase();
+const split = (txt) => { const i = nd ? txt.toLowerCase().indexOf(nd) : -1; return i < 0 ? { a: txt, b: '', c: '' } : { a: txt.slice(0, i), b: txt.slice(i, i + nd.length), c: txt.slice(i + nd.length) }; };
+const has = (txt) => !!nd && txt.toLowerCase().indexOf(nd) >= 0;
+const match = (t) => !nd || has(t.name) || t.subs.some((x) => has(x.t));
+const cur = st.cur || 'nm', hov = st.hov || '', drag = st.drag || '', over = st.over || '';
+const N = this.names();
+const prog = (t) => t.subs.length ? t.subs.filter((x) => x.d).length + '/' + t.subs.length : '';
+const H = (t) => ({
+ds: (e) => { try { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} setTimeout(() => this.setState({ drag: t.id, hov: '' }), 0); },
+de: () => this.setState({ drag: '', over: '' }),
+en: () => { const s = this.state || {}; if (!s.drag && s.hov !== t.id) this.setState({ hov: t.id }); },
+lv: () => { if ((this.state || {}).hov === t.id) this.setState({ hov: '' }); },
+pick: () => this.setState({ cur: t.id })
+});
+const dz = (lane) => ({
+over: (e) => { e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch (x) {} if ((this.state || {}).over !== lane) this.setState({ over: lane }); },
+drop: (e) => { e.preventDefault(); let id = (this.state || {}).drag; if (!id) { try { id = e.dataTransfer.getData('text/plain'); } catch (x) {} } if (id) this.move(id, lane); }
+});
+const special = !nd;
+const roots = special ? ['tonight', 'inbox'] : [];
+const groups = [];
+['r1i', 'estate-os', 'vault'].forEach((f) => { const ts = tasks.filter((t) => t.f === f && match(t)); if (ts.length) { roots.push(f); groups.push({ f: f, ts: ts }); } });
+const curT = tasks.find((t) => t.id === cur);
+const onIdx = curT && match(curT) ? roots.indexOf(curT.f) : -1;
+const gc = (i) => 'c g' + (i === 0 ? ' f' : '') + (i === roots.length - 1 ? ' l' : '') + (onIdx >= 0 && i < onIdx ? ' pv' : '') + (i === onIdx ? ' on' : '');
+const folders = groups.map((g) => {
+const i = roots.indexOf(g.f);
+const ci = g.ts.findIndex((t) => t.id === cur);
+return {
+name: g.f, cls: gc(i), hcls: 'hd w1' + (i === onIdx ? ' on' : ''),
+ts: g.ts.map((t, j) => Object.assign({
+cls: 'c' + (j === 0 ? ' f' : '') + (j === g.ts.length - 1 ? ' l' : '') + (ci >= 0 && j < ci ? ' pv' : '') + (j === ci ? ' on' : '') + (t.cl ? ' bl' : '') + (t.st === 'done' ? ' dt' : ''),
+hcls: 'hd w2' + (t.subs.length ? '' : ' ns') + (t.id === hov ? ' hl' : '') + (t.id === drag ? ' dg' : ''),
+bcls: 'tb' + (t.id === cur ? ' cur' : ''),
+isCur: t.id === cur, n: split(t.name),
+meta: [N[t.st], prog(t), t.st === 'done' ? '' : (t.due || '')].filter(Boolean).join(' ') + (t.cl ? ' ← claude' : ''),
+late: t.st === 'done' ? '' : (t.late || ''),
+subs: t.subs.map((x, k) => ({ cls: 'c' + (k === 0 ? ' f' : '') + (k === t.subs.length - 1 ? ' l' : '') + (x.d ? ' dn' : ''), box: x.d ? '[x]' : '[ ]', n: split(x.t) }))
+}, H(t)))
+};
+});
+const tn = tasks.filter((t) => t.tn);
+const tonight = tn.map((t, j) => ({ cls: 'c' + (j === 0 ? ' f' : '') + (j === tn.length - 1 ? ' l' : '') + (t.st === 'done' ? ' dn' : ''), name: t.name, f: t.f }));
+const card = (t) => Object.assign({
+cls: 'cd' + (t.cl ? ' cl' : '') + (t.id === cur ? ' dk' : '') + (t.id === hov ? ' hl' : '') + (nd && !match(t) ? ' dim' : '') + (t.id === drag ? ' dg' : ''),
+f: t.f, n: split(t.name), ncls: t.cl ? 'm cn' : 'p ct', isCur: t.id === cur,
+prog: prog(t) || 'no subtasks',
+chip: t.late || (t.cl ? '← claude' : '') || t.due || '',
+chipCls: t.late ? 'g2 rd' : (t.cl ? '' : 'g2 gy')
+}, H(t));
+const free = (n) => n >= 3 ? '' : (n === 2 ? 'one slot free' : (3 - n) + ' slots free');
+const lanes = ['pending', 'rnd', 'active'].map((k) => {
+const ts = tasks.filter((t) => t.st === k);
+const z = dz(k);
+const n = ts.length;
+const cap = k === 'active';
+return {
+label: N[k], ncls: k === 'rnd' ? 'v' : (cap ? 'gr' : ''),
+count: cap ? n + ' of 3' : String(n), ccls: 'g2' + (cap && n > 3 ? ' rd' : ''),
+tcls: 'tray' + (over === k ? ' ov' : ''), over: z.over, drop: z.drop,
+cards: ts.map(card), free: cap ? free(n) : ''
+};
+});
+const slim = (t) => ({
+cls: 'sc m' + (t.cl ? ' cl' : '') + (t.id === cur ? ' dk' : '') + (t.id === hov ? ' hl' : '') + (nd && !match(t) ? ' dim' : ''),
+name: t.name, ncls: t.cl ? '' : 'p', isCur: t.id === cur,
+right: t.late || prog(t), rcls: t.late ? 'g2 rd' : ''
+});
+const act = tasks.filter((t) => t.st === 'active');
+const zA = dz('active');
+const tkA = { cls: 'dz' + (over === 'active' ? ' ov' : ''), over: zA.over, drop: zA.drop, count: act.length + ' of 3', ccls: 'g2' + (act.length > 3 ? ' rd' : ''), cards: act.map(slim), free: free(act.length) };
+const piles = ['rnd', 'pending'].map((k) => {
+const ts = tasks.filter((t) => t.st === k);
+const top = ts.find((t) => t.id === hov) || ts.find((t) => t.id === cur) || ts.find((t) => t.late) || ts[0];
+const z = dz(k);
+const edges = [];
+for (let i = 1; i < Math.min(ts.length, 5); i++) edges.push({ cls: 'ed e' + i });
+return { label: N[k], ncls: k === 'rnd' ? 'v' : '', count: String(ts.length), cls: 'dz' + (over === k ? ' ov' : ''), over: z.over, drop: z.drop, hasTop: !!top, top: top ? slim(top) : slim({ id: '', name: '', subs: [] }), empty: !top, edges: edges };
+});
+const zD = dz('done');
+const doneToday = 3 + tasks.filter((t) => t.st === 'done').length;
+let hint = st.msg || 'saved 23:41, 184 KB';
+let hintCls = 'ht' + (st.msg && st.warn ? ' wr' : '');
+if (drag) { hint = 'drop it on a lane'; hintCls = 'ht go'; }
+else if (pc.cmd) { hint = pc.preview; hintCls = 'ht' + (pc.ok ? ' go' : ' wr'); }
+else if (nd) { const k = tasks.filter(match).length; hint = k ? k + (k === 1 ? ' task matches' : ' tasks match') : 'not a thing.'; hintCls = 'ht' + (k ? '' : ' wr'); }
+return {
+focus: focus, dragFlag: drag ? '1' : '0',
+q: q,
+onQ: (e) => this.setState({ q: e.target.value, msg: '', warn: false }),
+onKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.run(); } else if (e.key === 'Escape') { this.setState({ q: '', msg: '' }); } },
+hint: hint, hintCls: hintCls,
+canUndo: !!(st.last && st.msg && !q && !st.warn) || !!(st.last && st.msg === 'no. finish something.'),
+undo: () => { const s = this.state || {}; if (!s.last) return; const ts = (s.tasks || this.seed()).map((x) => x.id === s.last.id ? Object.assign({}, x, { st: s.last.from }) : x); this.setState({ tasks: ts, last: null, msg: 'undone.', warn: false }); },
+showSpecial: special, tonight: tonight, tonightCls: gc(0), inboxCls: gc(1) + ' bl',
+folders: folders, noMatch: !!nd && !groups.length,
+lanes: lanes, chuteCls: 'chute' + (over === 'done' ? ' ov' : ''), overDone: zD.over, dropDone: zD.drop, doneToday: doneToday,
+tkA: tkA, piles: piles, tkD: { cls: 'dz' + (over === 'done' ? ' ov' : ''), over: zD.over, drop: zD.drop },
+openTree: () => this.setState({ focus: 'tree' }),
+openBoard: () => this.setState({ focus: 'board' })
+};
+}
+}
+</script>
+</body>
+</html>
