@@ -14,7 +14,7 @@ If you need a string that isn't here, write it by these rules and add its row in
 4. **Never joke about lost or at-risk data.** Save failures, refused writes, conflicts, imports, restores, token problems: flat, exact, with the way out. No `gone.` flourish, no `not a thing.`, no wit.
 5. **No exclamation marks. No emoji. No "AI" talk.** Claude is named `claude`, in mono, as the author of a row. Never "AI", "assistant", "magic", "smart", "✨", "generated".
 6. **Echo, then say.** A message about a change starts with the machine's echo of what ran (mono), then the short word: `rm SITE REDESIGN · gone. undo`.
-7. **Counts, not prose.** `4/3`, `3 unpushed`, `9 lines`. Not "You have 4 tasks".
+7. **Counts, not prose.** `4 of 3`, `3 unpushed`, `9 lines`. Not "You have 4 tasks".
 8. **Empty is `_`.** Never "Nothing here yet", never an apology, never a tutorial in an empty state.
 9. **Short.** One line. If it needs two, the second is a link-word (`undo`, `show`, `restore mine`, `export now`).
 10. **Actions inside messages are bare words** in the accent: `undo`, `show`, `open`, `restore mine`, `y` `n`. Not buttons that say "Click here".
@@ -25,7 +25,7 @@ If you need a string that isn't here, write it by these rules and add its row in
 | --- | --- | --- |
 | prompt line | at its right end: the last thing that happened; shell output; exit code; what Enter will do | mono, white on the line; exit code quiet |
 | row | inline marks and columns (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
-| lane head / rail slot | counts (`4/3`, `today 3`) | mono |
+| lane head / rail slot | counts (`4 of 3`, `today 3`) | mono |
 | notice | sticky, data-related, needs an answer (`not saved…`, `restore mine`) | sans, ink |
 | sheet | `?`, `man`, weekly review, snapshots | heading mono, body sans |
 | confirm | the one question (`rm -r`) | mono |
@@ -150,7 +150,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-change | `nothing changed.` | a command that asks for what is already so (`done` on a done task, `start` on an ACTIVE one, the same name again) | prompt line, prompt line hint | — |
 | usage | `usage: mv path dest/` | a verb with missing arguments | prompt output | `mv path dest/ — or …` |
 | bad-date | `!13.05: not a date. try fri, tmrw, +3d, 2026-12-05` | capture or `due` can't read a date | prompt output | — |
-| bad-lane | `which lane? pending, rnd, active, done, dusted` | `st` with no or bad lane | prompt output | same |
+| bad-lane | `which lane? pending, rnd, active, done, dusted` · `which lane? done, dusted` | `st` with no or bad lane; `mv PATH d` (a prefix of two lanes that names no row) | prompt output | same |
 | create-row | `+ touch r1i/NETWORK MAP` | palette words match nothing | palette's only row | — |
 | search-count | `4 rows` | palette words match | palette, right | `N tasks` |
 | pipe-empty | `grep zz | done · 0 rows. nothing changed` | a pipe source matched nothing | prompt line | — |
@@ -229,6 +229,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | no-prompt | `no prompt yet.` | copying a prompt that was never saved | prompt line | — |
 | brief-written | `wrote site-redesign-brief.md` | brief download | prompt line | `Downloaded …` |
 | no-clipboard | `no clipboard access. download .md instead` | clipboard refused | prompt line | `Couldn't reach the clipboard` |
+| not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt or the Cowork text the clipboard refused (Cowork still opens) | prompt line | — |
 | clock-on | `clock on SITE REDESIGN` | session start | prompt line | `Session started on X` |
 | clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop | prompt line | `1h 02m logged to X` |
 | clock-running | `SITE REDESIGN · 0:42:10` | while a session runs | at /classic/ until slice 2; then the prompt line's right end | `Session on X, …` |

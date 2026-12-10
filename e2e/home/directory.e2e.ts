@@ -67,7 +67,7 @@ test.describe('the directory, open', () => {
   test('N adds a folder; Esc on an empty new row leaves no row', async ({ page }) => {
     await openDir(page)
     const before = (await rowOrder(page)).length
-    await page.keyboard.press('N')
+    await page.keyboard.press('Shift+N')
     await expect(field(page)).toBeFocused()
     await page.keyboard.type('acme')
     await page.keyboard.press('Enter')
@@ -75,7 +75,7 @@ test.describe('the directory, open', () => {
     await expect(field(page)).toHaveCount(0)
     expect((await rowOrder(page)).length).toBe(before + 1)
 
-    await page.keyboard.press('N')
+    await page.keyboard.press('Shift+N')
     await expect(field(page)).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(field(page)).toHaveCount(0)
@@ -394,4 +394,32 @@ test('Review Focus 2: a 90-character name with no spaces cuts with an ellipsis a
   await x.click()
   await expect(row(page, 14)).toHaveCount(0)
   await expect(home(page)).toHaveAttribute('data-face', 'board')
+})
+
+test.describe('the directory, small fixes', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('a folder dragged onto a task does not go in; m on a folder offers nothing to go into', async ({ page }) => {
+    await openDir(page)
+    await row(page, 2).dragTo(row(page, 14))
+    await page.waitForTimeout(200)
+    expect((await nodeOf(page, 2))!.parent).toBeNull()
+    await nameOf(page, 2).click()
+    await page.keyboard.press('m')
+    await expect(page.getByTestId('picker').getByRole('option')).toHaveCount(0)
+  })
+
+  test('a right-click on empty directory ground offers a new folder and the keys', async ({ page }) => {
+    await openDir(page)
+    const box = (await page.getByTestId('dir').boundingBox())!
+    await page.mouse.click(box.x + box.width - 40, box.y + box.height - 40, { button: 'right' })
+    const menu = page.getByTestId('menu')
+    await expect(menu.locator('[data-action="new-folder"]')).toBeVisible()
+    await expect(menu.locator('[data-action="help"]')).toBeVisible()
+    await expect(menu.locator('[data-action="delete"]')).toHaveCount(0)
+    await menu.locator('[data-action="new-folder"]').click()
+    await expect(field(page)).toBeFocused()
+  })
 })

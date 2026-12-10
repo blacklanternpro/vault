@@ -92,9 +92,18 @@ function follow(link: string) {
   window.location.href = link
 }
 
-function copy(text: string) {
-  void navigator.clipboard?.writeText(text).catch(() => undefined)
+/** Writes the clipboard; true once the browser took it. */
+function copy(text: string): Promise<boolean> {
+  const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+  if (!clip) return Promise.resolve(false)
+  return clip.writeText(text).then(
+    () => true,
+    () => false,
+  )
 }
+
+/** VOICE `not-copied`: the browser refused the clipboard; a Cowork link is still followed. */
+const NOT_COPIED: Say = { text: 'not copied: this browser refused the clipboard.', code: 1 }
 
 /**
  * The same board, the last-seen stamp aside: leaving the tab stamps it (an
@@ -296,7 +305,13 @@ export function useVaultSession(): Vault {
       if (out.history) back(out.history)
       const changed = put(out.doc)
       out.ui?.forEach(send)
-      if (out.copy != null) copy(out.copy)
+      if (out.copy != null) {
+        // `copied.` only once the browser took it.
+        const said = out.say
+        void copy(out.copy).then((ok) => send({ type: 'say', say: ok ? (said ?? null) : NOT_COPIED }))
+        if (out.open) follow(out.open)
+        return
+      }
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
@@ -330,8 +345,10 @@ export function useVaultSession(): Vault {
         else if (fx.kind === 'fold') send({ type: 'fold', id: fx.id, folded: fx.folded })
         else if (fx.kind === 'filter') send({ type: 'line', text: fx.text })
         else if (fx.kind === 'copy') {
-          copy(fx.text)
+          const said: Say = { text: r.text, code: r.code }
+          void copy(fx.text).then((ok) => send({ type: 'say', say: ok ? said : NOT_COPIED }))
           if (fx.open) follow(fx.open)
+          return
         }
       }
       if (r.clear || !r.text) {

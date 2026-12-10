@@ -176,6 +176,8 @@ export const Row = memo(function Row(p: RowProps) {
       onDragOver={(e) => {
         const dragged = draggedId(e)
         if (dragged == null || dragged === p.id) return
+        // A folder dropped on a task or subtask would nest the whole folder: no drop there.
+        if (p.kind !== 'folder' && byId(acts.ctx().doc, dragged)?.parent === null) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
         e.currentTarget.setAttribute('data-over', dropZone(e, p.kind, dragged, acts))
@@ -187,6 +189,7 @@ export const Row = memo(function Row(p: RowProps) {
         e.currentTarget.removeAttribute('data-over')
         endDrag()
         if (dragged == null || dragged === p.id || !zone) return
+        if (p.kind !== 'folder' && byId(acts.ctx().doc, dragged)?.parent === null) return
         e.preventDefault()
         dropOn(acts, p.id, dragged, zone)
       }}

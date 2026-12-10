@@ -54,12 +54,29 @@ function useOutside(ref: RefObject<HTMLElement | null>, close: () => void) {
   }, [ref, close])
 }
 
+/**
+ * Focus goes back where it was when a floating list closes, unless something
+ * else took it meanwhile (a rename field the menu opened, say).
+ */
+function useReturnFocus() {
+  // Read while rendering, before the list's own focus (an autoFocus, a layout effect) moves it.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
+  useEffect(() => {
+    return () => {
+      const now = document.activeElement
+      if (now && now !== document.body) return
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [opener])
+}
+
 /** A floating box placed like the menu (at the cursor row on the open side) that closes on a press outside it: the picker's frame. */
 export function Float(p: { className: string; testId: string; label: string; onClose: () => void; children: ReactNode }) {
   const { ui } = useVault()
   const box = useRef<HTMLDivElement>(null)
   const style = usePlace(box, { x: -1, y: -1 }, ui.face)
   useOutside(box, p.onClose)
+  useReturnFocus()
   return (
     <div ref={box} className={p.className} data-testid={p.testId} role="dialog" aria-label={p.label} style={style}>
       {p.children}
@@ -83,6 +100,7 @@ function RowMenu({ menu }: { menu: NonNullable<Ui['menu']> }) {
   const style = usePlace(box, menu, ui.face)
   const close = useMemo(() => () => send({ type: 'menu', menu: null }), [send])
   useOutside(box, close)
+  useReturnFocus()
 
   useLayoutEffect(() => {
     if (style.opacity !== 0) box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
@@ -136,6 +154,7 @@ function Sheet() {
   const box = useRef<HTMLDivElement>(null)
   const close = useMemo(() => () => send({ type: 'menu', menu: null }), [send])
   useOutside(box, close)
+  useReturnFocus()
   useEffect(() => box.current?.focus(), [])
   return (
     <div ref={box} className="mn mn-sheet" data-testid="menu" role="dialog" aria-label="Keys and man pages" tabIndex={0}>

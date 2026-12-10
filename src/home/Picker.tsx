@@ -6,7 +6,8 @@ import { useVault } from './useVault'
 
 /*
  * The move picker (`m`): the folders and tasks a row can go into, in
- * directory order, never the row itself or anything inside it. Typing
+ * directory order, never the row itself or anything inside it, and nothing
+ * for a folder (a folder never goes inside another row). Typing
  * narrows; Enter moves it into the first (or the one picked with ↑↓); Esc
  * cancels.
  */
@@ -17,7 +18,8 @@ const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9/]+/g, '')
 
 function placesFor(doc: Doc, id: number): Place[] {
   const node = byId(doc, id)
-  if (!node) return []
+  // A folder stays a folder: it is never offered a folder or a task to go into.
+  if (!node || node.parent === null) return []
   const out: Place[] = []
   const ok = (n: { id: number; status: string }) =>
     n.id !== id && n.status !== 'dusted' && !inSubtree(doc, id, n.id) && (n.id !== node.parent || node.loose === true)

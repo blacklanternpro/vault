@@ -395,6 +395,10 @@ describe('the home parses and resolves; the registry changes the board', () => {
     expect(go('rm homepage/nav').select).toBeUndefined()
     expect(go('mkdir x').select).toBeUndefined()
   })
+  it('mv PATH d names the lanes d could be', () => {
+    expect(go('mv nav d')).toMatchObject({ ok: false, code: 1, text: 'which lane? done, dusted' })
+    expect(go('mv nav du').call).toEqual({ verb: 'lane', row: 8, lane: 'dusted' })
+  })
   it('what the shell refuses, it refuses before any call', () => {
     expect(go('st homepage/nav prev')).toMatchObject({ ok: false, code: 1 })
     expect(go('st homepage/archive/old next')).toMatchObject({ ok: false, code: 1 })

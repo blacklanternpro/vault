@@ -261,7 +261,17 @@ export function Directory() {
   const newFolder = ui.edit?.kind === 'new' && ui.edit.parent === null
 
   return (
-    <section className="dir" data-testid="dir" aria-label="Directory">
+    <section
+      className="dir"
+      data-testid="dir"
+      aria-label="Directory"
+      onContextMenu={(e) => {
+        // A row draws its own menu; empty ground gets the ground's (new folder, the keys).
+        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-testid^="row-"]'))) return
+        e.preventDefault()
+        send({ type: 'menu', menu: { id: null, x: e.clientX, y: e.clientY } })
+      }}
+    >
         <div className="dr-sh">directory</div>
         <div className="dr-tree">
           <div className="dr-nd">

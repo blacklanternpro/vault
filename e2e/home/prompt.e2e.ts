@@ -470,3 +470,46 @@ test('a held save keeps its own mark on the prompt line until it is answered', a
   await expect(held).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('vault:doc')?.includes('acme'))).toBe(true)
 })
+
+test.describe('closing a floating list gives focus back', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('the menu, the keys sheet and the picker return focus to where it was', async ({ page }) => {
+    await open(page)
+    const opener = nameOf(page, 14)
+    await opener.click()
+    await page.keyboard.press('Shift+F10')
+    await expect(menu(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu(page)).toHaveCount(0)
+    await expect(opener).toBeFocused()
+
+    await page.keyboard.press('?')
+    await expect(menu(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(opener).toBeFocused()
+
+    await page.keyboard.press('m')
+    await expect(picker(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picker(page)).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  })
+})
+
+test('copied. only when the clipboard took it; a refused clipboard says so and Cowork still opens', async ({ context, page }) => {
+  await plant(context, sample())
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } })
+  })
+  await open(page)
+  await type(page, 'brief nav')
+  await page.keyboard.press('Enter')
+  await expect(say(page)).toHaveText('not copied: this browser refused the clipboard.')
+  await expect(say(page)).toHaveAttribute('data-tone', 'wr')
+  await page.evaluate(() => window.__vault!.run('cowork', { id: 4 }))
+  await expect(say(page)).toHaveText('not copied: this browser refused the clipboard.')
+  await expect(home(page)).toHaveAttribute('data-last-link', /^claude:\/\//)
+})

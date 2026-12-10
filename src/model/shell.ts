@@ -596,6 +596,9 @@ function exec(line: string, ctx: ShellContext): Out {
         const lane = laneFrom(destWord.replace(/^\.(?=dusted$)/i, ''))
         const exact = resolvePath(doc, cwd, destWord)
         if (lane.ok && !(exact.ok && exact.node && fold(exact.node.title) === fold(destWord))) return toLane(path, lane.lane)
+        // `d` could be done or dusted, and names no row either: say which lanes, not "no such path".
+        const could = LANES.filter((l) => l.startsWith(destWord.toLowerCase()))
+        if (!lane.ok && could.length > 1 && !exact.ok) return fail(`which lane? ${could.join(', ')}`)
       }
       const hit = need(path, 'something to move')
       if (!hit.ok) return fail(hit.error)

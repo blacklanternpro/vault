@@ -38,11 +38,25 @@ export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: strin
   return sum
 }
 
-/** Cards finished today: status done and `touched` at or after local midnight. */
+/**
+ * Cards that went to DONE since local midnight. When a card went is its trail's
+ * last `→ DONE` line (the registry, the old board and the chute all write
+ * one); a done card with no such line (a writer that keeps no trail) counts by
+ * its `touched` stamp. A done card only renamed today, done long before, does
+ * not count.
+ */
 export function doneToday(doc: Doc, now: number): number {
   const d = new Date(now)
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  return doc.nodes.filter((n) => isCard(doc, n) && n.status === 'done' && n.touched !== undefined && n.touched >= midnight).length
+  const wentDone = new Map<number, number>()
+  for (const e of doc.events) {
+    if (e.kind === 'moved' && e.node != null && e.text.endsWith('→ DONE') && e.at > (wentDone.get(e.node) ?? -Infinity)) wentDone.set(e.node, e.at)
+  }
+  return doc.nodes.filter((n) => {
+    if (!isCard(doc, n) || n.status !== 'done') return false
+    const at = wentDone.get(n.id) ?? n.touched
+    return at !== undefined && at >= midnight
+  }).length
 }
 
 /** A tucked pile: the card to show on top (`lift` when it is in the pile, else the first) and how many lie under it. */
