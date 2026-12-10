@@ -4,7 +4,7 @@ import { seedDoc } from './seed'
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
 import { NOT_A_DATE } from './dates'
-import { HELP, LEGACY_HELP, VERBS, isHomeVerb, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, quote, resolveLoose, resolvePath, runShell, tokenize } from './shell'
+import { HELP, HOME_HELP, HOME_VERBS, VERBS, isHomeVerb, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, quote, resolveLoose, resolvePath, runShell, tokenize } from './shell'
 import type { Doc } from './types'
 
 /*
@@ -501,14 +501,14 @@ describe('effects', () => {
 
 describe('man', () => {
   it('man VERB prints that verb line; man vault and bare man print the sheet', () => {
-    expect(go('man mv').text).toBe(HELP.split('\n').find((l) => l.startsWith('mv '))!)
-    expect(go('man vault').text).toBe(HELP)
-    expect(go('man').text).toBe(HELP)
+    expect(go('man mv').text).toBe(HOME_HELP.split('\n').find((l) => l.startsWith('mv '))!)
+    expect(go('man vault').text).toBe(HOME_HELP)
+    expect(go('man').text).toBe(HOME_HELP)
     expect(go('man frobnicate')).toMatchObject({ ok: false, code: 1 })
   })
   it('every verb has a HELP line, and man is a verb', () => {
     expect(isHomeVerb('man')).toBe(true)
-    for (const v of VERBS) expect(go(`man ${v}`).ok, v).toBe(true)
+    for (const v of HOME_VERBS) expect(go(`man ${v}`).ok, v).toBe(true)
   })
 })
 
@@ -518,6 +518,8 @@ describe('the old board is unchanged without home', () => {
     for (const l of ['next steps', 'start page', 'body copy', 'link to x', 'grep hero']) expect(paletteKind(l)).toBe('search')
     expect(isVerb('next')).toBe(false)
     expect(isHomeVerb('next')).toBe(true)
+    expect(VERBS).toHaveLength(15)
+    expect(VERBS).not.toContain('next')
   })
   it('a home verb is unknown', () => {
     expect(old('next x "y"')).toMatchObject({ ok: false, text: 'not a thing.', code: 127 })
@@ -540,9 +542,9 @@ describe('the old board is unchanged without home', () => {
     expect(byId(runShell('st r1i/hero a', { doc: r1iDoc(), cwd: null }).doc!, 4)?.by).toBe('claude')
   })
   it('help is the old sheet', () => {
-    expect(old('help').text).toBe(LEGACY_HELP)
-    expect(LEGACY_HELP).not.toContain('tonight')
-    expect(LEGACY_HELP).toContain('open path')
+    expect(old('help').text).toBe(HELP)
+    expect(HELP).not.toContain('tonight')
+    expect(HELP).toContain('open path')
   })
 })
 

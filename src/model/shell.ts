@@ -18,21 +18,21 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
  *   commands  ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear
  */
 
-/** The verbs the old board knows. */
-export const LEGACY_VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
+/** The verbs the old board knows (what src/shell has always imported). */
+export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const VERBS = [...LEGACY_VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep'] as const
 export type Verb = (typeof VERBS)[number]
-export type LegacyVerb = (typeof LEGACY_VERBS)[number]
+export type HomeVerb = (typeof HOME_VERBS)[number]
 
 /** A verb of the old board. The palette and the old screen use this one. */
-export function isVerb(word: string): word is LegacyVerb {
-  return (LEGACY_VERBS as readonly string[]).includes(word)
+export function isVerb(word: string): word is Verb {
+  return (VERBS as readonly string[]).includes(word)
 }
 
 /** A verb of any screen, the new home's included. */
-export function isHomeVerb(word: string): word is Verb {
-  return (VERBS as readonly string[]).includes(word)
+export function isHomeVerb(word: string): word is HomeVerb {
+  return (HOME_VERBS as readonly string[]).includes(word)
 }
 
 export type ShellContext = {
@@ -297,7 +297,7 @@ export function laneFrom(word: string): { ok: true; lane: Lane } | { ok: false; 
 
 /* -------------------------------------------------------------------- help */
 
-export const HELP = [
+export const HOME_HELP = [
   'ls [path]          list a project or task as a tree',
   'cd [path]          narrow to a project (cd .. or cd / to clear)',
   'touch path/NAME    new task in a project, or subtask in a task',
@@ -327,7 +327,7 @@ export const HELP = [
 ].join('\n')
 
 /** The sheet the old board shows: the original verbs only. */
-export const LEGACY_HELP = HELP.split('\n')
+export const HELP = HOME_HELP.split('\n')
   .filter((l, i, all) => i < all.indexOf('pwd · help · clear') + 1 || l.startsWith('paths:'))
   .join('\n')
 
@@ -339,10 +339,10 @@ const fail = (error: string): Out => ({ ok: false, text: error })
 /** Lanes in the order a card travels them. */
 const TRAVEL: Lane[] = ['pending', 'rnd', 'active', 'done']
 
-/** The line from HELP that covers a verb, or null. */
+/** The line from HOME_HELP that covers a verb, or null. */
 function helpLine(verb: string): string | null {
   const at = new RegExp(`(^|· )${verb.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`)
-  return HELP.split('\n').find((l) => at.test(l)) ?? null
+  return HOME_HELP.split('\n').find((l) => at.test(l)) ?? null
 }
 
 /** Runs one line. Pure: the result carries what to print and any Doc to commit. */
@@ -423,10 +423,10 @@ function exec(line: string, ctx: ShellContext): Out {
 
   switch (word) {
     case 'help':
-      return { ok: true, text: home ? HELP : LEGACY_HELP }
+      return { ok: true, text: home ? HOME_HELP : HELP }
     case 'man': {
       const verb = (args[0] ?? 'vault').toLowerCase()
-      if (verb === 'vault') return { ok: true, text: HELP }
+      if (verb === 'vault') return { ok: true, text: HOME_HELP }
       const hit = helpLine(verb)
       return hit ? { ok: true, text: hit } : fail(`no manual for ${args[0]}.`)
     }
