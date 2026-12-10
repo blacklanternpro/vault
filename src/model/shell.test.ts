@@ -433,6 +433,12 @@ describe('fields', () => {
     expect(go('unlink nav figma', doc)).toMatchObject({ ok: false, text: 'figma: no such link', code: 1 })
     expect(go('unlink nav')).toMatchObject({ ok: false, text: 'unlink path LINK', code: 1 })
   })
+  it('unlink refuses a label two links share, naming their urls', () => {
+    let doc = go('link nav https://github.com/x/a').doc!
+    doc = go('link nav https://github.com/x/b', doc).doc!
+    expect(go('unlink nav github.com', doc)).toMatchObject({ ok: false, text: 'github.com: which one? https://github.com/x/a, https://github.com/x/b', code: 1 })
+    expect(byId(go('unlink nav https://github.com/x/b', doc).doc!, 8)?.links).toEqual([{ label: 'github.com', url: 'https://github.com/x/a' }])
+  })
   it('tonight toggles and holds three', () => {
     let doc = seedDoc()
     for (const p of ['nav', 'site', 'tech']) doc = go(`tonight ${p}`, doc).doc!

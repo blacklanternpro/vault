@@ -45,13 +45,8 @@ export function Drawer() {
         (opener.current?.isConnected ? opener.current : null) ??
         document.querySelector<HTMLElement>(`[data-testid="card-${before}"], [data-testid="row-${before}"] [data-part="name"]`)
       opener.current = null
-      if (back) back.focus()
-      else {
-        // The row and card are gone (another tab deleted the task): keep focus in the home, not on <body>.
-        const root = document.querySelector<HTMLElement>('[data-testid="home"]')
-        if (root && !root.hasAttribute('tabindex')) root.tabIndex = -1
-        root?.focus()
-      }
+      // The row and card are gone (another tab deleted the task): keep focus in the home, not on <body>.
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
     }
   }, [ui.open])
 
@@ -75,6 +70,16 @@ function Sheet({ id }: { id: number }) {
     else if (!sheet.current?.contains(document.activeElement)) sheet.current?.focus()
   }, [want])
 
+  /** After a line goes: focus the next line of its list, else the one before, else the list's add control. */
+  const refocus = useRef<{ list: string; at: number; add: string } | null>(null)
+  useEffect(() => {
+    const r = refocus.current
+    if (!r || !sheet.current) return
+    refocus.current = null
+    const lines = sheet.current.querySelectorAll<HTMLElement>(r.list)
+    ;(lines[r.at] ?? lines[r.at - 1] ?? sheet.current.querySelector<HTMLElement>(r.add))?.focus()
+  })
+
   if (!node) return null
 
   /** Run a text action; the refusal it said (`not a date…`), or null when it took. */
@@ -94,9 +99,13 @@ function Sheet({ id }: { id: number }) {
     const edit = ctx().ui.edit
     if (edit?.kind === 'field' && edit.id === id) send({ type: 'edit', edit: null })
   }
-  const unlink = (url: string) => {
+  const unlink = (url: string, at: number) => {
+    refocus.current = { list: '.dw-link a', at, add: '[data-add="link"]' }
     run('link-remove', { id, text: url })
-    sheet.current?.focus()
+  }
+  const dropLine = (line: number, at: number) => {
+    refocus.current = { list: '.dw-line .dw-tick', at, add: '[data-testid="drawer-add-sub"]' }
+    run('delete', { id: line })
   }
   const keep = (field: FieldName) => (el: HTMLElement | null) => {
     fields.current[field] = el
@@ -179,8 +188,8 @@ function Sheet({ id }: { id: number }) {
 
         <Part label="subtasks">
           <ul className="dw-lines">
-            {lines.map(({ node: line, depth }) => (
-              <SubLine key={line.id} line={line} depth={depth} cursor={ui.cursor === line.id && line.id !== id} run={run} />
+            {lines.map(({ node: line, depth }, at) => (
+              <SubLine key={line.id} line={line} depth={depth} cursor={ui.cursor === line.id && line.id !== id} run={run} drop={() => dropLine(line.id, at)} />
             ))}
           </ul>
           <NewLine back={back} onAdd={(text) => run('new-subtask', { parent: id, text })} />
@@ -194,16 +203,16 @@ function Sheet({ id }: { id: number }) {
                 className="dw-link"
                 onKeyDown={(e) => {
                   // `x` on a focused link line removes it; the row keys never see it.
-                  if (e.key !== 'x' || e.ctrlKey || e.metaKey || e.altKey) return
+                  if (!destroys(e)) return
                   e.preventDefault()
                   e.stopPropagation()
-                  unlink(l.url)
+                  unlink(l.url, i)
                 }}
               >
                 <a href={l.url} target="_blank" rel="noopener noreferrer">
                   {l.label}
                 </a>
-                <button type="button" className="dw-x" aria-label={`Remove the link ${l.label}`} data-testid={`drawer-unlink-${i}`} onClick={() => unlink(l.url)}>
+                <button type="button" className="dw-x" aria-label={`Remove the link ${l.label}`} data-testid={`drawer-unlink-${i}`} onClick={() => unlink(l.url, i)}>
                   x
                 </button>
               </li>
@@ -212,7 +221,7 @@ function Sheet({ id }: { id: number }) {
           {linking ? (
             line('link', 'link', '', { mono: true, label: 'New link', autoFocus: true, after: () => setLinking(false), back: () => (setLinking(false), back()) })
           ) : (
-            <button type="button" className="dw-quiet" aria-label="Add a link" onClick={() => setLinking(true)}>
+            <button type="button" className="dw-quiet" data-add="link" aria-label="Add a link" onClick={() => setLinking(true)}>
               +
             </button>
           )}
@@ -483,11 +492,26 @@ function Long(p: LongProps) {
   )
 }
 
+/** The keys that delete, unmodified: in the card they act only on the focused line. */
+const destroys = (e: KeyboardEvent) => (e.key === 'x' || e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey
+
 /** One subtask line: the same row as in the directory, ticked, deleted and added through the registry. */
-function SubLine({ line, depth, cursor, run }: { line: Node; depth: number; cursor: boolean; run: (id: string, t?: { id: number }) => void }) {
+function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number; cursor: boolean; run: (id: string, t?: { id: number }) => void; drop: () => void }) {
   const done = line.status === 'done'
   return (
-    <li className="dw-line" data-cursor={cursor ? '1' : undefined} data-done={done ? '1' : undefined} style={{ paddingLeft: `${(depth - 1) * 18}px` }}>
+    <li
+      className="dw-line"
+      onKeyDown={(e) => {
+        // `x` `Delete` `Backspace` on a focused line delete that line, never the open task.
+        if (!destroys(e)) return
+        e.preventDefault()
+        e.stopPropagation()
+        drop()
+      }}
+      data-cursor={cursor ? '1' : undefined}
+      data-done={done ? '1' : undefined}
+      style={{ paddingLeft: `${(depth - 1) * 18}px` }}
+    >
       <button
         type="button"
         className="dw-tick"
@@ -503,7 +527,7 @@ function SubLine({ line, depth, cursor, run }: { line: Node; depth: number; curs
         {line.title.trim() || '_'}
       </span>
       {line.by === 'claude' && <span className="dw-claude">← claude</span>}
-      <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={() => run('delete', { id: line.id })}>
+      <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={drop}>
         x
       </button>
     </li>

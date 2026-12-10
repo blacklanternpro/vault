@@ -280,3 +280,41 @@ test('deleting a subtask in the card takes it out of the directory too', async (
   await expect(page.getByTestId('drawer-tick-9')).toHaveCount(0)
   await expect(row(page, 9)).toHaveCount(0)
 })
+
+test('x twice on the links takes both links and never the task; x on the sheet does nothing', async ({ page }) => {
+  await page.goto('/')
+  await card(page, 4).click()
+  for (const line of ['https://github.com/x/y repo', 'https://preview.example.com preview']) {
+    await page.getByRole('button', { name: 'Add a link' }).click()
+    const field = page.getByRole('textbox', { name: 'New link' })
+    await field.fill(line)
+    await field.press('Enter')
+  }
+  await drawer(page).getByRole('link', { name: 'repo' }).focus()
+  await page.keyboard.press('x')
+  await expect(page.getByTestId('say')).toHaveText('NETWORK MAP unlinked repo')
+  await expect(drawer(page).getByRole('link', { name: 'preview' })).toBeFocused()
+  await page.keyboard.press('x')
+  await expect(page.getByTestId('say')).toHaveText('NETWORK MAP unlinked preview')
+  await expect(drawer(page).getByRole('link')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add a link' })).toBeFocused()
+  await page.keyboard.press('x')
+  await expect(drawer(page)).toBeVisible()
+  await expect(card(page, 4)).toBeVisible()
+
+  await drawer(page).focus()
+  for (const key of ['x', 'Delete', 'Backspace']) await page.keyboard.press(key)
+  await expect(drawer(page)).toBeVisible()
+  await expect(card(page, 4)).toBeVisible()
+  await expect(page.getByTestId('drawer-tick-5')).toBeVisible()
+})
+
+test('x on a focused subtask line deletes that line and moves focus to the next one', async ({ page }) => {
+  await page.goto('/')
+  await card(page, 4).click()
+  await page.getByTestId('drawer-tick-8').focus()
+  await page.keyboard.press('x')
+  await expect(page.getByTestId('drawer-tick-8')).toHaveCount(0)
+  await expect(page.getByTestId('drawer-tick-9')).toBeFocused()
+  await expect(card(page, 4)).toBeVisible()
+})

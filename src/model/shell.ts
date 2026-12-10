@@ -288,8 +288,9 @@ export function findLink(node: Node, word: string): { ok: true; at: number } | {
   const w = word.trim().toLowerCase()
   const links = node.links ?? []
   if (!w) return { ok: false, error: 'unlink path LINK' }
-  const exact = links.findIndex((l) => l.url.toLowerCase() === w || l.label.toLowerCase() === w)
-  if (exact >= 0) return { ok: true, at: exact }
+  const exact = links.flatMap((l, i) => (l.url.toLowerCase() === w || l.label.toLowerCase() === w ? [i] : []))
+  if (exact.length === 1) return { ok: true, at: exact[0] }
+  if (exact.length > 1) return { ok: false, error: `${word}: which one? ${exact.map((i) => links[i].url).join(', ')}` }
   const fits = links.flatMap((l, i) => (l.url.toLowerCase().startsWith(w) || l.label.toLowerCase().startsWith(w) ? [i] : []))
   if (fits.length === 1) return { ok: true, at: fits[0] }
   if (fits.length > 1) return { ok: false, error: `${word}: which one? ${fits.map((i) => links[i].label).join(', ')}` }

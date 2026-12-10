@@ -653,6 +653,8 @@ const aLine: When = (ctx, id) => {
   return isRow(n) && !isCard(ctx.doc, n)
 }
 const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id!) : null)
+/** A key pressed while the task card has the keys. */
+const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 const toLane =
   (lane: Lane): When =>
@@ -705,8 +707,16 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'drawer-open', keys: ['Enter'], focus: 'field', label: 'open', when: (ctx, id) => notFolder(ctx, id) && cardOf(ctx.doc, id!) !== undefined, run: drawerOpen },
   { id: 'drawer-close', keys: ['Esc'], focus: 'drawer', label: 'close', when: (ctx) => ctx.ui.open != null, run: () => ({ ui: [{ type: 'open', id: null }] }) },
   { id: 'focus-project', keys: ['Enter'], focus: 'field', label: 'focus the board on a folder', when: (ctx, id) => isFolder(row(ctx, id)), run: focusProject },
-  { id: 'delete', keys: ['x', 'Delete', 'Backspace'], focus: 'field', label: 'delete', when: anyRow, run: del },
-  { id: 'rm-r-folder', keys: ['x', 'Delete', 'Backspace'], focus: 'field', label: 'delete a folder with things in it', when: (ctx) => ctx.ui.confirm != null, run: rmRFolder },
+  // In the task card a bare key never deletes: the card's own subtask and link lines take `x` themselves (Drawer).
+  { id: 'delete', keys: ['x', 'Delete', 'Backspace'], focus: 'field', label: 'delete', when: (ctx, id, key) => anyRow(ctx, id) && !inCard(ctx, key), run: del },
+  {
+    id: 'rm-r-folder',
+    keys: ['x', 'Delete', 'Backspace'],
+    focus: 'field',
+    label: 'delete a folder with things in it',
+    when: (ctx, _id, key) => ctx.ui.confirm != null && !inCard(ctx, key),
+    run: rmRFolder,
+  },
   { id: 'move', keys: ['m'], focus: 'field', label: 'move', when: anyRow, run: move },
   { id: 'reorder', keys: ['Alt+↑', 'Alt+↓'], focus: 'field', label: 'move above or below', when: anyRow, run: reorder },
   { id: 'indent', keys: ['Tab'], focus: 'tree', label: 'indent', when: treeRow, run: indent },

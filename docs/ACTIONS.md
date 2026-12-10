@@ -105,7 +105,7 @@ The same rules as `LANGUAGE.md` §7.2, restated for builders:
 
 1. **Field focus** (tree, board or drawer has focus; no text field is focused): single keys act on the cursor row, or on every marked row when any are marked.
 2. **Directory vs board:** identical keys on identical rows; there is no toggle, only which side is open (clicking the tucked side, or `v`, swaps them). Only `h`/`l` differ (directory: fold and parent/child; board: cross lanes). Directory-only actions (indent, outdent, fold) with the board open print `tree only. v` and change nothing.
-3. **Task card** (the drawer, which slides over the board from the right): a subtask on it is a row; keys act on the focused line. With focus on its head, keys act on its task. Esc returns focus to the row in the directory or the card on the board.
+3. **Task card** (the drawer, which slides over the board from the right): a subtask on it is a row; keys act on the focused line. With focus on its head, keys act on its task, except the destroying keys: `x`, `Delete` and `Backspace` act only on a focused subtask or link line, never on the open task itself. Esc returns focus to the row in the directory or the card on the board.
 4. **inbox:** with the cursor on a proposal, `y` takes and `n` drops; on a draft's head, `x` discards and `m` files. Everywhere else `y` yanks and `n` does nothing.
 5. **Text field:** only the field's keys. Enter commits; Esc leaves keeping what was typed (an empty new row is dropped); Ctrl+Z is the field's own undo. Ctrl+K, Ctrl+S and Ctrl+O still work.
 6. **Menu or sheet:** ↑↓ or `j`/`k` move, Enter picks, Esc closes. The one confirm starts on `n`.

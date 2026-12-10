@@ -233,6 +233,12 @@ describe('text-taking actions work in two steps', () => {
   it('link refuses what is not http', () => {
     expect(perform('link', ctx(), { id: 8, text: 'javascript:alert(1)' })).toEqual({ say: { text: 'not a link. http or https only.', code: 1 } })
   })
+  it('in the task card, x Delete and Backspace choose no delete for the open task', () => {
+    const open = ctx(seedDoc(), { open: 8, cursor: 8, zone: 'drawer' })
+    for (const key of ['x', 'Delete', 'Backspace']) expect(actionForKey({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, open)?.id ?? 'none', key).not.toMatch(/delete|rm-r-folder/)
+    expect(actionForKey({ key: 'x', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, ctx(seedDoc(), { cursor: 8, zone: 'tree' }))?.id).toBe('delete')
+    expect(menuFor(open, 8).map((a) => a.id)).toContain('delete')
+  })
   it('link-remove takes one link off as one change, and says what it cannot find', () => {
     const doc = updateNode(seedDoc(), 8, { links: [{ label: 'repo', url: 'https://github.com/x/y' }, { label: 'preview', url: 'https://p.example.com' }] })
     const out = perform('link-remove', ctx(doc), { id: 8, text: 'https://github.com/x/y' })

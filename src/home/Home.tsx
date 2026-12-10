@@ -86,7 +86,7 @@ function Frame() {
   }, [exec, send, run])
 
   return (
-    <div className="home" data-testid="home" data-face={ui.face} data-drag="0">
+    <div className="home" data-testid="home" tabIndex={-1} data-face={ui.face} data-drag="0">
       <Spine />
       <div className="home-main">
         <div className="home-panes">
