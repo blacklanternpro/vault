@@ -29,7 +29,7 @@ export function monthOf(word: string | undefined, now: number): Month | null {
   const ym = /^(\d{4})-(\d{2})$/.exec(w)
   if (ym) {
     const m = Number(ym[2])
-    return m >= 1 && m <= 12 ? monthAt(Number(ym[1]), m - 1) : null
+    return m >= 1 && m <= 12 && Number(ym[1]) >= 1000 ? monthAt(Number(ym[1]), m - 1) : null
   }
   const at = FULL.includes(w) ? FULL.indexOf(w) : NAMES.indexOf(w)
   if (at < 0) return null

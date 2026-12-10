@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { formatDuration } from '../model/brief'
+import { dueWord } from '../model/dates'
 import { projectOf } from '../model/doc'
 import { reviewOf, rotLine } from '../model/review'
 import { exportText, sizeLabel, snapStamp } from '../model/store'
 import { hoursOf, monthOf, timesheetRows } from '../model/timesheet'
 import type { Doc, Node } from '../model/types'
-import { dueWord } from '../shell/time'
 import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
 import { typed } from './keys'
 import type { SheetView } from './state'
@@ -274,7 +274,7 @@ function Review() {
     <SheetFrame kind="review" name={SHEET_NAME.review} title="what actually happened">
       {section('DONE THIS WEEK', r.done.length, r.done.map(({ node }) => line(node, undefined, false)))}
       {section('STUCK', r.stuck.length, r.stuck.map((n) => line(n, idle(n), true)))}
-      {section('DUE NEXT 7 DAYS', r.due.length, r.due.map((n) => line(n, dueWord(n.due!), false, `review-due-${n.id}`)))}
+      {section('DUE NEXT 7 DAYS', r.due.length, r.due.map((n) => line(n, dueWord(n.due!, new Date(now)), false, `review-due-${n.id}`)))}
       {section('ROTTING', r.rotting.length, r.rotting.map((n) => line(n, rotLine(n), true)))}
     </SheetFrame>
   )

@@ -68,6 +68,8 @@ test('W opens what actually happened; Enter on a row opens its task card, and cl
   await expect(sheet(page)).toContainText('STUCK')
   await expect(sheet(page).getByTestId('sheet-review-14')).toContainText('untouched 9d')
 
+  // The due line says it as the directory does (VOICE late-today), not the old board's sentence word.
+  await expect(sheet(page).getByTestId('sheet-review-due-14')).toContainText('2d late')
   await sheet(page).getByTestId('sheet-review-14').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'NAV RESTRUCTURE' })).toBeVisible()

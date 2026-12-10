@@ -19,7 +19,7 @@ describe('monthOf', () => {
     expect(monthOf('november', now)!.key).toBe('2026-11')
   })
   it('refuses anything else', () => {
-    for (const bad of ['13', 'soon', '2026-13', 'nov 2026', '', '2026-00']) expect(monthOf(bad, now)).toBeNull()
+    for (const bad of ['13', 'soon', '2026-13', 'nov 2026', '', '2026-00', '0050-01', '0999-12']) expect(monthOf(bad, now)).toBeNull()
   })
 })
 

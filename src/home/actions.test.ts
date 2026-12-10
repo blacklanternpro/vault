@@ -1195,6 +1195,7 @@ describe('the session clock', () => {
     expect(batches('clock', clocked(null, { marks: [8, 13] }), { id: 8 })).toBe(false)
     expect(LATER).not.toContain('clock')
   })
+})
 
 describe('timesheet and review', () => {
   it('open the sheet on the month asked for, or say why not', () => {
@@ -1212,5 +1213,4 @@ describe('timesheet and review', () => {
     expect(LATER).not.toContain('timesheet')
     expect(LATER).not.toContain('review')
   })
-})
 })
