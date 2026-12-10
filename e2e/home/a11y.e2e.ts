@@ -78,7 +78,12 @@ test.describe('axe: no serious or critical violations at /', () => {
 test('the + new folder button is at least 24px tall (WCAG 2.2 target size)', async ({ page }) => {
   test.fail(true, 'the Task 7 stub is 22px tall; Track A fixes it. When this test starts failing as "unexpectedly passed", remove STUB_NEW_FOLDER and this test.fail')
   await ready(page)
+  // The directory must be open: tucked, its first column is 0px wide and there is no box to measure.
+  await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+  await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
+  await page.waitForTimeout(800)
   const box = await page.getByTestId('new-folder').boundingBox()
+  expect(box, 'the + new folder button has no box').not.toBeNull()
   expect(box!.height).toBeGreaterThanOrEqual(24)
 })
 

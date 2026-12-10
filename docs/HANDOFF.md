@@ -16,7 +16,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **Slice 2 holds** (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3** holds proposals in `inbox/` and the folder mapping for the Cowork link. **Phase 4** holds night, the dotted "waits on" connector, and the trail and settings icons in the spine.
 
-**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; run with `npm run perf`; meant to pass fully once the tracks are joined).
+**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; run with `npm run perf`; hard budgets: keypress median under 50 ms and p95 under 100 ms, swap median frame at most 17.5 ms with at most 3 frames over 33.4 ms; `PERF_SOFT=1` turns misses into annotations and nothing else is soft; meant to pass fully once the tracks are joined).
 
 ---
 
@@ -34,7 +34,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 ## Decisions already made (don't re-ask)
 
 - **Tree first** *(superseded 10 Dec by the core design, see "Right now")*. The directory is home; the board is a pivot of it (`v`), each row morphing into its card. Three live lanes (PENDING, R&D, ACTIVE); DONE is a chute feeding a `done today` counter; DUSTED is a hidden `.dusted/` per folder. The drawer docks beside the tree.
-- **ACTIVE cap:** 3, as a nudge (shows `4/3` in red, still allows the move).
+- **ACTIVE cap:** 3, as a nudge (shows `4 of 3` in red, still allows the move).
 - **The board moves to Vercel** once the Wire is built (Blob, versioned writes, OAuth login). Local-first stays: the Wire is a switch.
 - **"vault it"** is the phrase. Asked writes land; automatic writes go to `inbox/` as proposals. Claude never deletes or renames Jake's work.
 - **The old board** stays reachable at `/classic` after Phase 2 until Jake says kill it.

@@ -16,7 +16,7 @@ Before you add a feature, a colour, a font, a panel, a motion, a word, a key:
 
 1. **Storable.** Can it live in the model (`src/model`, one JSON document) without loss?
 2. **Undoable.** Can one Ctrl+Z take it back — and does a batch or a pipe undo as one step?
-3. **On the light field.** Does it live on the field: one ink ramp, the five signal colours (§3.1), hairlines, one radius — and nowhere else?
+3. **On the light field.** Does it live on the field: one ink ramp, the five signal colours (§3.1), hairlines, the radii of §3.3 — and nowhere else?
 4. **Three ways in.** Does it have a mouse path, a key and a command, and a row in `docs/ACTIONS.md`?
 5. **In budget.** Keypress to paint under 50 ms; the swap at 60 fps on a 1,000-item board.
 6. **Straight, not costume.** Is it the category standard (or a unix idea) played straight, or a costume smuggled in as personality?
@@ -43,7 +43,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 | Layer | Role | Overdone looks like |
 | --- | --- | --- |
-| Light field | The plate. Ground, white panels, hairlines, 8px radius | Grey soup, nested boxes, card-in-card, shadows doing a border's job |
+| Light field | The plate. Ground, sheets, hairlines, cards with soft depth | Grey soup, nested boxes, card-in-card, shadows on anything but a card |
 | Quiet type | Three faces, each with one job (§3.2) | Billboard headings, letterspaced body, four weights in a row |
 | Signal colours | Five, each with one job (§3.1): blue Claude, red late, green active, purple r&d, yellow search marks | Rainbow chips, a sixth colour, coloured fills as decoration |
 | Terse machine voice | The attitude, in the words | Slogans, emoji, "Welcome back", apologetic empty states, AI talk |
@@ -96,9 +96,9 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 ### 3.3 Surface
 
-1. **One radius.** 8px on anything you can see the edge of (panels, cards, controls, slots, drafts). 4px on chrome inside it (kbd, the row plate). Circles only where a thing is a dot. Nothing else.
-2. **Hairlines separate.** 1px. Not a shadow, not a heavy border.
-3. **Nothing at rest casts a shadow.** A dragged row is reverse video (ink plate, surface text) — that is how it reads as lifted. If a production drag ghost needs a shadow, it gets the one airborne shadow and only while airborne.
+1. **Three radii, on cards and what sits in them** *(this replaces "one radius")*: 12px on a card, 10px on a slim card or slot, 6px on small chrome (kbd, buttons, the count pill). Circles only where a thing is a dot. Values in `DESIGN.md` §5.
+2. **Hairlines separate.** 1px `edge` on a card; `line` for the directory's stems. Not a heavy border.
+3. **Only cards carry soft depth** *(this replaces "nothing at rest casts a shadow")*. A card has a small lift; a hovered card lifts more; the done chute and slot are sunken (inset). The spine, the directory and the prompt line are flat: no shadow, ever. A dragged row is still reverse video.
 4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, the tucked board's free slot. Nothing else is dashed.
 5. No gradients, glass, blur, grain, scan lines, texture, watermarks.
 
@@ -319,7 +319,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 **Surface**
 - Status colour on a plate; rainbow chips; a sixth colour (beyond blue, red, green, purple, yellow); harvest amber; cobalt; power red `#E10600`; live orange `#FF5C1A`; phosphor green
 - The tint carrying a word; any word under 4.5:1; any meaningful mark under 3:1
-- Shadows at rest; shadows doing a border's job; card-in-card; a third radius
+- A shadow on anything but a card (the spine, directory, prompt line, menus are flat); shadows doing a border's job; card-in-card; a fourth radius beyond 12 / 10 / 6
 - Gradients, glass, blur, grain, scan lines, texture, watermarks
 - Drawn icons outside the spine, icon fonts, emoji, decorative Unicode (§6.3)
 - Billboards, kickers, eyebrows, letterspaced body; Oswald as work type; VT323, Orbitron, any "sci-fi" display face; green-on-black or amber terminals
@@ -335,7 +335,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 - Rave-flyer maximalism as the brand system; Tailwind / v0 "editorial binder" templates; 2×3 card dashboards in a terminal skin
 - BLACK LANTERN as maker
 
-**Overturned at Jake's request (no longer law):** "tree first, the directory is home, with a toggle" (the core design, 10 Dec: it opens on the board, a swap replaces the toggle), "one accent only" (five signal colours, §3.1), "status by weight alone" (status words keep their colours), "no second input", "pointer-first / no typed commands", "FIND searches only", "no backend", "two languages don't share chrome / unix stems never on a card", "no global single-key shortcut that changes data" (replaced by §7.2), "five lanes", "no Unicode glyph characters as icons" (replaced by §6.3), the fold cue under the board, the drawn leash.
+**Overturned at Jake's request (no longer law):** "tree first, the directory is home, with a toggle" (the core design, 10 Dec: it opens on the board, a swap replaces the toggle), "one accent only" (five signal colours, §3.1), "status by weight alone" (status words keep their colours), "one radius, no shadows at rest" (§3.3: three radii, soft depth on cards), "no second input", "pointer-first / no typed commands", "FIND searches only", "no backend", "two languages don't share chrome / unix stems never on a card", "no global single-key shortcut that changes data" (replaced by §7.2), "five lanes", "no Unicode glyph characters as icons" (replaced by §6.3), the fold cue under the board, the drawn leash.
 
 ---
 
@@ -350,7 +350,7 @@ Steal mechanics and craft, not costumes.
 
 ## 16. Porting this to another project
 
-1. Copy this file. Keep §0, the ink law, the signal colours, the three-face split, one radius, shadows-never-at-rest, the ASCII set, the focus model and the vetoes.
+1. Copy this file. Keep §0, the ink law, the signal colours, the three-face split, a small fixed set of radii, depth on cards only, the ASCII set, the focus model and the vetoes.
 2. Change world content only: what the rows are, what the folders hold.
 3. If it can't live as one graph seen as a directory and a board, with one grammar behind every input, it is a different language.
 4. Point `.cursorrules` at this file and keep it short. `DESIGN.md` carries measured values and is written from a build.

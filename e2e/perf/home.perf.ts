@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { genEnvelope } from '../../scripts/gen-board'
 
 /*
@@ -10,22 +11,30 @@ import { genEnvelope } from '../../scripts/gen-board'
  * board.perf.ts: keypress to next paint is the keydown's own timestamp to the
  * second animation frame after it.
  *
- * Budget (the plan's Task 12): each keypress median under 50 ms and p95 under
- * 100 ms; the swap (`v`, five times) with a median frame of at most 16.7 ms.
- * Soft, like the old harness: shared runners are noisy, so a miss is an
- * annotation and a ::warning:: in GitHub Actions, and only a median past 4x
- * the budget fails. Results go to test-results/home-perf.json.
+ * Budget (the plan's Task 12), asserted hard: each keypress median under
+ * 50 ms and p95 under 100 ms; the swap (`v`, five times) a median frame of at
+ * most 17.5 ms (an idle rAF loop already gives ~16.7) and at most 3 frames
+ * longer than 33.4 ms across the five 0.6 s windows (dropped frames are what a
+ * janky swap looks like).
+ *
+ *   PERF_SOFT=1   turns every miss into an annotation (and a ::warning:: in
+ *                 GitHub Actions) instead of a failure. Nothing else is soft.
+ *
+ * Results are merged into e2e/perf/results.json, the file CI's summary reads,
+ * under keys prefixed `home: `.
  *
  * Written on phase2/law against the stubs; it is expected to pass fully only
  * once the tracks are joined (the directory and board are what make it heavy).
  */
 
-const HERE = path.dirname(new URL(import.meta.url).pathname)
-const RESULTS = path.join(HERE, '..', '..', 'test-results', 'home-perf.json')
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const RESULTS = path.join(HERE, 'results.json')
+const SOFT = !!process.env.PERF_SOFT
 const MEDIAN_MS = 50
 const P95_MS = 100
-const FRAME_MS = 16.7
-const HARD = 4
+const FRAME_MS = 17.5
+const LONG_FRAME_MS = 33.4
+const MAX_LONG_FRAMES = 3
 const WARMUP = 3
 const SWAPS = 5
 
@@ -35,7 +44,7 @@ const board = JSON.parse(envelope) as { doc: { nodes: Array<{ id: number; parent
 const TASK = board.doc.nodes.find((n) => n.parent === 1 && n.status === 'pending')!.id
 
 type Stat = { runs: number; median: number; p95: number; max: number; longTasks: number; verdict: 'ok' | 'over budget' | 'FAIL' }
-const results: { when: string; machine: Record<string, unknown>; items: number; keypress: Record<string, Stat>; swap?: { swaps: number; frames: number; medianFrame: number; p95Frame: number; verdict: string } } = {
+const results: { when: string; machine: Record<string, unknown>; items: number; keypress: Record<string, Stat>; swap?: { swaps: number; frames: number; medianFrame: number; p95Frame: number; longFrames: number; verdict: string } } = {
   when: new Date().toISOString(),
   machine: { platform: os.platform(), arch: os.arch(), cpus: os.cpus().length, cpu: os.cpus()[0]?.model, node: process.version, ci: !!process.env.CI },
   items: board.doc.nodes.length,
@@ -76,6 +85,21 @@ async function open(page: Page, face: 'board' | 'tree') {
 
 const longtasks = (page: Page) => page.evaluate(() => (window as unknown as { __longtasks: number }).__longtasks)
 
+function judge(stat: Stat): Stat {
+  stat.verdict = stat.median > MEDIAN_MS || stat.p95 > P95_MS ? 'over budget' : 'ok'
+  return stat
+}
+
+/** Annotates, warns in CI, and (unless PERF_SOFT=1) fails on a miss: median under 50 ms and p95 under 100 ms. */
+function report(name: string, stat: Stat) {
+  const line = `${name}: median ${stat.median}ms (budget ${MEDIAN_MS}), p95 ${stat.p95}ms (budget ${P95_MS}), ${stat.longTasks} long task(s)`
+  test.info().annotations.push({ type: stat.verdict === 'ok' ? 'perf' : 'perf-warning', description: line })
+  if (stat.verdict !== 'ok' && process.env.GITHUB_ACTIONS) console.log(`::warning title=perf ${name}::${line}`)
+  if (SOFT) return
+  expect(stat.median, `${name}: median over the ${MEDIAN_MS}ms keypress-to-paint budget`).toBeLessThan(MEDIAN_MS)
+  expect(stat.p95, `${name}: p95 over ${P95_MS}ms`).toBeLessThan(P95_MS)
+}
+
 /** Arms a one-shot keydown to second-frame timer, presses `key`, returns the ms. */
 async function pressAndTime(page: Page, key: string): Promise<number> {
   await page.evaluate(() => {
@@ -109,13 +133,8 @@ async function measure(page: Page, name: string, runs: number, step: (i: number)
   }
   const lt = (await longtasks(page)) - lt0
   const stat: Stat = { runs: times.length, median: r1(quantile(times, 0.5)), p95: r1(quantile(times, 0.95)), max: r1(Math.max(...times)), longTasks: lt, verdict: 'ok' }
-  if (stat.median > MEDIAN_MS || stat.p95 > P95_MS) stat.verdict = 'over budget'
-  if (stat.median > MEDIAN_MS * HARD) stat.verdict = 'FAIL'
-  results.keypress[name] = stat
-  const line = `${name}: median ${stat.median}ms (budget ${MEDIAN_MS}), p95 ${stat.p95}ms (budget ${P95_MS}), ${lt} long task(s)`
-  test.info().annotations.push({ type: stat.verdict === 'ok' ? 'perf' : 'perf-warning', description: line })
-  if (stat.verdict !== 'ok' && process.env.GITHUB_ACTIONS) console.log(`::warning title=perf ${name}::${line}`)
-  expect(stat.median, `${name} is far over the ${MEDIAN_MS}ms keypress-to-paint budget`).toBeLessThanOrEqual(MEDIAN_MS * HARD)
+  results.keypress[name] = judge(stat)
+  report(name, stat)
 }
 
 const RUNS = Number(process.env.PERF_RUNS ?? 30)
@@ -143,12 +162,9 @@ test('keypress-to-paint: 3 then Ctrl+Z x10', async ({ page }) => {
     await page.keyboard.press('3')
     undo.push(await pressAndTime(page, 'Control+z'))
   }
-  const stat: Stat = { runs: undo.length, median: r1(quantile(undo, 0.5)), p95: r1(quantile(undo, 0.95)), max: r1(Math.max(...undo)), longTasks: 0, verdict: 'ok' }
-  if (stat.median > MEDIAN_MS || stat.p95 > P95_MS) stat.verdict = 'over budget'
-  if (stat.median > MEDIAN_MS * HARD) stat.verdict = 'FAIL'
+  const stat = judge({ runs: undo.length, median: r1(quantile(undo, 0.5)), p95: r1(quantile(undo, 0.95)), max: r1(Math.max(...undo)), longTasks: 0, verdict: 'ok' })
   results.keypress['undo (Ctrl+Z)'] = stat
-  test.info().annotations.push({ type: stat.verdict === 'ok' ? 'perf' : 'perf-warning', description: `undo (Ctrl+Z): median ${stat.median}ms, p95 ${stat.p95}ms` })
-  expect(stat.median).toBeLessThanOrEqual(MEDIAN_MS * HARD)
+  report('undo (Ctrl+Z)', stat)
 })
 
 test('keypress-to-paint: typing a five-letter filter', async ({ page }) => {
@@ -163,7 +179,7 @@ test('keypress-to-paint: typing a five-letter filter', async ({ page }) => {
   })
 })
 
-test('the swap (v) x5: median frame at most 16.7 ms', async ({ page }) => {
+test('the swap (v) x5: median frame at most 17.5 ms, at most 3 long frames', async ({ page }) => {
   await open(page, 'board')
   await page.locator('body').click({ position: { x: 700, y: 5 } })
   const frames: number[] = []
@@ -195,24 +211,34 @@ test('the swap (v) x5: median frame at most 16.7 ms', async ({ page }) => {
   }
   const median = r1(quantile(frames, 0.5))
   const p95 = r1(quantile(frames, 0.95))
-  const verdict = median <= FRAME_MS ? 'ok' : median > FRAME_MS * HARD ? 'FAIL' : 'over budget'
-  results.swap = { swaps: SWAPS, frames: frames.length, medianFrame: median, p95Frame: p95, verdict }
-  const line = `swap (v): median frame ${median}ms (budget ${FRAME_MS}), p95 ${p95}ms over ${frames.length} frames`
+  const dropped = frames.filter((f) => f > LONG_FRAME_MS).length
+  const verdict = median <= FRAME_MS && dropped <= MAX_LONG_FRAMES ? 'ok' : 'over budget'
+  results.swap = { swaps: SWAPS, frames: frames.length, medianFrame: median, p95Frame: p95, longFrames: dropped, verdict }
+  const line = `swap (v): median frame ${median}ms (budget ${FRAME_MS}), ${dropped} frame(s) over ${LONG_FRAME_MS}ms (budget ${MAX_LONG_FRAMES}), p95 ${p95}ms over ${frames.length} frames`
   test.info().annotations.push({ type: verdict === 'ok' ? 'perf' : 'perf-warning', description: line })
   if (verdict !== 'ok' && process.env.GITHUB_ACTIONS) console.log(`::warning title=perf swap::${line}`)
-  expect(median, 'the swap is far over a frame budget').toBeLessThanOrEqual(FRAME_MS * HARD)
+  if (SOFT) return
+  expect(median, 'the swap: median frame over budget').toBeLessThanOrEqual(FRAME_MS)
+  expect(dropped, `the swap: more than ${MAX_LONG_FRAMES} frames over ${LONG_FRAME_MS}ms`).toBeLessThanOrEqual(MAX_LONG_FRAMES)
 })
 
 test.afterAll(() => {
-  fs.mkdirSync(path.dirname(RESULTS), { recursive: true })
-  let prior: Partial<typeof results> = {}
+  // Merge into the file board.perf.ts writes (CI's summary reads it): our rows under `home: `, the swap as a row of its own.
+  type Shared = { board?: Record<string, number>; budgetMs?: number; keypress?: Record<string, Stat> } & Record<string, unknown>
+  let shared: Shared = {}
   try {
-    prior = JSON.parse(fs.readFileSync(RESULTS, 'utf8')) as typeof results
+    shared = JSON.parse(fs.readFileSync(RESULTS, 'utf8')) as Shared
   } catch {
     /* first write */
   }
-  const merged = { ...results, keypress: { ...prior.keypress, ...results.keypress }, swap: results.swap ?? prior.swap }
+  const keypress = { ...shared.keypress }
+  for (const [n, st] of Object.entries(results.keypress)) keypress[`home: ${n}`] = st
+  if (results.swap) {
+    const sw = results.swap
+    keypress['home: swap (median frame, ms)'] = { runs: sw.frames, median: sw.medianFrame, p95: sw.p95Frame, min: 0, max: 0, longTasks: sw.longFrames, verdict: sw.verdict } as Stat
+  }
+  const merged = { ...shared, board: shared.board ?? { items: results.items }, budgetMs: shared.budgetMs ?? MEDIAN_MS, home: results, keypress }
   fs.writeFileSync(RESULTS, JSON.stringify(merged, null, 2) + '\n')
-  const rows = Object.entries(merged.keypress).map(([n, s]) => `${n.padEnd(26)} ${String(s.median).padStart(7)} ${String(s.p95).padStart(7)} ${String(s.max).padStart(7)}  ${s.verdict}`)
-  console.log(['', `VAULT home speed — ${results.items} items; median ${MEDIAN_MS}ms, p95 ${P95_MS}ms; swap median frame ${FRAME_MS}ms`, `${'keypress → paint (ms)'.padEnd(26)} ${'median'.padStart(7)} ${'p95'.padStart(7)} ${'max'.padStart(7)}`, ...rows, merged.swap ? `swap: median frame ${merged.swap.medianFrame}ms, p95 ${merged.swap.p95Frame}ms (${merged.swap.verdict})` : '', ''].join('\n'))
+  const rows = Object.entries(results.keypress).map(([n, s]) => `${n.padEnd(26)} ${String(s.median).padStart(7)} ${String(s.p95).padStart(7)} ${String(s.max).padStart(7)}  ${s.verdict}`)
+  console.log(['', `VAULT home speed — ${results.items} items; median ${MEDIAN_MS}ms, p95 ${P95_MS}ms; swap median frame ${FRAME_MS}ms, at most ${MAX_LONG_FRAMES} frames over ${LONG_FRAME_MS}ms${SOFT ? ' (PERF_SOFT)' : ''}`, `${'keypress → paint (ms)'.padEnd(26)} ${'median'.padStart(7)} ${'p95'.padStart(7)} ${'max'.padStart(7)}`, ...rows, results.swap ? `swap: median frame ${results.swap.medianFrame}ms, ${results.swap.longFrames} long frame(s) (${results.swap.verdict})` : '', ''].join('\n'))
 })
