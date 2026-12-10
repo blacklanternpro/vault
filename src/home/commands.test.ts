@@ -3,9 +3,11 @@ import { doneToday } from '../model/board'
 import { clipOf } from '../model/clip'
 import { NOT_A_DATE } from '../model/dates'
 import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
+import { addDraft, parseTree } from '../model/draft'
 import { readLine } from '../model/prompt'
 import { runShell } from '../model/shell'
 import { seedDoc } from '../model/seed'
+import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
 import { perform, type Ctx, type Outcome } from './actions'
 import { NO_CHANGE, performCall, previewCall } from './commands'
@@ -314,5 +316,31 @@ describe('yank and put on the prompt line', () => {
     const read = (c: Ctx) => readLine('put brand/', { doc: c.doc, cwd: null, home: true, preview: (k) => previewCall(k, c) })
     expect(read(ctx())).toEqual({ kind: 'command', ok: false, hint: 'nothing yanked.' })
     expect(read(held([8]))).toEqual({ kind: 'command', ok: true, hint: '⏎ put 1 row → brand/' })
+  })
+})
+
+describe('paste, drafts and export --tree on the prompt line', () => {
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: NOW, home: true }).call!, c)
+  it('paste asks for the clipboard: not "nothing changed.", and the hint is the line', () => {
+    expect(call('paste', ctx())).toEqual({ paste: true })
+    expect(readLine('paste', { doc: seedDoc(), cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, ctx()) })).toEqual({ kind: 'command', ok: true, hint: '⏎ paste' })
+  })
+  it('mv inbox/NAME DEST/ files the draft as m does; rm inbox/NAME drops it as x does', () => {
+    const filed = call('mv inbox/site brand/', ctx(d.doc))
+    expect(filed).toEqual(perform('file-draft', ctx(d.doc), { text: d.id, parent: 9 }))
+    expect(filed.say!.text).toBe('filed 2 rows → brand/ · undo')
+    expect(call('rm inbox/site', ctx(d.doc))).toEqual(perform('discard-draft', ctx(d.doc), { text: d.id }))
+  })
+  it('export --tree copies the row as a tree; with no path, the working folder, or the whole board at ~', () => {
+    expect(call('export --tree brand', ctx()).copy).toBe(treeText(seedDoc(), 9))
+    expect(call('export --tree', ctx(seedDoc(), 12)).copy).toBe(treeText(seedDoc(), 12))
+    expect(call('export --tree', { ...ctx(), ui: { ...INITIAL_UI, cursor: 8 } }).copy).toBe(treeText(seedDoc(), null))
+  })
+  it('cd inbox goes to the drafts', () => {
+    expect(call('cd inbox', ctx(d.doc)).ui).toEqual([
+      { type: 'face', face: 'tree' },
+      { type: 'draft', id: d.id },
+    ])
   })
 })

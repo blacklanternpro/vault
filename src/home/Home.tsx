@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { actionForKey, perform } from './actions'
+import { actionForKey, fits, perform } from './actions'
 import { matches, typed } from './keys'
 import { Board } from './Board'
 import { Directory } from './Directory'
@@ -86,6 +86,8 @@ function Frame() {
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
       if (!def) return
+      // Ctrl+V is the browser's to do: the paste event it sends carries the text (below).
+      if (def.id === 'paste-tree') return
       if (def.id === 'yank' && (e.ctrlKey || e.metaKey) && selecting()) return
       // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
       if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
@@ -105,6 +107,25 @@ function Frame() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [latest, run, send])
+
+  /*
+   * Ctrl+V, wherever Ctrl+V's key works (never in a text field): your own yank
+   * back from the clipboard is a put after the cursor row, as `p`; any other
+   * text is read as a tree into inbox/. The text is only ever read into names.
+   */
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing(e.target) || typing(document.activeElement)) return
+      const ctx = latest()
+      if (!fits('any', ctx.ui)) return
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      e.preventDefault()
+      if (ctx.ui.clip && text === ctx.ui.clip.text) run('put', { text: 'p' })
+      else run('paste-tree', { text })
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [latest, run])
 
   // With the task card or the sheet open, a press on a row or card outside it closes it first, then does what it does: the keys follow the click.
   useEffect(() => {

@@ -128,7 +128,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | unknown | `frob: not a thing.` | unknown verb | prompt output | `unknown command "frob"; try help` |
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
-| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` | a loose name (`mv na a`) matches several cards | prompt output | — |
+| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several drafts' names | prompt output | — |
 | which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
@@ -142,7 +142,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
 | top | `that is the top; give a row to mark` · `that is the top; give a row to yank` · `that is the top; give a folder or row to put into` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `yank`, `put`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
 | usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` · `yank path` · `put dest/` | a home verb with missing arguments (`put` with more than one destination too) | prompt output | — |
-| no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` | a home verb that takes nothing (`export`, `import`, `settings`, `snapshots`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
+| no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` · `paste takes no words` | a home verb that takes nothing (`export` but `export --tree PATH`, `import`, `settings`, `snapshots`, `paste`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
@@ -174,12 +174,15 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
 | drop-proposal | `dropped. undo` | `n` on a proposal | prompt line |
 | take-all | `took 5 proposals` | `take all` | prompt line |
-| pasted | `pasted a tree → inbox/ · 9 lines` | Ctrl+V of a tree, or the paste panel | prompt line |
+| pasted | `pasted a tree → inbox/ · 9 lines` · `pasted a tree → inbox/ · 1 line` | Ctrl+V of a tree (not your own yank, which is a put), `paste` on the prompt line, right-click → paste a tree: the lines the draft holds | prompt line |
+| pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
+| no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
 | draft-pushed | `← claude pushed a draft → inbox/ · 9 lines` | `vault_push` to an unknown place, or a paste from a chat | prompt line |
-| filed | `filed 9 rows → r1i/ · undo` | a draft dragged or `m`'d onto a folder | prompt line |
-| draft-dropped | `draft dropped. undo` | `x` / discard on a draft | prompt line |
+| filed | `filed 9 rows → r1i/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
+| draft-dropped | `draft dropped. undo` | `x` / discard on a draft, `rm inbox/NAME` | prompt line |
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
-| draft-meta | `3 tasks · 9 lines · drag onto a folder` | a draft's head row | `inbox/` |
+| draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
+| draft-more | `… 492 more` | under a draft's head, after its first eight lines | `inbox/` |
 | report-applied | `report: 2 ticked, 1 added · undo` | a report applied | prompt line (keeps `report.ts` summary) |
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
 
@@ -237,7 +240,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
 | snapshot-row | `2  21:04 14 Nov · 212 rows` (two spaces after the place, drawn as two non-breaking spaces) | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
 | no-snapshot | `no snapshot 9. snapshots lists them` · `no snapshot 21:04 14 Nov. snapshots lists them` | `restore N` past the list, or `0`; a sheet row whose snapshot has since gone | prompt line | — |
-| tree-copied | `copied the tree · 42 lines` | `export --tree` / `E` | prompt line | — |
+| tree-copied | `copied the tree · 42 lines` · `copied the tree · 1 line` | `export --tree [PATH]` / `E` / right-click a folder or task → copy as tree | prompt line | — |
 | brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | prompt line | `Brief copied (24 lines)` |
 | cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | prompt line | — |
 | prompt-copied | `prompt copied.` | `Y` / drawer PROMPT → copy / `prompt PATH` | prompt line | — |
@@ -291,7 +294,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine (the nav) | `Main` | same |
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox` | same |
+| spine: inbox | `Go to the inbox` (a small dot on the icon, drawn and hidden from screen readers, while a draft waits) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
@@ -317,9 +320,9 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |
 | right-click menu rows | the ACTIONS.md verb column (`rename`, `delete`, `move` …), the first key on the right | same |
 | move picker | `Move to` (the list too) | same |
-| move picker input | `Move NAV RESTRUCTURE to` (the real title) | same |
-| move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono) | same |
-| move picker places | `r1i/` · `r1i/NETWORK MAP/`; none left: `_` | same |
+| move picker input | `Move NAV RESTRUCTURE to` (the real title); filing a draft, `Move site to` (the draft's name) | same |
+| move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono); filing a draft, `mv inbox/site/ →` | same |
+| move picker places | `r1i/` · `r1i/NETWORK MAP/`; filing a draft, `+ new folder site/` then the folders; none left: `_` | same |
 | `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
 | held-save notice action | `save over it` (a bare word) | same |
 | delete confirm | `this takes 14 things with it. sure?` (the real count) | same |
@@ -343,6 +346,7 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | due on a row | `!fri` · `!19 dec` (the `late-today` word after `!`); late: `2d late` in red | — | directory row meta |
 | waiting on a row | `waits till fri` (the `late-today` word) | — | directory row meta |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
+| a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |

@@ -5,6 +5,7 @@ import { NOT_A_DATE } from '../model/dates'
 import { addNode, byId, cardOf, childrenOf, pullCard, removeNode, sanitizeDoc, topRows, updateNode } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import { clipOf } from '../model/clip'
+import { addDraft, draftsOf, parseTree } from '../model/draft'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
@@ -1050,5 +1051,104 @@ describe('every batch on one copy: exactly what one row at a time gives', () => 
     expect([5, 8].map((id) => byId(done.doc!, id)!.status)).toEqual(['done', 'done'])
     expect(actionForKey(key('d'), tree([5, 6]))?.id).toBe('tick')
     expect(performBatch('set-done', tree([1, 9])).say).toEqual({ text: 'nothing changed.', code: 0 }) // folders: nothing to finish
+  })
+})
+
+describe('paste a tree, inbox drafts, copy as tree', () => {
+  // `d`: the seed with one draft, `site/` holding HERO and NAV.
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  it('the brief’s', () => {
+    expect(perform('paste-tree', ctx())).toEqual({ paste: true })
+    const out = perform('paste-tree', ctx(), { text: 'LAUNCH\n  write copy\n  [x] book venue\nFOLLOW UP' })
+    expect([out.doc!.nodes, draftsOf(out.doc!).length]).toEqual([seedDoc().nodes, 1])
+    expect(out.say).toEqual({ text: 'pasted a tree → inbox/ · 4 lines', code: 0 })
+    expect(out.ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'draft', id: draftsOf(out.doc!)[0].id }])
+    expect(perform('paste-tree', ctx(), { text: 'just a sentence' })).toEqual({ say: { text: "can't read that as a tree. nothing changed.", code: 1 } })
+    expect(perform('paste-tree', ctx(), { text: Array.from({ length: 2000 }, (_, i) => `line ${i}`).join('\n') }).say!.text).toBe('pasted a tree → inbox/ · 500 lines · 1500 cut')
+    const on = ctx(d.doc, { zone: 'tree', face: 'tree', draft: d.id }) // on a draft, x discards and m files
+    expect([actionForKey(key('x'), on)?.id, actionForKey(key('m'), on)?.id]).toEqual(['discard-draft', 'file-draft'])
+    expect(perform('discard-draft', on).say).toEqual({ text: 'draft dropped. undo', code: 0 })
+    expect(perform('file-draft', on).ui).toEqual([{ type: 'filing', id: d.id }])
+    expect(perform('file-draft', on, { text: d.id, parent: 9 }).say!.text).toBe('filed 2 rows → brand/ · undo')
+    expect(perform('export-tree', ctx(), { id: 9 })).toMatchObject({ copy: treeText(seedDoc(), 9), say: { text: 'copied the tree · 3 lines', code: 0 } })
+  })
+  it('a paste only ever makes a draft: text that looks like commands changes no row (Review Focus 3)', () => {
+    const out = perform('paste-tree', ctx(), { text: 'rm -r homepage\n:mv brand archive/\n> done *' })
+    expect(out.doc!.nodes).toEqual(seedDoc().nodes)
+    expect(draftsOf(out.doc!)[0].draft.lines.map((l) => l.text)).toEqual(['rm -r homepage', ':mv brand archive/', '> done *'])
+    expect(perform('paste-tree', ctx(), { text: '' }).say!.code).toBe(1)
+  })
+  it('a pasted tree of one line is `1 line`; a tree of one row copies as `1 line`', () => {
+    expect(perform('paste-tree', ctx(), { text: 'site/\n  HERO' }).say!.text).toBe('pasted a tree → inbox/ · 1 line')
+    expect(perform('export-tree', ctx(), { id: 5 }).say).toEqual({ text: 'copied the tree · 1 line', code: 0 })
+  })
+  it('jump-inbox: the directory opens and the keys go to the first draft, or to none', () => {
+    const two = addDraft(d.doc, parseTree('a\nb')!)
+    expect(perform('jump-inbox', ctx(two.doc, { cursor: 8 })).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'draft', id: d.id }])
+    expect(perform('jump-inbox', ctx()).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'draft', id: null }])
+    expect(actionForKey(key('i'), ctx())?.id).toBe('jump-inbox')
+  })
+  it('file-draft: into a folder, or (parent null) a new folder named after the draft; each top row stamped as created; the picker closes, the cursor goes to the first', () => {
+    const into = perform('file-draft', ctx(d.doc), { text: d.id, parent: 9 })
+    const [hero, nav] = childrenOf(into.doc!, 9).slice(2)
+    expect([hero.title, nav.title, hero.touched]).toEqual(['HERO', 'NAV', NOW])
+    expect(into.doc!.events.slice(-2)).toEqual([
+      { at: NOW, kind: 'created', text: 'created', node: hero.id },
+      { at: NOW, kind: 'created', text: 'created', node: nav.id },
+    ])
+    expect(draftsOf(into.doc!)).toEqual([])
+    expect(into.ui).toEqual([{ type: 'filing', id: null }, { type: 'cursor', id: hero.id }])
+    const folder = perform('file-draft', ctx(d.doc, { draft: d.id }), { parent: null })
+    const site = childrenOf(folder.doc!, null).at(-1)!
+    expect([site.title, childrenOf(folder.doc!, site.id).map((n) => n.title)]).toEqual(['site', ['HERO', 'NAV']])
+    expect(folder.say).toEqual({ text: 'filed 2 rows → site/ · undo', code: 0 })
+    expect(folder.ui).toEqual([{ type: 'filing', id: null }, { type: 'cursor', id: site.id }])
+  })
+  it('file-draft and discard-draft on a draft that is gone change nothing', () => {
+    expect(perform('file-draft', ctx(), { text: d.id, parent: 9 })).toEqual({})
+    expect(perform('file-draft', ctx(d.doc), { text: d.id, parent: 999 })).toEqual({})
+    expect(perform('discard-draft', ctx(), { text: d.id })).toEqual({})
+    expect(perform('file-draft', ctx())).toEqual({})
+  })
+  it('discard-draft: the keys go to the next draft, else the one before, else none', () => {
+    const two = addDraft(d.doc, parseTree('a\nb')!)
+    const out = perform('discard-draft', ctx(two.doc, { draft: d.id }))
+    expect(draftsOf(out.doc!).map((x) => x.id)).toEqual([two.id])
+    expect(out.ui).toEqual([{ type: 'draft', id: two.id }])
+    expect(perform('discard-draft', ctx(two.doc, { draft: two.id })).ui).toEqual([{ type: 'draft', id: d.id }])
+    expect(perform('discard-draft', ctx(d.doc, { draft: d.id })).ui).toEqual([{ type: 'draft', id: null }])
+  })
+  it('the draft keys only while a draft has them; marks never take them from it', () => {
+    expect(actionForKey(key('x'), ctx(d.doc, { zone: 'tree', cursor: 8 }))?.id).toBe('delete')
+    expect(actionForKey(key('m'), ctx(d.doc, { zone: 'tree', cursor: 8 }))?.id).toBe('move')
+    const marked = ctx(d.doc, { zone: 'tree', face: 'tree', draft: d.id, marks: [8, 10] })
+    expect([actionForKey(key('x'), marked)?.id, actionForKey(key('m'), marked)?.id]).toEqual(['discard-draft', 'file-draft'])
+    // The filing picker holds the keys, as the move picker does.
+    expect(actionForKey(key('x'), ctx(d.doc, { zone: 'tree', draft: d.id, filing: d.id }))).toBeUndefined()
+    expect(actionForKey(key('j'), ctx(d.doc, { zone: 'tree', filing: d.id }))).toBeUndefined()
+  })
+  it('Ctrl+V is paste a tree, anywhere but a text field; E copies as tree', () => {
+    expect(actionForKey(key('v', { ctrlKey: true }), ctx())?.id).toBe('paste-tree')
+    expect(actionForKey(key('v', { ctrlKey: true }), ctx(seedDoc(), { zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key('v'), ctx())?.id).toBe('pivot')
+    expect(actionForKey(key('E', { shiftKey: true }), ctx())?.id).toBe('export-tree')
+  })
+  it('export-tree: the row given, else the cursor, else the working folder, else the whole board', () => {
+    expect(perform('export-tree', ctx(seedDoc(), { cursor: 2 })).copy).toBe(treeText(seedDoc(), 2))
+    expect(perform('export-tree', ctx(seedDoc(), { cwd: 12 })).copy).toBe(treeText(seedDoc(), 12))
+    expect(perform('export-tree', ctx()).copy).toBe(treeText(seedDoc(), null))
+    expect(perform('export-tree', ctx(seedDoc(), { cursor: 2 }), { id: null }).copy).toBe(treeText(seedDoc(), null))
+    expect(perform('export-tree', ctx({ nodes: [], notes: [], events: [] }))).toEqual({})
+  })
+  it('the menu: paste a tree on any row and the ground; copy as tree on a folder or task; the inbox keys are not menu rows', () => {
+    const t = ctx(seedDoc(), { face: 'tree', zone: 'tree' })
+    for (const id of [1, 8, 5, null]) expect(menuFor(t, id).map((a) => a.id), String(id)).toContain('paste-tree')
+    expect(menuFor(t, 1).map((a) => a.id)).toContain('export-tree')
+    expect(menuFor(t, 8).map((a) => a.id)).toContain('export-tree')
+    expect(menuFor(t, 5).map((a) => a.id)).not.toContain('export-tree')
+    expect(menuFor(t, null).map((a) => a.id)).not.toContain('export-tree')
+    const on = ctx(d.doc, { face: 'tree', zone: 'tree', draft: d.id })
+    for (const id of ['jump-inbox', 'file-draft', 'discard-draft']) expect(menuFor(on, 8).map((a) => a.id)).not.toContain(id)
+    expect(['paste-tree', 'export-tree'].map((id) => ACTIONS.find((a) => a.id === id)!.label)).toEqual(['paste a tree', 'copy as tree'])
   })
 })

@@ -24,6 +24,7 @@ import {
   moveCard,
   outdentNode,
   projectOf,
+  removeNote,
   removeRows,
   reparentNode,
   shiftNode,
@@ -33,9 +34,11 @@ import {
   updateNode,
   type RowEdit,
 } from '../model/doc'
+import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
 import { nestOrder } from '../model/nest'
 import { findLink, pathOf, withoutLink } from '../model/shell'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
+import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import type { BridgeStatus } from '../shell/useBridge'
@@ -66,7 +69,9 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
  *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
- *     `swap`, `wire`, `offer`) are `apply`'s to carry out (src/home/useVault.ts).
+ *     `swap`, `wire`, `offer`, `paste`) are `apply`'s to carry out (src/home/useVault.ts).
+ *   - The inbox actions name their draft (a note id) by `t.text`, the draft
+ *     the keys are on (`ui.draft`) by default.
  */
 
 /** `name`: a file's name, with `text` its contents (import-file). */
@@ -101,6 +106,8 @@ export type Outcome = {
   wire?: 'on' | 'off'
   /** Answer the standing offer: run its action. */
   offer?: 'take'
+  /** Read the clipboard and paste what it holds as a tree (`paste-tree` with its text); refused, say so. */
+  paste?: true
 }
 
 export type ActionDef = {
@@ -108,8 +115,8 @@ export type ActionDef = {
   id: string
   /** As ACTIONS.md writes them. */
   keys: readonly string[]
-  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. */
-  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice'
+  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a draft. */
+  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox'
   /** The verb column, for the menu. */
   label: string
   /** Does it apply to this row? `key` is the key pressed, when a key is what asks. */
@@ -928,6 +935,87 @@ function put(ctx: Ctx, t: Target): Outcome {
   return { doc: editRows(made.doc, edits, ctx.now), say: ok(`put ${rowsWord(tops.length)} → ${dest(ctx.doc, place.parent)}`), ui: [{ type: 'cursor', id: tops[0] }] }
 }
 
+/* ------------------------------------------------------- inbox and trees */
+
+/** `1 line`, `9 lines`. */
+const linesWord = (n: number): string => `${n} ${n === 1 ? 'line' : 'lines'}`
+
+/** The draft an inbox action is about: `t.text`, else the one the keys are on; undefined when it is gone. */
+const draftNote = (ctx: Ctx, t: Target) => {
+  const id = t.text ?? ctx.ui.draft
+  return id == null ? undefined : ctx.doc.notes.find((n) => n.id === id && isDraft(n))
+}
+
+/** `i`: the directory opens and the keys go to the first draft waiting (or to none). */
+function jumpInbox(ctx: Ctx): Outcome {
+  return { ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: ctx.doc.notes.find(isDraft)?.id ?? null }] }
+}
+
+/**
+ * Without text it asks for the clipboard (`apply` reads it and comes back with
+ * it); with text, a tree becomes a draft in inbox/ (its first DRAFT_MAX lines)
+ * and the keys go to it. Only ever names: nothing in the text runs, and no row
+ * changes. VOICE `pasted`, `pasted-cut`, `not-a-tree`.
+ */
+function pasteTree(ctx: Ctx, t: Target): Outcome {
+  if (t.text === undefined) return { paste: true }
+  const draft = parseTree(t.text)
+  if (!draft) return refuse("can't read that as a tree. nothing changed.")
+  const made = addDraft(ctx.doc, draft)
+  const cut = draft.cut ? ` · ${draft.cut} cut` : ''
+  return { doc: made.doc, say: ok(`pasted a tree → inbox/ · ${linesWord(draft.lines.length)}${cut}`), ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: made.id }] }
+}
+
+/**
+ * Without a place (`t.parent` undefined) it opens the filing picker on the
+ * draft; with one, the draft's lines land under that folder (null: a new
+ * folder named after the draft) as one undo step: new rows, yours, each top
+ * row stamped as a created row is, and the note goes. VOICE `filed`.
+ */
+function fileDraftRun(ctx: Ctx, t: Target): Outcome {
+  const note = draftNote(ctx, t)
+  if (!note) return NOTHING
+  if (t.parent === undefined) return { ui: [{ type: 'filing', id: note.id }] }
+  const filed = fileDraft(ctx.doc, note.id, t.parent)
+  const tops = filed.ids.filter((id) => byId(filed.doc, id)?.parent === t.parent)
+  if (!tops.length) return NOTHING
+  const edits = tops.map((id): RowEdit => {
+    const card = cardIdOf(filed.doc, id)
+    const text = card === id ? 'created' : `added ${quoted(byId(filed.doc, id)!.title)}`
+    return { id, touch: card === id ? [id] : [id, card], event: { kind: 'created', text, node: card } }
+  })
+  // Into a new folder: the lines are the rows filed, the folder where they went.
+  const rows = filed.ids.length - (t.parent == null ? 1 : 0)
+  const into = t.parent == null ? `${name(byId(filed.doc, tops[0])!)}/` : dest(ctx.doc, t.parent)
+  return {
+    doc: editRows(filed.doc, edits, ctx.now),
+    say: ok(`filed ${rowsWord(rows)} → ${into} · undo`),
+    ui: [
+      { type: 'filing', id: null },
+      { type: 'cursor', id: tops[0] },
+    ],
+  }
+}
+
+/** The draft goes, one undo step; when the keys were on it, they go to the next draft (else the one before). VOICE `draft-dropped`. */
+function discardDraft(ctx: Ctx, t: Target): Outcome {
+  const note = draftNote(ctx, t)
+  if (!note) return NOTHING
+  const all = ctx.doc.notes.filter(isDraft)
+  const at = all.indexOf(note)
+  const next = all[at + 1] ?? all[at - 1]
+  const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: next?.id ?? null }] : []
+  return { doc: removeNote(ctx.doc, note.id), say: ok('draft dropped. undo'), ...(keys.length && { ui: keys }) }
+}
+
+/** The row as tree text on the clipboard (what paste reads): `t.id`, else the cursor, else the folder in scope, else the whole board. VOICE `copied-tree`. */
+function exportTree(ctx: Ctx, t: Target): Outcome {
+  const id = t.id !== undefined ? t.id : (ctx.ui.cursor ?? ctx.ui.cwd)
+  const text = treeText(ctx.doc, id)
+  if (!text) return NOTHING
+  return { copy: text, say: ok(`copied the tree · ${linesWord(text.split('\n').length)}`) }
+}
+
 /* ------------------------------------------------------------------ marks */
 
 /**
@@ -1208,6 +1296,8 @@ const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id
 /** A key pressed while the task card has the keys. */
 const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
+/** The keys are on a draft that is still there. */
+const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft)
 const toLane =
   (lane: Lane): When =>
   (ctx, id) => {
@@ -1237,6 +1327,7 @@ export const ACTIONS: readonly ActionDef[] = [
     when: (ctx, id, key) => treeRow(ctx, id) && (key !== undefined || ctx.ui.folded.includes(id!)),
     run: unfold,
   },
+  { id: 'jump-inbox', keys: ['i'], focus: 'field', label: 'go to inbox', when: always, run: jumpInbox },
   { id: 'new-folder', keys: ['N'], focus: 'field', label: 'new folder', when: always, run: newFolder },
   {
     id: 'new-task',
@@ -1322,6 +1413,18 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'cowork', keys: ['C'], focus: 'field', label: 'open in cowork', when: aCard, run: cowork },
   { id: 'copy-prompt', keys: ['Y'], focus: 'field', label: 'copy the prompt', when: aCard, run: copyPrompt },
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
+  // The keydown path leaves Ctrl+V to the browser: the paste event that follows carries the text (Home.tsx).
+  { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
+  { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
+  { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  {
+    id: 'export-tree',
+    keys: ['E'],
+    focus: 'any',
+    label: 'copy as tree',
+    when: (ctx, id, key) => key !== undefined || kind(ctx, id) === 'project' || kind(ctx, id) === 'task',
+    run: exportTree,
+  },
   { id: 'export-file', keys: ['Ctrl+S'], focus: 'all', label: 'export', when: always, run: exportFile },
   { id: 'import-file', keys: ['Ctrl+O'], focus: 'all', label: 'import', when: always, run: importFile },
   { id: 'snapshots', keys: ['S'], focus: 'any', label: 'snapshots', when: always, run: snapshots },
@@ -1334,18 +1437,13 @@ export const ACTIONS: readonly ActionDef[] = [
 
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
-  'jump-inbox',
   'report',
   'clock',
   'timesheet',
   'review',
-  'paste-tree',
-  'file-draft',
-  'discard-draft',
   'file-line',
   'take',
   'drop',
-  'export-tree',
   'ls-l',
   'pipe',
   'tail-f',
@@ -1353,7 +1451,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'jump-inbox', 'file-draft', 'discard-draft'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
@@ -1362,18 +1460,20 @@ export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
   return def.run(ctx, t)
 }
 
-function fits(focus: ActionDef['focus'], ui: Ui): boolean {
+/** Does a key with this focus work now? (Home's paste listener asks it for `any`, as Ctrl+V's.) */
+export function fits(focus: ActionDef['focus'], ui: Ui): boolean {
   if (focus === 'all') return true
-  // A text field, the prompt line, a menu, the sheet, the picker or the confirm takes every other key.
-  if (ui.edit != null || ui.zone === 'prompt' || ui.menu != null || ui.sheet != null || ui.picker != null || ui.confirm != null) return false
+  // A text field, the prompt line, a menu, the sheet, a picker (moving a row or filing a draft) or the confirm takes every other key.
+  if (ui.edit != null || ui.zone === 'prompt' || ui.menu != null || ui.sheet != null || ui.picker != null || ui.filing != null || ui.confirm != null) return false
   if (focus === 'any') return true
   if (focus === 'notice') return ui.offer != null
+  if (focus === 'inbox') return ui.draft != null
   if (focus === 'field') return ui.zone === 'tree' || ui.zone === 'board' || ui.zone === 'drawer'
   return ui.zone === focus
 }
 
-/** A BATCH def whose `when` holds for any marked row: it acts on them all. */
-const forMarks = (def: ActionDef, ctx: Ctx, key?: string): boolean => BATCH.has(def.id) && ctx.ui.marks.some((id) => def.when!(ctx, id, key))
+/** A BATCH def whose `when` holds for any marked row: it acts on them all. Not while the keys are on a draft: they are the draft's. */
+const forMarks = (def: ActionDef, ctx: Ctx, key?: string): boolean => BATCH.has(def.id) && ctx.ui.draft == null && ctx.ui.marks.some((id) => def.when!(ctx, id, key))
 
 /**
  * The first def whose key matches, whose focus fits ui.zone and whose `when`

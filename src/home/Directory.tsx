@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { dueWord } from '../model/dates'
+import { draftStats, draftsOf, type Draft } from '../model/draft'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
-import { draggedId, endDrag } from './drag'
+import { draggedDraft, draggedId, endDrag, startDraftDrag } from './drag'
 import { Field, Row, type Acts, type RowKind, type Tone } from './Row'
 import type { Ui } from './state'
 import { useVault } from './useVault'
@@ -277,6 +278,80 @@ const tonightDrop = (run: Acts['run'], ctx: Acts['ctx']) => ({
   },
 })
 
+/** A draft dropped here is filed: into the folder `parent`, or (null) a new folder of its own. */
+const draftDrop = (run: Acts['run'], parent: number | null) => ({
+  onDragOver: (e: React.DragEvent<HTMLElement>) => {
+    if (draggedDraft(e) == null) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    e.currentTarget.setAttribute('data-over', 'in')
+  },
+  onDragLeave: (e: React.DragEvent<HTMLElement>) => e.currentTarget.removeAttribute('data-over'),
+  onDrop: (e: React.DragEvent<HTMLElement>) => {
+    e.currentTarget.removeAttribute('data-over')
+    const id = draggedDraft(e)
+    if (id == null) return
+    endDrag()
+    e.preventDefault()
+    run('file-draft', { text: id, parent })
+  },
+})
+
+/** How many of a draft's lines show under its head; the rest are counted. */
+const PREVIEW = 8
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+
+/**
+ * A draft waiting in inbox/: its head (the name, what it holds, a hover `x`;
+ * dragged onto a folder or `+ new folder` it files there; reverse video while
+ * the keys are on it), then its first lines, quiet, with their ticks. Drawn by
+ * the Directory itself on every pass, so it follows the draft and `ui.draft`.
+ */
+function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: boolean; acts: Acts }) {
+  const { run, send } = acts
+  const stats = draftStats(draft)
+  const more = draft.lines.length - PREVIEW
+  return (
+    <div className="dr-dh">
+      <span
+        className="dr-row"
+        data-testid={`draft-${id}`}
+        data-cursor={on ? '' : undefined}
+        draggable
+        onDragStart={(e) => {
+          startDraftDrag(e, id)
+          e.currentTarget.setAttribute('data-dragging', '')
+        }}
+        onDragEnd={(e) => {
+          e.currentTarget.removeAttribute('data-dragging')
+          endDrag()
+        }}
+      >
+        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name" onClick={() => send({ type: 'draft', id })}>
+          {draft.name}/{on && <span className="dr-cc">_</span>}
+        </button>
+        <em className="dr-meta">
+          {count(stats.tasks, 'task')} · {count(stats.lines, 'line')} · drag onto a folder
+        </em>
+        <span className="dr-handles">
+          <button type="button" className="dr-handle live" aria-label={`Discard the draft ${draft.name}`} onClick={() => run('discard-draft', { text: id })}>
+            x
+          </button>
+        </span>
+      </span>
+      <div className="dr-pv">
+        {draft.lines.slice(0, PREVIEW).map((l, i) => (
+          <div key={i} style={{ paddingLeft: `${l.level * 2}ch` }}>
+            {l.done === undefined ? '' : l.done ? '[x] ' : '[ ] '}
+            {l.text}
+          </div>
+        ))}
+        {more > 0 && <div>… {more} more</div>}
+      </div>
+    </div>
+  )
+}
+
 export function Directory() {
   const { doc, ui, today, run, send, ctx, reading } = useVault()
   const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
@@ -298,6 +373,7 @@ export function Directory() {
   const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
   const revs = useRevs(doc)
+  const drafts = useMemo(() => draftsOf(doc), [doc])
   const editAt = edit == null ? null : edit.kind === 'new' ? edit.parent : edit.id
   const editPath = useMemo(() => new Set(editAt != null && byId(doc, editAt) ? pathTo(doc, editAt) : []), [doc, editAt])
 
@@ -361,13 +437,21 @@ export function Directory() {
                 <div className={itemCls(1, roots, on, ' g')}>
                   <div className="dr-nd">
                     <span className="dr-hd dr-w1">
-                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox">
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox" onClick={() => run('jump-inbox')}>
                         inbox/
                       </button>
                       <i />
                     </span>
                     <div className="dr-kids">
-                      <div className="dr-c f l dr-quiet">nothing waiting</div>
+                      {drafts.length ? (
+                        drafts.map((d, i) => (
+                          <div key={d.id} className={itemCls(i, drafts.length, -1)}>
+                            <DraftItem id={d.id} draft={d.draft} on={ui.draft === d.id} acts={acts} />
+                          </div>
+                        ))
+                      ) : (
+                        <div className="dr-c f l dr-quiet">nothing waiting</div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -383,7 +467,7 @@ export function Directory() {
             {newFolder ? (
               <NewLine acts={acts} parent={null} before={ui.edit?.kind === 'new' ? ui.edit.before : null} doc={doc} />
             ) : (
-              <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')}>
+              <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')} {...draftDrop(run, null)}>
                 + new folder
               </button>
             )}

@@ -55,6 +55,10 @@ export type Ui = {
   marks: readonly number[]
   /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
   clip: Clip | null
+  /** The draft in inbox/ the keys are on (its note id): never with a cursor row; `x` drops it, `m` files it. */
+  draft: string | null
+  /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
+  filing: string | null
 }
 
 export const INITIAL_UI: Ui = {
@@ -75,6 +79,8 @@ export const INITIAL_UI: Ui = {
   offer: null,
   marks: [],
   clip: null,
+  draft: null,
+  filing: null,
 }
 
 export type UiEvent =
@@ -98,19 +104,24 @@ export type UiEvent =
   | { type: 'marks'; ids: readonly number[] }
   /** Holds what was yanked (a newer yank replaces it), or (null) lets it go. */
   | { type: 'clip'; clip: Clip | null }
+  /** The keys go to a draft (closing the task card, the cursor off its row), or (null) leave it. */
+  | { type: 'draft'; id: string | null }
+  /** The filing picker opens on a draft, or (null) closes. */
+  | { type: 'filing'; id: string | null }
   /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
   /**
    * The board was replaced (an import, a snapshot restore): whatever pointed
    * into the old one goes (cursor, task card, folder, field, picker, confirm,
-   * menu, sheet, the offer made on it, the marks) and the keys go back to the open side.
+   * menu, sheet, the offer made on it, the marks, the draft the keys were on and
+   * the filing picker) and the keys go back to the open side.
    * What was yanked stays: it holds copies, never ids, so it can be put on the new board.
    * Later tasks add what else it drops.
    */
   | { type: 'reset' }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
   | { type: 'settle'; doc: Doc }
-  /** Back out one level: confirm or menu → edit → picker → task card or sheet → marks → line → cwd. */
+  /** Back out one level: confirm or menu → edit → picker (or filing) → task card or sheet → marks → line → cwd. */
   | { type: 'escape' }
 
 const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
@@ -118,7 +129,7 @@ const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
 export function reduce(ui: Ui, e: UiEvent): Ui {
   switch (e.type) {
     case 'cursor':
-      return { ...ui, cursor: e.id, zone: e.zone ?? ui.zone }
+      return { ...ui, cursor: e.id, zone: e.zone ?? ui.zone, draft: null }
     case 'face':
       return { ...ui, face: e.face, zone: e.face }
     case 'zone':
@@ -127,7 +138,7 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
       return { ...ui, cwd: e.id }
     case 'open':
-      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null }
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
     case 'fold': {
       const has = ui.folded.includes(e.id)
       if (has === e.folded) return ui
@@ -153,11 +164,16 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return !e.ids.length && !ui.marks.length ? ui : { ...ui, marks: e.ids }
     case 'clip':
       return { ...ui, clip: e.clip }
+    case 'draft':
+      // The keys leave the task card with it; the prompt line keeps them (a command named the draft).
+      return e.id == null ? { ...ui, draft: null } : { ...ui, draft: e.id, cursor: null, open: null, zone: ui.zone === 'drawer' ? ui.face : ui.zone }
+    case 'filing':
+      return { ...ui, filing: e.id }
     case 'sheet':
       // Nothing stays open beneath it with its keys blocked.
-      return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
+      return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, filing: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
     case 'reset':
-      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], zone: ui.face }
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], draft: null, filing: null, zone: ui.face }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':
@@ -168,7 +184,7 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
 function escape(ui: Ui): Ui {
   if (ui.confirm || ui.menu) return { ...ui, confirm: null, menu: null }
   if (ui.edit) return { ...ui, edit: null }
-  if (ui.picker != null) return { ...ui, picker: null }
+  if (ui.picker != null || ui.filing != null) return { ...ui, picker: null, filing: null }
   if (ui.open != null || ui.sheet) return { ...ui, open: null, sheet: null, zone: ui.face }
   if (ui.marks.length) return { ...ui, marks: [] }
   if (ui.line) return { ...ui, line: '' }
@@ -205,5 +221,8 @@ function settle(ui: Ui, doc: Doc): Ui {
   if (folded.length !== ui.folded.length) drop('folded', folded)
   const marks = ui.marks.filter(has)
   if (marks.length !== ui.marks.length) drop('marks', marks)
+  const note = (id: string) => doc.notes.some((n) => n.id === id)
+  if (ui.draft != null && !note(ui.draft)) drop('draft', null)
+  if (ui.filing != null && !note(ui.filing)) drop('filing', null)
   return changed ? next : ui
 }

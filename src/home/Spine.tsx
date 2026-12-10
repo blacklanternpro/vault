@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react'
+import { isDraft } from '../model/draft'
 import { useVault, type Vault } from './useVault'
 
 /*
@@ -7,7 +8,8 @@ import { useVault, type Vault } from './useVault'
  * dusted; at the foot, the keys sheet, settings (the cog) and the old board.
  * An icon is white while its place is active: dusted from the state; find,
  * inbox and tonight from where focus sits (home.css, :has()); the cog while
- * the settings sheet is open (sheet.css).
+ * the settings sheet is open (sheet.css). The inbox carries a dot while a
+ * draft waits there.
  */
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -21,13 +23,13 @@ function toPlace(place: 'inbox' | 'tonight') {
   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="dir"] [data-place="${place}"]`)?.focus())
 }
 
-/** The spine reads one thing from the state (`dusted`): it is drawn again only when that changes. */
+/** The spine reads two things (`dusted`, whether a draft waits): it is drawn again only when one changes. */
 export function Spine() {
-  const { ui, run, exec, send } = useVault()
-  return <Icons dusted={ui.dusted} run={run} exec={exec} send={send} />
+  const { doc, ui, run, exec, send } = useVault()
+  return <Icons dusted={ui.dusted} waiting={doc.notes.some(isDraft)} run={run} exec={exec} send={send} />
 }
 
-const Icons = memo(function Icons({ dusted, run, exec, send }: { dusted: boolean } & Pick<Vault, 'run' | 'exec' | 'send'>) {
+const Icons = memo(function Icons({ dusted, waiting, run, exec, send }: { dusted: boolean; waiting: boolean } & Pick<Vault, 'run' | 'exec' | 'send'>) {
   const openTree = () => send({ type: 'face', face: 'tree' })
   return (
     <nav className="spine" data-testid="spine" aria-label="Main">
@@ -56,7 +58,7 @@ const Icons = memo(function Icons({ dusted, run, exec, send }: { dusted: boolean
         data-to="inbox"
         aria-label="Go to the inbox"
         onClick={() => {
-          openTree()
+          run('jump-inbox')
           toPlace('inbox')
         }}
       >
@@ -64,6 +66,7 @@ const Icons = memo(function Icons({ dusted, run, exec, send }: { dusted: boolean
           <path d="M3 11.5 5 4.5h10l2 7v4H3z" />
           <path d="M3 11.5h4l1 2h4l1-2h4" />
         </Icon>
+        {waiting && <span className="spine-dot" aria-hidden="true" />}
       </button>
       <button
         type="button"

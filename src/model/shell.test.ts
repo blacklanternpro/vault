@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { byId, childrenOf, depthOf, reparentNode, sanitizeDoc, updateNode } from './doc'
+import { addNode, byId, childrenOf, depthOf, reparentNode, sanitizeDoc, updateNode } from './doc'
+import { addDraft, parseTree } from './draft'
 import { seedDoc } from './seed'
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
@@ -533,7 +534,7 @@ describe('lines that name no row: the registry action to run', () => {
   })
   it('each has its help line, after the home lines', () => {
     const lines = HOME_HELP.split('\n')
-    expect(lines).toContain('export             write the board to a file')
+    expect(lines).toContain('export             write the board to a file · export --tree [path] copies it as a tree')
     expect(lines).toContain('import             read a board file; yours goes to snapshots first')
     expect(lines).toContain('settings           export, import, snapshots, wire')
     expect(lines.indexOf('settings           export, import, snapshots, wire')).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
@@ -601,6 +602,66 @@ describe('yank and put', () => {
     expect(runShell('yank nav', top()).code).toBe(127)
     expect(runShell('put brand/', top()).code).toBe(127)
     expect(HELP).not.toMatch(/yank|put dest/)
+  })
+})
+
+describe('paste, drafts in inbox/, export --tree', () => {
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  it('the brief’s calls', () => {
+    expect(home('mv inbox/site brand/', d.doc).call).toEqual({ verb: 'file-draft', draft: d.id, dest: 9 })
+    expect(home('rm inbox/si', d.doc).call).toEqual({ verb: 'discard-draft', draft: d.id })
+    expect(home('export --tree brand').call).toEqual({ verb: 'export-tree', row: 9 })
+    expect(home('export --tree').call).toEqual({ verb: 'export-tree', row: null })
+    expect(home('paste').call).toEqual({ verb: 'do', action: 'paste-tree' })
+    expect(home('cd inbox/').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+  })
+  it('export --tree with no path is the working folder; a path that names nothing is refused, so it stays a search', () => {
+    expect(go('export --tree', seedDoc(), 1).call).toEqual({ verb: 'export-tree', row: 1 })
+    expect(go('export --tree nav').call).toEqual({ verb: 'export-tree', row: 8 })
+    expect(go('export --tree homepage/site').call).toEqual({ verb: 'export-tree', row: 2 })
+    expect(go('export --tree /', seedDoc(), 1).call).toEqual({ verb: 'export-tree', row: null })
+    for (const l of ['export --tree zzz', 'export --tree brand homepage', 'export brand --tree', 'export --trees', 'export report']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('export brand --tree').text).toBe('export takes no words')
+    expect(home('export --tree brand').select).toBeUndefined()
+  })
+  it('paste takes no words', () => {
+    expect(home('paste the list')).toMatchObject({ ok: false, code: 1, text: 'paste takes no words' })
+    expect(home('paste the list').call).toBeUndefined()
+  })
+  it('cd inbox goes to the drafts, unless a real folder has that name', () => {
+    expect(home('cd inbox').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+    expect(home('cd ~/inbox').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+    const real = addNode(seedDoc(), { parent: null, title: 'inbox' })
+    expect(home('cd inbox', real.doc)).toMatchObject({ ok: true, cwd: real.id })
+    expect(home('cd inbox', real.doc).call).toBeUndefined()
+  })
+  it('mv inbox/NAME and rm inbox/NAME name a draft only when the path names no real row; several are refused', () => {
+    expect(home('mv inbox/si /', d.doc).call).toEqual({ verb: 'file-draft', draft: d.id, dest: null })
+    expect(home('rm -r inbox/site/', d.doc).call).toEqual({ verb: 'discard-draft', draft: d.id })
+    const two = addDraft(d.doc, parseTree('sales/\n  DECK\n  PRICING')!)
+    expect(home('rm inbox/s', two.doc)).toMatchObject({ ok: false, code: 1, text: 'which one? site, sales' })
+    expect(home('rm inbox/s', two.doc).call).toBeUndefined()
+    expect(home('mv inbox/sa brand/', two.doc).call).toEqual({ verb: 'file-draft', draft: two.id, dest: 9 })
+    expect(home('rm inbox/zzz', two.doc)).toMatchObject({ ok: false, code: 1 })
+    expect(home('mv inbox/site zzz/', d.doc)).toMatchObject({ ok: false, code: 1 })
+    // A real folder called inbox with a row by that name: the row, as always.
+    const folder = addNode(d.doc, { parent: null, title: 'inbox' })
+    const real = addNode(folder.doc, { parent: folder.id, title: 'site' })
+    expect(home('rm inbox/site', real.doc).call).toEqual({ verb: 'rm', row: real.id })
+  })
+  it('have their help lines, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    const paste = "paste              the clipboard's list becomes a draft in inbox/"
+    const exp = 'export             write the board to a file · export --tree [path] copies it as a tree'
+    expect(lines).toContain(paste)
+    expect(lines).toContain(exp)
+    expect(lines.indexOf(paste)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man paste').text).toBe(paste)
+    expect(runShell('paste', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/paste|--tree/)
   })
 })
 

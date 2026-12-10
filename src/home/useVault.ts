@@ -134,6 +134,15 @@ function copy(text: string): Promise<boolean> {
 /** VOICE `not-copied`: the browser refused the clipboard; a Cowork link is still followed. */
 const NOT_COPIED: Say = { text: 'not copied: this browser refused the clipboard.', code: 1 }
 
+/** Reads the clipboard's text; rejects when the browser will not give it. */
+function readClipboard(): Promise<string> {
+  const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+  return clip?.readText ? clip.readText() : Promise.reject(new Error('no clipboard'))
+}
+
+/** VOICE `no-paste`: `paste` (the command, the menu) could not read the clipboard; Ctrl+V still can. */
+const NO_PASTE: Say = { text: 'no clipboard access. press ctrl+v instead', code: 1 }
+
 /**
  * The same board, the last-seen stamp aside: leaving the tab stamps it (an
  * amend, not an edit), and that must not stop the offered `undo` working.
@@ -388,9 +397,13 @@ export function useVaultSession(): Vault {
     [send],
   )
 
+  /** `paste` read the clipboard: what it holds goes to paste-tree, through `run` (set below, once it exists). */
+  const pasted = useRef<(text: string) => void>(() => {})
+
   const apply = useCallback(
     (out: Outcome) => {
       if (out.history) back(out.history)
+      if (out.paste) readClipboard().then((text) => pasted.current(text), () => send({ type: 'say', say: NO_PASTE }))
       const changed = out.swap ? swap(out.doc) : put(out.doc)
       out.ui?.forEach(send)
       if (out.wire) {
@@ -419,6 +432,9 @@ export function useVaultSession(): Vault {
     },
     [apply, ctx],
   )
+  useEffect(() => {
+    pasted.current = (text) => run('paste-tree', { text })
+  }, [run])
 
   const exec = useCallback(
     (line: string) => {

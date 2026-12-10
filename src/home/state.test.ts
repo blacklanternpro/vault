@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clipOf } from '../model/clip'
-import { removeNode } from '../model/doc'
+import { removeNode, removeNote } from '../model/doc'
+import { addDraft, parseTree } from '../model/draft'
 import { seedDoc } from '../model/seed'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
 
@@ -28,6 +29,8 @@ describe('INITIAL_UI', () => {
       offer: null,
       marks: [],
       clip: null,
+      draft: null,
+      filing: null,
     })
   })
 })
@@ -116,6 +119,36 @@ describe('the clip', () => {
     expect(held.clip).toBe(clip)
     expect(run(held, { type: 'escape' }, { type: 'settle', doc: removeNode(seedDoc(), 8) }).clip).toBe(clip)
     expect(reduce(held, { type: 'clip', clip: null }).clip).toBeNull()
+  })
+})
+
+describe('drafts and filing', () => {
+  // `d` is a board with one draft note; its id is what the keys are on.
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  it('draft with an id sets it and nulls the cursor; the keys go to the open side, the task card closes', () => {
+    const ui = run(INITIAL_UI, { type: 'face', face: 'tree' }, { type: 'open', id: 8 }, { type: 'draft', id: d.id })
+    expect(ui).toMatchObject({ draft: d.id, cursor: null, open: null, zone: 'tree' })
+    expect(reduce(ui, { type: 'draft', id: null })).toMatchObject({ draft: null, cursor: null })
+  })
+  it('any cursor event nulls the draft; so does opening a task card', () => {
+    const on = reduce(INITIAL_UI, { type: 'draft', id: d.id })
+    expect(reduce(on, { type: 'cursor', id: 8 })).toMatchObject({ draft: null, cursor: 8 })
+    expect(reduce(on, { type: 'cursor', id: null }).draft).toBeNull()
+    expect(reduce(on, { type: 'open', id: 8 })).toMatchObject({ draft: null, open: 8 })
+    expect(reduce(on, { type: 'open', id: null }).draft).toBe(d.id)
+  })
+  it('filing is a picker level for escape; a sheet closes it', () => {
+    const filing = run(INITIAL_UI, { type: 'draft', id: d.id }, { type: 'filing', id: d.id }, { type: 'line', text: 'hero' })
+    expect(filing.filing).toBe(d.id)
+    expect(reduce(filing, { type: 'escape' })).toMatchObject({ filing: null, draft: d.id, line: 'hero' })
+    expect(reduce({ ...filing, edit: { kind: 'rename', id: 8 } }, { type: 'escape' })).toMatchObject({ filing: d.id, edit: null })
+    expect(reduce(filing, { type: 'sheet', sheet: { kind: 'settings' } }).filing).toBeNull()
+  })
+  it('settle drops a draft or filing whose note went; reset drops both', () => {
+    const ui = run(INITIAL_UI, { type: 'draft', id: d.id }, { type: 'filing', id: d.id })
+    expect(reduce(ui, { type: 'settle', doc: d.doc })).toBe(ui)
+    expect(reduce(ui, { type: 'settle', doc: removeNote(d.doc, d.id) })).toMatchObject({ draft: null, filing: null })
+    expect(reduce(ui, { type: 'reset' })).toMatchObject({ draft: null, filing: null })
   })
 })
 

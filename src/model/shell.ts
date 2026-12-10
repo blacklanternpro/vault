@@ -1,6 +1,7 @@
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
 import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
+import { draftsOf } from './draft'
 import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 
 /*
@@ -19,7 +20,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -98,6 +99,12 @@ export type ShellCall =
   | { verb: 'yank'; row: number }
   /** `put DEST/`: the copies yanked, inside that row, last. */
   | { verb: 'put'; dest: number }
+  /** `mv inbox/NAME DEST/`: the draft (a note id) filed into DEST; null makes it a folder of its own. */
+  | { verb: 'file-draft'; draft: string; dest: number | null }
+  /** `rm inbox/NAME`: the draft dropped. */
+  | { verb: 'discard-draft'; draft: string }
+  /** `export --tree [PATH]`: the row as tree text on the clipboard; null, the whole board. */
+  | { verb: 'export-tree'; row: number | null }
   | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
   /** A line that names no row: the registry action to run, with its text when it takes one. */
   | { verb: 'do'; action: string; text?: string }
@@ -373,13 +380,14 @@ export const HOME_HELP = [
   'fold path          fold a folder · unfold path opens it',
   'grep WORD          filter the tree to rows that hold WORD',
   'close · pivot · undo · redo',
-  'export             write the board to a file',
+  'export             write the board to a file · export --tree [path] copies it as a tree',
   'import             read a board file; yours goes to snapshots first',
   'settings           export, import, snapshots, wire',
   'snapshots          list them · restore N puts the Nth back',
   'wire on            sync with the PC helper · wire off · wire status',
   'mark path          mark or unmark a row; an action on a marked row acts on them all',
   'yank path          copy a row and what is in it · put dest/ pastes the copies',
+  "paste              the clipboard's list becomes a draft in inbox/",
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -442,7 +450,7 @@ function exec(line: string, ctx: ShellContext): Out {
     return hit
   }
   /** Home: the change goes back as a call, for the registry to make; the row it names gets the cursor. */
-  const calls = (call: ShellCall): Out => ({ ok: true, text: '', call, ...('row' in call && call.verb !== 'rm' && { select: call.row }) })
+  const calls = (call: ShellCall): Out => ({ ok: true, text: '', call, ...('row' in call && call.verb !== 'rm' && call.verb !== 'export-tree' && { select: call.row }) })
   const toLane = (path: string, lane: Lane): Out => {
     const hit = row(path, 'st')
     if (!hit.ok) return fail(hit.error)
@@ -460,6 +468,22 @@ function exec(line: string, ctx: ShellContext): Out {
     const hit = row(t.path, word)
     if (!hit.ok) return fail(hit.error)
     return calls({ verb, row: hit.node.id, text: t.text })
+  }
+  /**
+   * Home: `inbox/NAME` names a draft when the path names no real row: the one
+   * whose name NAME starts (letters and digits, any case; an exact name wins).
+   * Null when it is not such a path or no draft fits; several are refused.
+   */
+  const draftAt = (path: string): { ok: true; id: string } | { ok: false; error: string } | null => {
+    const at = /^(?:~\/|\/)?inbox\/(.*?)\/*$/i.exec(path.trim())
+    const want = at ? fold(at[1]) : ''
+    if (!home || !want || find(path).ok) return null
+    const all = draftsOf(doc)
+    const exact = all.filter((d) => fold(d.draft.name) === want)
+    const fits = exact.length ? exact : all.filter((d) => fold(d.draft.name).startsWith(want))
+    if (fits.length === 1) return { ok: true, id: fits[0].id }
+    if (fits.length > 1) return { ok: false, error: `which one? ${fits.map((d) => d.draft.name).join(', ')}` }
+    return null
   }
   const setDate = (verb: 'due' | 'defer'): Out => {
     const t = pathAndText(`${word} path DATE — or ${word} path - to clear`)
@@ -552,9 +576,16 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'import':
     case 'settings':
     case 'snapshots':
-      // They take no words. Refused, a search that starts with one (`import contacts`) stays a search.
+    case 'paste':
+      // `export --tree [PATH]`: the row, else the working folder, else the whole board. A path that names nothing is refused, so it stays a search.
+      if (word === 'export' && args[0]?.toLowerCase() === '--tree') {
+        const hit = args.length > 1 ? find(args.slice(1).join(' ')) : { ok: true as const, node: cwd == null ? null : (byId(doc, cwd) ?? null) }
+        if (!hit.ok) return fail(hit.error)
+        return calls({ verb: 'export-tree', row: hit.node ? hit.node.id : null })
+      }
+      // Else they take no words. Refused, a search that starts with one (`import contacts`) stays a search.
       if (args.length) return fail(`${word} takes no words`)
-      return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word })
+      return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word === 'paste' ? 'paste-tree' : word })
     case 'restore':
       // `restore mine` answers the bridge's offer; else one whole number, else refused: `restore the old hero` stays a search.
       if (args.length === 1 && args[0].toLowerCase() === 'mine') return calls({ verb: 'do', action: 'restore-mine' })
@@ -600,6 +631,8 @@ function exec(line: string, ctx: ShellContext): Out {
       return { ok: true, text: listing(doc, hit.node ? hit.node.id : null) }
     }
     case 'cd': {
+      // `cd inbox/`: the drafts, unless a real folder has that name.
+      if (home && /^(?:~\/|\/)?inbox\/?$/i.test(rest.trim()) && !childrenOf(doc, null).some((f) => fold(f.title) === 'inbox')) return calls({ verb: 'do', action: 'jump-inbox' })
       const hit = node(rest || '/')
       if (!hit.ok) return fail(hit.error)
       const target = hit.node ? projectOf(doc, hit.node.id) ?? null : null
@@ -646,6 +679,13 @@ function exec(line: string, ctx: ShellContext): Out {
       }
       const destWord = args[args.length - 1]
       const path = args.slice(0, -1).join(' ')
+      const draft = draftAt(path)
+      if (draft) {
+        if (!draft.ok) return fail(draft.error)
+        const to = node(destWord)
+        if (!to.ok) return fail(to.error)
+        return calls({ verb: 'file-draft', draft: draft.id, dest: to.node ? to.node.id : null })
+      }
       if (home && !destWord.includes('/') && !['.', '..'].includes(destWord)) {
         const lane = laneFrom(destWord.replace(/^\.(?=dusted$)/i, ''))
         const exact = resolvePath(doc, cwd, destWord)
@@ -681,6 +721,8 @@ function exec(line: string, ctx: ShellContext): Out {
       const recursive = args.includes('-r') || args.includes('-rf')
       const path = args.filter((a) => a !== '-r' && a !== '-rf').join(' ')
       if (!path.trim()) return fail('rm what? rm [-r] path')
+      const draft = draftAt(path)
+      if (draft) return draft.ok ? calls({ verb: 'discard-draft', draft: draft.id }) : fail(draft.error)
       const hit = need(path, 'something to delete')
       if (!hit.ok) return fail(hit.error)
       const inside = subtreeIds(doc, hit.node.id).length - 1

@@ -1,6 +1,6 @@
 import { memo, useRef, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
-import { draggedId, endDrag, startDrag } from './drag'
+import { draggedDraft, draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
 import type { Vault } from './useVault'
@@ -180,6 +180,14 @@ export const Row = memo(function Row(p: RowProps) {
         endDrag()
       }}
       onDragOver={(e) => {
+        // A draft from inbox/ files only onto a folder.
+        if (draggedDraft(e) != null) {
+          if (p.kind !== 'folder') return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          e.currentTarget.setAttribute('data-over', 'in')
+          return
+        }
         const dragged = draggedId(e)
         if (dragged == null || dragged === p.id) return
         // A folder dropped on a task or subtask would nest the whole folder: no drop there.
@@ -190,6 +198,14 @@ export const Row = memo(function Row(p: RowProps) {
       }}
       onDragLeave={(e) => e.currentTarget.removeAttribute('data-over')}
       onDrop={(e) => {
+        const draft = draggedDraft(e)
+        if (draft != null) {
+          e.currentTarget.removeAttribute('data-over')
+          endDrag()
+          if (p.kind !== 'folder') return
+          e.preventDefault()
+          return run('file-draft', { text: draft, parent: p.id })
+        }
         const dragged = draggedId(e)
         const zone = e.currentTarget.getAttribute('data-over') as 'in' | 'above' | 'below' | null
         e.currentTarget.removeAttribute('data-over')

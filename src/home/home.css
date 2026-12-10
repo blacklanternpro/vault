@@ -105,7 +105,19 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
   transition: color 0.15s, background 0.15s;
+}
+
+/* A draft waits in inbox/. */
+.spine-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .home .spine-btn:hover,
