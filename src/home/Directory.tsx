@@ -1,0 +1,345 @@
+import { memo, useEffect, useMemo, type ReactNode } from 'react'
+import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
+import { dueWord } from '../model/dates'
+import { pathTo } from '../model/nest'
+import type { Doc, Lane, Node } from '../model/types'
+import { dateOf } from '../shell/time'
+import { draggedId, endDrag } from './drag'
+import { Field, Row, type Acts, type RowKind, type Tone } from './Row'
+import type { Ui } from './state'
+import { useVault } from './useVault'
+import './directory.css'
+
+/*
+ * The directory: a printed unix `tree` drawn sideways, one column per level
+ * (~/, folders, tasks, subtasks), thin stems, the path to the cursor drawn
+ * heavier. It is also the editor: every line takes the keys, the mouse and
+ * drops, and new or renamed lines are typed in place. Tucked beside the board
+ * it keeps folders and task names; the subtasks fold away.
+ */
+
+const STATUS: Partial<Record<Lane, [string, Tone]>> = {
+  pending: ['pending', 'quiet'],
+  rnd: ['r&d', 'rnd'],
+  active: ['active', 'active'],
+  done: ['done', 'quiet'],
+  dusted: ['dusted', 'quiet'],
+}
+
+/** Everything one line needs, as primitives. */
+type Shape = { t: Tree; node: Node; kind: RowKind }
+
+type Tree = {
+  acts: Acts
+  doc: Doc
+  ui: Ui
+  now: Date
+  today: string
+  q: string
+  /** While filtering: the hits and their ancestors. */
+  keep: Set<number> | null
+  /** The cursor's path, from its folder down to the cursor. */
+  path: Set<number>
+  folded: Set<number>
+}
+
+function shownKids(t: Tree, parent: number | null): Node[] {
+  return childrenOf(t.doc, parent).filter((n) => (t.ui.dusted || n.status !== 'dusted') && (!t.keep || t.keep.has(n.id)))
+}
+
+function rowOf({ t, node, kind }: Shape) {
+  const { doc, ui, now, today } = t
+  const parts: string[] = []
+  let late = ''
+  const card = kind !== 'folder' && isCard(doc, node)
+  const done = node.status === 'done'
+  if (kind !== 'folder') {
+    const prog = progressOf(doc, node.id)
+    if (card && prog.total) parts.push(`${prog.done}/${prog.total}`)
+    if (node.due && !done) {
+      if (daysUntil(node.due, now) < 0) late = dueWord(node.due, now)
+      else parts.push(`!${dueWord(node.due, now)}`)
+    }
+    if (node.urgent) parts.push('^')
+    if (node.start && isWaiting(node, today)) parts.push(`waits till ${dueWord(node.start, now)}`)
+  }
+  const status = card && node.status !== 'none' ? STATUS[node.status] : undefined
+  const edit = ui.edit
+  const editing =
+    edit?.kind === 'rename' && edit.id === node.id
+      ? 'rename'
+      : edit?.kind === 'field' && edit.id === node.id && ui.open !== node.id && edit.field !== 'body' && edit.field !== 'prompt'
+        ? edit.field
+        : ''
+  return (
+    <Row
+      acts={t.acts}
+      id={node.id}
+      kind={kind}
+      title={node.title}
+      q={t.q && node.title.toLowerCase().includes(t.q.toLowerCase()) ? t.q : ''}
+      cursor={ui.cursor === node.id}
+      box={kind === 'sub' && !card ? (done ? '[x]' : '[ ]') : ''}
+      status={status?.[0] ?? ''}
+      tone={status?.[1] ?? 'quiet'}
+      meta={parts.join(' ')}
+      late={late}
+      claude={node.by === 'claude'}
+      done={done}
+      edit={editing}
+    />
+  )
+}
+
+/** A new line being typed: a folder, a task in a folder, or a subtask in a task. */
+function NewLine({ acts, parent, before, lane, doc }: { acts: Acts; parent: number | null; before: number | null; lane?: Lane; doc: Doc }) {
+  const where = parent == null ? 'new-folder' : kindOf(doc, parent) === 'project' ? 'new-task' : 'new-subtask'
+  return (
+    <Field
+      acts={acts}
+      label={parent == null ? 'New folder name' : 'New row'}
+      onEnter={(text) => acts.run(where, parent == null ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
+    />
+  )
+}
+
+/** The `.c` item classes: first, last, before the cursor's branch, on it. */
+const itemCls = (i: number, n: number, on: number, extra = '') =>
+  'dr-c' + (i === 0 ? ' f' : '') + (i === n - 1 ? ' l' : '') + (on >= 0 && i < on ? ' pv' : '') + (i === on ? ' on' : '') + extra
+
+/**
+ * The new line being typed under `parent`, when the directory draws it. A lane
+ * add on the open board is the board's to draw; a new subtask while tucked
+ * waits for the directory to open (Directory flips the face).
+ */
+function editUnder(t: Tree, parent: number, level: number) {
+  const edit = t.ui.edit
+  if (edit?.kind !== 'new' || edit.parent !== parent) return null
+  if (t.ui.face === 'board' && (edit.lane || level >= 3)) return null
+  return edit
+}
+
+/** The `_` ghost: at the end of every folder's branch; under a task only while the cursor is on it or inside it. */
+const ghostUnder = (t: Tree, parent: number, level: number) => !t.keep && (level === 2 || (level === 3 && t.path.has(parent)))
+
+/** Children of `parent`, with the new line being typed and the `_` ghost at the end. */
+function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: number; level: number }) {
+  const kids = shownKids(t, parent)
+  const edit = editUnder(t, parent, level)
+  const items: Array<{ key: string; on: boolean; claude?: boolean; body: ReactNode }> = kids.map((n) => ({
+    key: String(n.id),
+    on: t.path.has(n.id),
+    body: <Item t={t} run={run} node={n} level={level} />,
+  }))
+  const typing = edit && { key: 'new', on: false, body: <NewLine acts={t.acts} parent={parent} before={edit.before} lane={edit.lane} doc={t.doc} /> }
+  const at = edit?.before != null ? items.findIndex((x) => x.key === String(edit.before)) : -1
+  if (typing && at >= 0) items.splice(at, 0, typing)
+  else if (typing) items.push(typing)
+  else if (ghostUnder(t, parent, level))
+    items.push({
+      key: 'ghost',
+      on: false,
+      body: (
+        <button type="button" className="dr-ghost live" data-testid={`ghost-${parent}`} aria-label="New row" onClick={() => run(level === 2 ? 'new-task' : 'new-subtask', { parent })}>
+          _
+        </button>
+      ),
+    })
+  const on = items.findIndex((x) => x.on)
+  return (
+    <>
+      {items.map((x, i) => (
+        <div key={x.key} className={itemCls(i, items.length, on)}>
+          {x.body}
+        </div>
+      ))}
+    </>
+  )
+}
+
+type ItemProps = { t: Tree; run: Acts['run']; node: Node; level: number }
+
+/**
+ * Does a line (and everything under it) draw the same from `a` as from `b`?
+ * Only what the line reads: a cursor move repaints the old and new paths, a
+ * swap repaints nothing (unless a line is being typed), so neither walks
+ * 1,000 rows.
+ */
+function sameItem(a: ItemProps, b: ItemProps): boolean {
+  const [x, y] = [a.t, b.t]
+  if (a.node !== b.node || a.level !== b.level || a.run !== b.run) return false
+  if (x.doc !== y.doc || x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
+  const [u, v] = [x.ui, y.ui]
+  if (u.dusted !== v.dusted || u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face)) return false
+  const id = a.node.id
+  return x.path === y.path || (!x.path.has(id) && !y.path.has(id))
+}
+
+/** One folder, task or subtask: its line, and its branch when it has one. */
+const Item = memo(function Item({ t, run, node, level }: ItemProps) {
+  const kind: RowKind = level === 1 ? 'folder' : level === 2 ? 'task' : 'sub'
+  const line = rowOf({ t, node, kind })
+  const open = !t.folded.has(node.id)
+  // A line with nothing under it (no children, no ghost, nothing being typed) draws no stem.
+  const branchy =
+    open &&
+    (level === 1 ? !t.keep || shownKids(t, node.id).length > 0 : shownKids(t, node.id).length > 0 || ghostUnder(t, node.id, level + 1) || editUnder(t, node.id, level + 1) !== null)
+  if (!branchy) {
+    return (
+      <div className={'dr-nd' + (node.by === 'claude' ? ' dr-bl' : '')} data-node={node.id}>
+        <span className={`dr-hd dr-w${Math.min(level, 3)} ns`}>{line}</span>
+      </div>
+    )
+  }
+  const branch = <Branch t={t} run={run} parent={node.id} level={level + 1} />
+  return (
+    <div className={'dr-nd' + (node.by === 'claude' ? ' dr-bl' : '')} data-node={node.id}>
+      <span className={`dr-hd dr-w${Math.min(level, 3)}` + (t.path.has(node.id) && t.ui.cursor !== node.id ? ' on' : '')}>
+        {line}
+        <i />
+      </span>
+      <div className="dr-kids">
+        {level >= 2 ? (
+          <div className="dr-fold">
+            <div>{branch}</div>
+          </div>
+        ) : (
+          branch
+        )}
+      </div>
+    </div>
+  )
+}, sameItem)
+
+/** Drops on `tonight/` put the row's card on the shelf. */
+const tonightDrop = (run: Acts['run'], ctx: Acts['ctx']) => ({
+  onDragOver: (e: React.DragEvent<HTMLElement>) => {
+    if (draggedId(e) == null) return
+    e.preventDefault()
+    e.currentTarget.setAttribute('data-over', 'in')
+  },
+  onDragLeave: (e: React.DragEvent<HTMLElement>) => e.currentTarget.removeAttribute('data-over'),
+  onDrop: (e: React.DragEvent<HTMLElement>) => {
+    e.currentTarget.removeAttribute('data-over')
+    const id = draggedId(e)
+    endDrag()
+    if (id == null) return
+    e.preventDefault()
+    const card = byId(ctx().doc, id)
+    if (card && !card.tonight) run('tonight', { id })
+  },
+})
+
+export function Directory() {
+  const { doc, ui, today, run, send, ctx, reading } = useVault()
+  const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
+
+  // Subtasks live in the folded column: a new one started while tucked opens the directory first.
+  const edit = ui.edit
+  const subtaskWhileTucked = ui.face === 'board' && edit?.kind === 'new' && edit.parent != null && !edit.lane && kindOf(doc, edit.parent) !== 'project'
+  useEffect(() => {
+    if (subtaskWhileTucked) send({ type: 'face', face: 'tree' })
+  }, [subtaskWhileTucked, send])
+
+  // The prompt line filters the tree unless what is typed is a command.
+  const q = useMemo(() => {
+    const line = ui.line.trim()
+    if (!line) return ''
+    return reading.kind === 'filter' || reading.kind === 'create' ? line : ''
+  }, [reading, ui.line])
+  const keep = useMemo(() => (q ? searchPaths(doc, q) : null), [doc, q])
+  const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
+  const folded = useMemo(() => new Set(ui.folded), [ui.folded])
+
+  const t: Tree = { acts, doc, ui, now: dateOf(today), today, q, keep, path, folded }
+  const folders = shownKids(t, null)
+  const picks = q ? [] : tonightOf(doc)
+  const special = !q
+  const roots = (special ? 2 : 0) + folders.length
+  const onFolder = folders.findIndex((f) => path.has(f.id))
+  const on = onFolder >= 0 ? onFolder + (special ? 2 : 0) : -1
+  const newFolder = ui.edit?.kind === 'new' && ui.edit.parent === null
+
+  return (
+    <section
+      className="dir"
+      data-testid="dir"
+      aria-label="Directory"
+      onContextMenu={(e) => {
+        // A row draws its own menu; empty ground gets the ground's (new folder, the keys).
+        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-testid^="row-"]'))) return
+        e.preventDefault()
+        send({ type: 'menu', menu: { id: null, x: e.clientX, y: e.clientY } })
+      }}
+    >
+        <div className="dr-sh">directory</div>
+        <div className="dr-tree">
+          <div className="dr-nd">
+            <span className={'dr-hd dr-w0' + (path.size ? ' on' : '')}>
+              <button type="button" className="dr-name dr-fb dr-top live" onClick={() => run('focus-project', { id: null })}>
+                ~/
+              </button>
+              <i />
+            </span>
+            <div className="dr-kids">
+              {special && (
+                <div className={itemCls(0, roots, on, ' g')}>
+                  <div className="dr-nd">
+                    <span className="dr-hd dr-w1" {...tonightDrop(run, ctx)}>
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="tonight">
+                        tonight/
+                      </button>
+                      <i />
+                    </span>
+                    <div className="dr-kids">
+                      {picks.length ? (
+                        picks.map((n, i) => (
+                          <div key={n.id} className={itemCls(i, picks.length, -1, n.status === 'done' ? ' dn' : '')}>
+                            <button type="button" className="dr-name live" data-tonight={n.id} title={n.title} onClick={() => run('cursor-move', { id: n.id })}>
+                              {n.title} <em className="dr-meta">→ {projectOf(doc, n.id)?.title}/</em>
+                            </button>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="dr-c f l dr-quiet">nothing on tonight</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {special && (
+                <div className={itemCls(1, roots, on, ' g')}>
+                  <div className="dr-nd">
+                    <span className="dr-hd dr-w1">
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox">
+                        inbox/
+                      </button>
+                      <i />
+                    </span>
+                    <div className="dr-kids">
+                      <div className="dr-c f l dr-quiet">nothing waiting</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {folders.map((f, i) => (
+                <div key={f.id} className={itemCls(i + (special ? 2 : 0), roots, on, ' g')}>
+                  <Item t={t} run={run} node={f} level={1} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="dr-foot">
+            {newFolder ? (
+              <NewLine acts={acts} parent={null} before={ui.edit?.kind === 'new' ? ui.edit.before : null} doc={doc} />
+            ) : (
+              <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')}>
+                + new folder
+              </button>
+            )}
+          </div>
+        </div>
+      <button type="button" className="ground" aria-label="Open the directory" onClick={() => send({ type: 'face', face: 'tree' })} />
+    </section>
+  )
+}

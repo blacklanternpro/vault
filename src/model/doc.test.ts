@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   addNode,
+  claim,
+  DOC_SCHEMA,
+  isWaiting,
   addNote,
   boardCards,
   byId,
@@ -308,5 +311,53 @@ describe('night shift and handoff fields', () => {
     expect(staleCards(d, 14, now).map((n) => n.id)).toEqual([2])
     expect(daysUntil('2026-11-07', new Date(2026, 10, 2))).toBe(5)
     expect(daysUntil('2026-11-01', new Date(2026, 10, 2))).toBe(-1)
+  })
+})
+
+describe('start, prompt and by', () => {
+  const base = () => sanitizeDoc({ nodes: [{ id: 1, title: 'P', status: 'none', parent: null }] })
+
+  it('addNode stores due, next, start and by; an invalid start is dropped', () => {
+    const r = addNode(base(), { parent: 1, title: 't', due: '2026-12-12', next: 'call marty', start: '2026-12-11', by: 'claude' })
+    expect(byId(r.doc, r.id)).toMatchObject({ due: '2026-12-12', next: 'call marty', start: '2026-12-11', by: 'claude' })
+    const bad = addNode(base(), { parent: 1, title: 't', start: '12/11' })
+    expect(byId(bad.doc, bad.id)?.start).toBeUndefined()
+  })
+
+  it('updateNode clears start with an empty string and caps prompt at 20,000 characters', () => {
+    const r = addNode(base(), { parent: 1, title: 't', start: '2026-12-11' })
+    const cleared = updateNode(r.doc, r.id, { start: '' })
+    expect(byId(cleared, r.id)).not.toHaveProperty('start')
+    const long = updateNode(r.doc, r.id, { prompt: 'x'.repeat(30000) })
+    expect(byId(long, r.id)?.prompt).toHaveLength(20000)
+    expect(byId(updateNode(long, r.id, { prompt: '' }), r.id)).not.toHaveProperty('prompt')
+  })
+
+  it('claim removes by, and returns the identical doc when there is none', () => {
+    const r = addNode(base(), { parent: 1, title: 't', by: 'claude' })
+    const claimed = claim(r.doc, r.id)
+    expect(byId(claimed, r.id)).not.toHaveProperty('by')
+    expect(claim(claimed, r.id)).toBe(claimed)
+    expect(claim(claimed, 999)).toBe(claimed)
+  })
+
+  it('isWaiting is true only when start is later than today', () => {
+    const n = { id: 2, title: 't', status: 'pending', parent: 1 } as const
+    expect(isWaiting({ ...n, start: '2026-12-11' }, '2026-12-10')).toBe(true)
+    expect(isWaiting({ ...n, start: '2026-12-10' }, '2026-12-10')).toBe(false)
+    expect(isWaiting({ ...n }, '2026-12-10')).toBe(false)
+  })
+
+  it('DOC_SCHEMA is 2: the schema that keeps start, prompt and by', () => {
+    expect(DOC_SCHEMA).toBe(2)
+  })
+
+  it('sanitizeDoc keeps a valid start, prompt and by, and drops the rest', () => {
+    const good = sanitizeDoc({ nodes: [{ id: 1, title: 'a', status: 'none', parent: null, start: '2026-12-11', prompt: 'go', by: 'claude' }] })
+    expect(good.nodes[0]).toMatchObject({ start: '2026-12-11', prompt: 'go', by: 'claude' })
+    const bad = sanitizeDoc({ nodes: [{ id: 1, title: 'a', status: 'none', parent: null, start: 'soon', prompt: 5, by: 'jake' }] })
+    expect(bad.nodes[0]).not.toHaveProperty('start')
+    expect(bad.nodes[0]).not.toHaveProperty('prompt')
+    expect(bad.nodes[0]).not.toHaveProperty('by')
   })
 })

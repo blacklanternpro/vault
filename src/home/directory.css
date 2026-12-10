@@ -1,0 +1,318 @@
+/*
+ * The directory: a hard, thin-lined, all-mono unix tree drawn sideways.
+ * Values from the round-3 mock (.tr .nd .hd .c .pv .on .fold .tb .cur).
+ * Column widths open 52/132/318, tucked 0/96/150 (the plan's constraints).
+ * Speed gate (the plan's fallback 2): only the two panes animate the swap;
+ * the columns, stems and folds snap to their new widths, so 1,000 rows are
+ * not laid out again on every frame.
+ */
+
+.dir {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+}
+
+.dr-sh {
+  flex: none;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.dr-tree {
+  --l: var(--line);
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 26px;
+  white-space: nowrap;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/*
+ * Tucked, the tree sits over the pane's ground but lets every click that is
+ * not on a live name, handle or field fall through to it (which swaps). The
+ * folders' content-visibility makes stacking contexts, so a plain z-index on
+ * .live would not reach above the ground.
+ */
+[data-face='board'] .dr-tree {
+  position: relative;
+  z-index: 6;
+  pointer-events: none;
+}
+
+[data-face='board'] .dr-tree .live,
+.home[data-drag='1'] .dr-tree {
+  pointer-events: auto;
+}
+
+/* ----------------------------------------------------------- the nest */
+
+.dr-nd {
+  display: flex;
+  align-items: flex-start;
+}
+
+.dr-nd > .dr-kids {
+  flex: 1;
+  min-width: 0;
+}
+
+.dr-hd {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dr-hd > i {
+  flex: 1;
+  min-width: 8px;
+  margin-top: 12.5px;
+  border-top: 1.25px solid var(--l);
+}
+
+.dr-w0 { width: 52px; overflow: hidden; }
+/* Tucked, the first column is 0px wide: its ~/ is hidden, so it cannot take focus. */
+[data-face='board'] .dr-top { visibility: hidden; }
+.dr-w1 { width: 132px; }
+.dr-w2 { width: 318px; }
+.dr-w3 { width: 220px; }
+.dr-hd.ns { width: auto; flex: 0 1 auto; }
+
+[data-face='board'] .dr-w0 { width: 0; }
+[data-face='board'] .dr-w1 { width: 96px; }
+[data-face='board'] .dr-w2 { width: 150px; }
+[data-face='board'] .dr-w2 > i { opacity: 0; }
+[data-face='board'] .dr-hd.ns { width: auto; max-width: 150px; }
+
+/* Stems: each item hangs off its parent's vertical with a 13px tick. */
+.dr-c {
+  position: relative;
+  padding-left: 20px;
+}
+
+.dr-c.g { padding-bottom: 10px; }
+
+/* Speed gate (1,000 rows): a folder's branch off screen is neither laid out nor painted during the swap. */
+/* A branch paints only inside its own box, and its first row sits flush with the top, so the tree's focus ring is drawn inside the control: it can never be cut off. */
+.home .dr-tree :focus-visible { outline-offset: -2px; }
+.dr-c.g {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
+.dr-c::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12.5px;
+  width: 13px;
+  border-top: 1.25px solid var(--l);
+}
+
+.dr-c::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-left: 1.25px solid var(--l);
+}
+
+.dr-c.f::after { top: 12.5px; }
+.dr-c.l::after { bottom: auto; height: 13.5px; }
+.dr-c.f.l::after { display: none; }
+
+/* The path from ~/ to the cursor, 2px ink. */
+.dr-c.pv::after { border-left: 2px solid var(--night); }
+.dr-c.on::before,
+.dr-hd.on > i { border-top: 2px solid var(--night); }
+.dr-c.on::after {
+  border: 0;
+  width: 2px;
+  background:
+    linear-gradient(var(--night), var(--night)) 0 0 / 2px 13.5px no-repeat,
+    linear-gradient(var(--l), var(--l)) 0 13.5px / 1.25px 100% no-repeat;
+}
+.dr-c.on.f::after { background: linear-gradient(var(--l), var(--l)) 0 0 / 1.25px 100% no-repeat; }
+.dr-c.on.l::after { background: var(--night); }
+
+/* Subtasks fold out of their task; tucked, they fold away. */
+.dr-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.dr-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-face='board'] .dr-fold {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+/* Speed gate: folded away, the subtasks are kept but never styled or laid out (a filter letter stays cheap). */
+[data-face='board'] .dr-fold > div { content-visibility: hidden; }
+
+/* ---------------------------------------------------------- one line */
+
+.dr-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+  min-width: 0;
+  flex: 0 1 auto;
+  border-radius: 2px;
+}
+
+.dr-name,
+.dr-box,
+.dr-ghost,
+.dr-handle {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: left;
+  vertical-align: top;
+  border-radius: 2px;
+}
+
+/* Every pointer target is at least 24 by 24 (WCAG 2.2 target size); the 26px row keeps its rhythm. */
+.dr-box,
+.dr-ghost,
+.dr-handle {
+  min-width: 24px;
+  min-height: 26px;
+}
+
+.dr-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.dr-fb,
+.dr-row[data-kind='folder'] .dr-name { font-weight: 700; }
+
+.dr-name.dr-cur {
+  background: var(--night);
+  color: #ffffff;
+  padding: 0 6px;
+}
+
+/* The block reaches 6px left of the column, as in the mock. */
+.dr-row[data-cursor] { margin-left: -6px; }
+
+.dr-cc { color: #6ea4ff; }
+
+.dr-row[data-hot] .dr-name:not(.dr-cur) {
+  background: #dfe6f3;
+  box-shadow: 0 0 0 4px #dfe6f3;
+}
+
+/* Claude blue on the usual wash is 4.49:1; a lighter wash keeps it over 4.5. */
+.dr-bl .dr-row[data-hot] .dr-name:not(.dr-cur) {
+  background: #eef2fa;
+  box-shadow: 0 0 0 4px #eef2fa;
+}
+
+.dr-meta {
+  flex: none;
+  font-style: normal;
+  color: var(--quiet);
+}
+
+.dr-late { color: var(--late); font-weight: 700; }
+.dr-rnd { color: var(--rnd); }
+.dr-active { color: var(--active); }
+[data-face='board'] .dr-meta { display: none; }
+
+.dr-quiet,
+.dr-ghost { color: var(--quiet); }
+
+.dr-bl,
+.dr-bl .dr-meta { color: var(--claude); --l: var(--claude); }
+
+.dr-row[data-done] .dr-name,
+.dr-c.dn {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.dr-row[data-done][data-kind='sub'] .dr-box { color: var(--quiet); text-decoration: line-through; }
+
+/* The handles hang just past the line's end, over its stem: a hover never reflows or covers the name. */
+.dr-handles {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  z-index: 7;
+  display: flex;
+  gap: 2px;
+  padding: 0 4px;
+  background: var(--sheet);
+}
+
+/* Tucked, the hovered line's handles are pinned to the strip's right edge, over the end of a long name. */
+[data-face='board'] .dr-row { position: static; }
+[data-face='board'] .dr-handles {
+  left: auto;
+  right: 0;
+  box-shadow: -8px 0 8px -2px var(--sheet);
+}
+
+.dr-handle {
+  width: 24px;
+  text-align: center;
+  color: var(--quiet);
+}
+
+.dr-handle:hover { color: var(--ink); background: #dfe6f3; }
+
+.dr-field {
+  box-sizing: border-box;
+  height: 26px;
+  min-width: 8ch;
+  width: 24ch;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid var(--claude);
+  border-radius: 0;
+  background: #f1f4fa;
+  color: var(--ink);
+  font: inherit;
+  outline: 0;
+}
+
+.dr-foot {
+  padding: 4px 0 24px 72px;
+}
+
+[data-face='board'] .dr-foot { padding-left: 20px; }
+
+/* ----------------------------------------------------- drag and drop */
+
+.dr-row[draggable='true'] { cursor: grab; }
+.dr-row[data-dragging] { opacity: 0.35; }
+.dr-row[data-over='in'],
+.dr-hd[data-over='in'] { outline: 1.5px solid var(--claude); outline-offset: 1px; background: rgba(11, 95, 224, 0.07); }
+.dr-row[data-over='above'] { box-shadow: inset 0 2px 0 var(--claude); }
+.dr-row[data-over='below'] { box-shadow: inset 0 -2px 0 var(--claude); }

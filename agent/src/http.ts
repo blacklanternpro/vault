@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { isIP, type AddressInfo } from 'node:net'
-import { eventsSince } from '../../src/model/doc.js'
+import { DOC_SCHEMA, eventsSince } from '../../src/model/doc.js'
 import { AGENT_VERSION, DEFAULT_HOST, DEFAULT_MAX_BODY, DEFAULT_ORIGINS, DEFAULT_PORT, formatSize, normalizeOrigin } from './config.js'
 import { envelopeOf, StoreError, unwrap, type FileStore } from './store.js'
 import { bearerOf, tokenMatches } from './token.js'
@@ -18,7 +18,7 @@ import { bearerOf, tokenMatches } from './token.js'
  *   GET    /inbox             reports from agents, oldest first, each with its `id`
  *   POST   /inbox             { text, taskId?, at? } → 201 { id, item }
  *   DELETE /inbox/:id         remove one by its id (a bare position is refused with 400)
- *   GET    /health            open: { app, version, authorized }; with the token also
+ *   GET    /health            open: { app, version, schema, authorized }; with the token also
  *                             { file, savedAt, rev, nodes, inbox }
  *
  * Every request is checked in this order, and refused before anything is read:
@@ -166,9 +166,9 @@ export function createBridge(opts: BridgeOptions): http.Server {
 
     if (parts.length === 0 || (parts.length === 1 && parts[0] === 'health')) {
       if (method !== 'GET') throw new HttpError(405, 'method not allowed')
-      if (!authorized) return { status: 200, body: { app: 'vault-agent', version: AGENT_VERSION, authorized: false } }
+      if (!authorized) return { status: 200, body: { app: 'vault-agent', version: AGENT_VERSION, schema: DOC_SCHEMA, authorized: false } }
       const { savedAt, rev, doc } = store.read()
-      return { status: 200, body: { app: 'vault-agent', version: AGENT_VERSION, authorized: true, file: store.file, savedAt, rev, nodes: doc.nodes.length, inbox: store.readInbox().length } }
+      return { status: 200, body: { app: 'vault-agent', version: AGENT_VERSION, schema: DOC_SCHEMA, authorized: true, file: store.file, savedAt, rev, nodes: doc.nodes.length, inbox: store.readInbox().length } }
     }
 
     if (!authorized) throw new HttpError(401, UNAUTHORIZED, undefined, { 'WWW-Authenticate': 'Bearer realm="vault-agent"' })

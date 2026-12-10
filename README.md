@@ -1,8 +1,10 @@
 # vault
 
-**VAULT** (`VAULT_`) — BAD FORM's ledger: one person's work as a directory that Jake and every Claude write to. The tree is home, with `ls -l` columns; the board is a pivot of the same rows (`v`) — three live lanes, a DONE chute, `.dusted/` per folder. Every action has a mouse path, a key and a command. Local-first; the Wire (Vercel Blob + a remote MCP connector, "vault it") is an optional switch.
+**VAULT** (`VAULT_`) — BAD FORM's ledger: one person's work that Jake and every Claude write to. Three columns: a 52px icon spine, the directory (a mono unix `tree`) and the card board (three live lanes and a done chute). It opens with the board open and the directory tucked; clicking the tucked side swaps them. Find, palette and prompt are one line along the bottom. Every action has a mouse path, a key and a command. Local-first; the Wire (Vercel Blob + a remote MCP connector, "vault it") is an optional switch, coming in Phase 3.
 
-**Status:** Phase 1 (hardening, CI, this law, the Wire spike). The tree-first home is built in Phase 2; until then the live app is the old five-lane board, which moves to `/classic` afterwards. Live: https://vault-lilac-six.vercel.app.
+The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md); the build plan is [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md).
+
+**Status:** Phase 2, slice 1: the new home at `/` (`src/home`). The old five-lane board stays at `/classic/` until Jake says kill it. Live: https://vault-lilac-six.vercel.app.
 
 ## Run it
 
@@ -35,7 +37,8 @@ npm --prefix agent test    # vault-agent
 
 ```
 src/model/   the graph: pure operations, store, shell grammar, brief, report, bridge client — with tests
-src/shell/   the retiring five-lane board (to /classic in Phase 2)
+src/home/    the new home at /: spine, directory, board, prompt line, task card
+src/shell/   the retiring five-lane board, at /classic/
 agent/       vault-agent: file store, HTTP bridge on :7331, MCP stdio server, CLI
 e2e/         Playwright browser tests
 speck/       the archived SPECK language (unused)

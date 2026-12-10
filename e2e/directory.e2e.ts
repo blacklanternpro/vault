@@ -22,7 +22,7 @@ async function sh(page: Page, line: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/classic/')
   await expect(page.getByTestId('board')).toBeVisible()
 })
 

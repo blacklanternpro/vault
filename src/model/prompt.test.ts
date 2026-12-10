@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { sanitizeDoc } from './doc'
+import { readLine } from './prompt'
+import { seedDoc } from './seed'
+import type { Doc } from './types'
+
+const r1i = (): Doc =>
+  sanitizeDoc({
+    nodes: [
+      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
+      { id: 3, title: 'hero image', status: 'pending', parent: 1 },
+      { id: 4, title: 'hero copy', status: 'active', parent: 1 },
+    ],
+    notes: [],
+  })
+const NOW = new Date(2026, 11, 10)
+
+describe('readLine', () => {
+  it('empty line', () => {
+    expect(readLine('', { doc: seedDoc(), cwd: null })).toEqual({ kind: 'empty' })
+    expect(readLine('   ', { doc: seedDoc(), cwd: null })).toEqual({ kind: 'empty' })
+  })
+  it('words that match rows are a filter', () => {
+    expect(readLine('hero', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 2, hint: '2 match · esc clears' })
+  })
+  it('no match at ~ is a filter that says so', () => {
+    expect(readLine('zzz', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+  })
+  it('no match inside a folder offers the create line, with the folder and the name as typed', () => {
+    expect(readLine('zzz', { doc: r1i(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text: 'zzz', hint: '⏎ touch r1i/zzz' })
+  })
+  it('the create line keeps apostrophes, quotes and slashes: it is never re-read as a command', () => {
+    for (const text of ["zzq it's here", 'zzq "hero" copy', 'zzq a/b test']) {
+      expect(readLine(text, { doc: r1i(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text, hint: `⏎ touch r1i/${text}` })
+    }
+  })
+  it('a command says what it will print: the shell\'s own words, or the preview\'s for a board change', () => {
+    expect(readLine('pwd', { doc: seedDoc(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/homepage' })
+    // Without a preview (the home passes the registry's, src/home/commands.ts) the hint echoes the line.
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW })).toEqual({ kind: 'command', ok: true, hint: '⏎ mv nav a' })
+    const preview = () => ({ ok: false, text: 'refused.' })
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview })).toEqual({ kind: 'command', ok: false, hint: 'refused.' })
+    expect(readLine('mv nav a', { doc: seedDoc(), cwd: null, now: NOW, preview: () => ({ ok: true, text: 'NAV → ACTIVE' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV → ACTIVE' })
+  })
+  it('a refused command shows the refusal', () => {
+    const r = readLine('mv navx a', { doc: seedDoc(), cwd: null })
+    expect(r).toMatchObject({ kind: 'command', ok: false })
+    expect(r.kind === 'command' && r.hint).toMatch(/no such path: navx/)
+  })
+  it('a bare verb that matches nothing is a command, dry-run like any other', () => {
+    expect(readLine('mv', { doc: r1i(), cwd: null })).toMatchObject({ kind: 'command', ok: false })
+    expect(readLine('pwd', { doc: r1i(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/r1i' })
+  })
+  it('a bare verb inside a folder is still the verb, never a task by that name', () => {
+    const r = readLine('mv', { doc: r1i(), cwd: 1 })
+    expect(r.kind).toBe('command')
+    expect(readLine('pwd', { doc: r1i(), cwd: 1 }).kind).toBe('command')
+  })
+  it('words that are not a verb: the create line inside a folder, no match at ~', () => {
+    expect(readLine('frobnicate x', { doc: r1i(), cwd: 1 }).kind).toBe('create')
+    expect(readLine('frobnicate x', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+  })
+  it('hits win: a bare verb that matches a row keeps filtering', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 2, title: 'undo the latch', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    expect(readLine('undo', { doc, cwd: null })).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(readLine('undo', { doc, cwd: 1 }).kind).toBe('filter')
+    expect(readLine('redo', { doc, cwd: 1 }).kind).toBe('command')
+  })
+  it('a verb and a space: a command when its dry run succeeds or nothing matches; a filter when it fails and words match', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 2, title: 'next steps for the deck', status: 'pending', parent: 1 },
+        { id: 3, title: 'due diligence', status: 'pending', parent: 1 },
+        { id: 4, title: 'open issues list', status: 'pending', parent: 1 },
+        { id: 5, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    for (const line of ['next steps', 'due diligence']) expect(readLine(line, { doc, cwd: null, now: NOW }), line).toMatchObject({ kind: 'filter', hits: 1 })
+    // A dry run that succeeds runs, hits or not.
+    expect(readLine('done nav', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: true })
+    // `open issues` finds "open issues list" by its loose name, so it opens it: the ruling is the dry run.
+    expect(readLine('open issues', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ opened open issues list' })
+    // Refused and nothing matches: the refusal shows, to be fixed.
+    expect(readLine('mv zzq a', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+    // `:` or `>` always forces the command, refusal and all.
+    expect(readLine(':next steps', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+    expect(readLine('> due diligence', { doc, cwd: null, now: NOW })).toMatchObject({ kind: 'command', ok: false })
+  })
+  it('a leading > or : is a command', () => {
+    expect(readLine('> pwd', { doc: seedDoc(), cwd: null })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ ~' })
+    expect(readLine(':pwd', { doc: seedDoc(), cwd: null }).kind).toBe('command')
+  })
+})

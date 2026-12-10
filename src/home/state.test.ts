@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest'
+import { removeNode } from '../model/doc'
+import { seedDoc } from '../model/seed'
+import { INITIAL_UI, reduce, type Ui, type UiEvent } from './state'
+
+/* Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, brand 9, … archive 20. */
+
+const run = (ui: Ui, ...events: UiEvent[]): Ui => events.reduce(reduce, ui)
+
+describe('INITIAL_UI', () => {
+  it('opens on the board with nothing chosen', () => {
+    expect(INITIAL_UI).toEqual({
+      face: 'board',
+      zone: 'board',
+      cursor: null,
+      cwd: null,
+      open: null,
+      folded: [],
+      dusted: false,
+      edit: null,
+      line: '',
+      menu: null,
+      picker: null,
+      confirm: null,
+      say: null,
+    })
+  })
+})
+
+describe('reduce', () => {
+  it('face sets zone to the side that opened', () => {
+    const tree = reduce(INITIAL_UI, { type: 'face', face: 'tree' })
+    expect(tree).toMatchObject({ face: 'tree', zone: 'tree' })
+    expect(reduce(tree, { type: 'face', face: 'board' })).toMatchObject({ face: 'board', zone: 'board' })
+  })
+
+  it('cursor sets the row and, when given, the zone', () => {
+    expect(reduce(INITIAL_UI, { type: 'cursor', id: 8 })).toMatchObject({ cursor: 8, zone: 'board' })
+    expect(reduce(INITIAL_UI, { type: 'cursor', id: 8, zone: 'tree' })).toMatchObject({ cursor: 8, zone: 'tree' })
+  })
+
+  it('cwd takes a folder and ignores a task id', () => {
+    const doc = seedDoc()
+    const r1 = reduce(INITIAL_UI, { type: 'cwd', id: 1, doc })
+    expect(r1.cwd).toBe(1)
+    expect(reduce(r1, { type: 'cwd', id: 8, doc })).toBe(r1)
+    expect(reduce(r1, { type: 'cwd', id: null, doc }).cwd).toBeNull()
+  })
+
+  it('open sets cursor and the drawer zone; open null returns zone to the face', () => {
+    const open = reduce(INITIAL_UI, { type: 'open', id: 8 })
+    expect(open).toMatchObject({ open: 8, cursor: 8, zone: 'drawer' })
+    expect(reduce(open, { type: 'open', id: null })).toMatchObject({ open: null, cursor: 8, zone: 'board' })
+    const tree = run(INITIAL_UI, { type: 'face', face: 'tree' }, { type: 'open', id: 8 }, { type: 'open', id: null })
+    expect(tree.zone).toBe('tree')
+  })
+
+  it('fold adds and removes, once each', () => {
+    const f = run(INITIAL_UI, { type: 'fold', id: 1, folded: true }, { type: 'fold', id: 1, folded: true })
+    expect(f.folded).toEqual([1])
+    expect(reduce(f, { type: 'fold', id: 1, folded: false }).folded).toEqual([])
+  })
+
+  it('the plain setters', () => {
+    const say = { text: 'x', code: 0 as const }
+    const ui = run(
+      INITIAL_UI,
+      { type: 'dusted', show: true },
+      { type: 'line', text: 'hero' },
+      { type: 'edit', edit: { kind: 'rename', id: 8 } },
+      { type: 'menu', menu: { id: 8, x: -1, y: -1 } },
+      { type: 'picker', id: 8 },
+      { type: 'confirm', confirm: { id: 1, count: 6 } },
+      { type: 'say', say },
+      { type: 'zone', zone: 'prompt' },
+    )
+    expect(ui).toMatchObject({
+      dusted: true,
+      line: 'hero',
+      edit: { kind: 'rename', id: 8 },
+      menu: { id: 8, x: -1, y: -1 },
+      picker: 8,
+      confirm: { id: 1, count: 6 },
+      say,
+      zone: 'prompt',
+    })
+  })
+
+  it('escape backs out one level per call: confirm or menu, edit, picker, drawer, line, cwd', () => {
+    const doc = seedDoc()
+    let ui = run(
+      INITIAL_UI,
+      { type: 'cwd', id: 1, doc },
+      { type: 'line', text: 'hero' },
+      { type: 'open', id: 8 },
+      { type: 'picker', id: 8 },
+      { type: 'edit', edit: { kind: 'rename', id: 8 } },
+      { type: 'menu', menu: { id: 8, x: -1, y: -1 } },
+    )
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui.menu).toBeNull()
+    expect(ui.edit).not.toBeNull()
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui.edit).toBeNull()
+    expect(ui.picker).toBe(8)
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui.picker).toBeNull()
+    expect(ui.open).toBe(8)
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui).toMatchObject({ open: null, zone: 'board', line: 'hero' })
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui).toMatchObject({ line: '', cwd: 1 })
+    ui = reduce(ui, { type: 'escape' })
+    expect(ui.cwd).toBeNull()
+    expect(reduce(ui, { type: 'escape' })).toBe(ui)
+  })
+
+  it('escape clears a confirm first', () => {
+    const ui = run(INITIAL_UI, { type: 'edit', edit: { kind: 'rename', id: 8 } }, { type: 'confirm', confirm: { id: 1, count: 6 } })
+    const after = reduce(ui, { type: 'escape' })
+    expect(after.confirm).toBeNull()
+    expect(after.edit).not.toBeNull()
+  })
+
+  describe('settle', () => {
+    it('nulls a cursor whose row is gone', () => {
+      const ui = reduce(INITIAL_UI, { type: 'cursor', id: 8 })
+      expect(reduce(ui, { type: 'settle', doc: removeNode(seedDoc(), 8) }).cursor).toBeNull()
+      expect(reduce(ui, { type: 'settle', doc: seedDoc() }).cursor).toBe(8)
+    })
+    it('nulls an open row that is gone and leaves zone on the face', () => {
+      const ui = run(INITIAL_UI, { type: 'face', face: 'tree' }, { type: 'open', id: 8 })
+      const after = reduce(ui, { type: 'settle', doc: removeNode(seedDoc(), 8) })
+      expect(after).toMatchObject({ open: null, zone: 'tree', cursor: null })
+    })
+    it('nulls an edit on a row that is gone', () => {
+      const doc = removeNode(seedDoc(), 8)
+      expect(reduce(reduce(INITIAL_UI, { type: 'edit', edit: { kind: 'rename', id: 8 } }), { type: 'settle', doc }).edit).toBeNull()
+      expect(reduce(reduce(INITIAL_UI, { type: 'edit', edit: { kind: 'field', id: 8, field: 'due' } }), { type: 'settle', doc }).edit).toBeNull()
+      const under = reduce(INITIAL_UI, { type: 'edit', edit: { kind: 'new', parent: 2, before: null } })
+      expect(reduce(under, { type: 'settle', doc: removeNode(seedDoc(), 2) }).edit).toBeNull()
+      expect(reduce(under, { type: 'settle', doc }).edit).toEqual({ kind: 'new', parent: 2, before: null })
+      const folder = reduce(INITIAL_UI, { type: 'edit', edit: { kind: 'new', parent: null, before: null } })
+      expect(reduce(folder, { type: 'settle', doc }).edit).not.toBeNull()
+    })
+    it('drops unknown ids from folded', () => {
+      const ui = run(INITIAL_UI, { type: 'fold', id: 1, folded: true }, { type: 'fold', id: 999, folded: true })
+      expect(reduce(ui, { type: 'settle', doc: seedDoc() }).folded).toEqual([1])
+    })
+    it('drops a cwd, a picker, a confirm and a row menu whose row is gone', () => {
+      const doc = seedDoc()
+      const ui = run(
+        INITIAL_UI,
+        { type: 'cwd', id: 1, doc },
+        { type: 'picker', id: 2 },
+        { type: 'confirm', confirm: { id: 1, count: 6 } },
+        { type: 'menu', menu: { id: 2, x: 4, y: 4 } },
+      )
+      const gone = removeNode(doc, 1)
+      expect(reduce(ui, { type: 'settle', doc: gone })).toMatchObject({ cwd: null, picker: null, confirm: null, menu: null })
+    })
+    it('keeps the same object when nothing is gone', () => {
+      const ui = run(INITIAL_UI, { type: 'cursor', id: 8 }, { type: 'fold', id: 1, folded: true })
+      expect(reduce(ui, { type: 'settle', doc: seedDoc() })).toBe(ui)
+    })
+  })
+})

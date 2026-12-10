@@ -42,7 +42,7 @@ const small = (): RawNode[] => [
 
 test.describe('due dates', () => {
   test('the chip renders on the card and warms as the day comes', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).click()
     const due = page.getByTestId('drawer-due')
 
@@ -73,7 +73,7 @@ test.describe('due dates', () => {
   })
 
   test('the next action shows on the card face', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).click()
     await page.getByTestId('drawer-next').click()
     await page.getByTestId('drawer-next-input').fill('wire the contact form')
@@ -85,7 +85,7 @@ test.describe('due dates', () => {
 
 test.describe("tonight's shelf", () => {
   test('holds three, dims the rest, and lets the dim go', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect(page.getByTestId('tonight-count')).toHaveText('0/3')
     await expect(page.getByTestId('board')).not.toHaveClass(/is-focus/)
 
@@ -128,7 +128,7 @@ test.describe("tonight's shelf", () => {
   })
 
   test('the drawer pennant, a drop on the shelf, and t in the directory all shelve a card', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 2).click()
     await page.getByTestId('drawer-tonight').click()
     await expect(page.getByTestId('tonight-card-2')).toBeVisible()
@@ -159,7 +159,7 @@ test.describe("tonight's shelf", () => {
 
 test.describe('left off', () => {
   test('closing a drawer open past the threshold asks where you got to', async ({ page }) => {
-    await page.goto('/?leftoffMs=100')
+    await page.goto('/classic/?leftoffMs=100')
     await card(page, 8).click()
     await page.waitForTimeout(250)
     await page.keyboard.press('Escape')
@@ -184,7 +184,7 @@ test.describe('left off', () => {
   })
 
   test('a quick look closes without the question', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).click()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('drawer')).toHaveCount(0)
@@ -207,7 +207,7 @@ test.describe('since last time', () => {
       ],
     })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect(page.getByTestId('since-text')).toHaveText('Since last time (2 days): 1 move, 1 ticked, 1 deleted')
     await page.getByTestId('since-show').click()
     const items = page.getByTestId('since-list').locator('li')
@@ -222,7 +222,7 @@ test.describe('since last time', () => {
   })
 
   test('leaving the page stamps lastSeen', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).hover()
     await page.getByTestId('advance-8').click()
     await page.reload()
@@ -235,7 +235,7 @@ test.describe('since last time', () => {
 
 test.describe('trail', () => {
   test('every change writes a line, newest first, and undo takes it back', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).hover()
     await page.getByTestId('advance-8').click()
     await card(page, 8).click()
@@ -265,7 +265,7 @@ test.describe('trail', () => {
   })
 
   test('a delete and its restore are on the trail', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).focus()
     await page.keyboard.press('Delete')
     await card(page, 13).hover()
@@ -288,7 +288,7 @@ test.describe('weekly review', () => {
     nodes[2].due = new Date(now + 2 * DAY).toISOString().slice(0, 10)
     await plant(ctx, { nodes, events: [{ at: now - 2 * DAY, kind: 'moved', node: 8, text: '→ DONE' }] })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await page.getByTestId('menu').click()
     await page.getByTestId('menu-review').click()
     const review = page.getByTestId('review')
@@ -314,7 +314,7 @@ test.describe('dust', () => {
     nodes[2].touched = Date.now() - 16 * DAY
     await plant(ctx, { nodes })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect(card(page, 8)).toHaveClass(/is-stale/)
     await expect(page.getByTestId('dust-8')).toHaveText('16d')
     await expect(card(page, 2)).not.toHaveClass(/is-stale/)
@@ -329,7 +329,7 @@ test.describe('dust', () => {
 
 test.describe('night mode', () => {
   test('toggles data-theme, repaints the field, and is remembered', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     const html = page.locator('html')
     await expect(html).not.toHaveAttribute('data-theme', 'night')
     await page.getByTestId('menu').click()
@@ -350,7 +350,7 @@ test.describe('night mode', () => {
   test('follows a dark system preference when nothing is stored', async ({ browser }) => {
     const ctx = await browser.newContext({ colorScheme: 'dark' })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(16, 17, 20)')
     await ctx.close()
   })
@@ -358,7 +358,7 @@ test.describe('night mode', () => {
 
 test.describe('focus and rest states', () => {
   test('the drawer opens on its title and hands focus back to the card', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await card(page, 8).click()
     await expect(page.getByTestId('drawer-title')).toBeFocused()
     await page.keyboard.press('Escape')
@@ -366,7 +366,7 @@ test.describe('focus and rest states', () => {
   })
 
   test('opened from the directory, the tree keeps the keyboard', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     await page.getByTestId('tree-row-8').click()
     await expect(page.getByTestId('drawer')).toContainText('NAV RESTRUCTURE')
     await expect(page.getByTestId('tree')).toBeFocused()
@@ -375,7 +375,7 @@ test.describe('focus and rest states', () => {
   })
 
   test('the ledger row, the chevron and the row tools are visible at rest', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/classic/')
     expect(await page.getByTestId('lane-add-pending').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.5')
     expect(await page.getByTestId('advance-8').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.5')
     expect(await page.getByTestId('tree-row-8').locator('.stem-tools').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.5')

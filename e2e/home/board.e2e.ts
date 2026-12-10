@@ -1,0 +1,402 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { plant, sample } from '../helpers/home'
+import type { Doc } from '../../src/model/types'
+
+/*
+ * The board: lanes grouped by project, project focus, drag between lanes and
+ * into the chute, the tucked stack beside the open directory, and the
+ * connector from the cursor's card to a subtask pulled out of it.
+ *
+ * The directory and the prompt line are other tracks' stubs on this branch,
+ * so focus, hover and cursor are driven through the test hook (window.__vault).
+ */
+
+const pad = (n: number) => String(n).padStart(2, '0')
+function inDays(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function withNode(id: number, more: Record<string, unknown>): Doc {
+  const doc = sample()
+  Object.assign(doc.nodes.find((n) => n.id === id)!, more)
+  return doc
+}
+
+const card = (page: Page, id: number) => page.getByTestId(`card-${id}`)
+const lane = (page: Page, l: string) => page.getByTestId(`lane-${l}`)
+const hook = (page: Page, fn: (v: NonNullable<Window['__vault']>) => void) =>
+  page.evaluate(`(${fn.toString()})(window.__vault)`)
+const groupIds = (l: Locator) => l.locator('[data-testid^="group-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+
+/** Drag a card onto a target with real mouse events (HTML5 drag and drop in Chromium). */
+const drag = (_page: Page, from: Locator, to: Locator) => from.dragTo(to)
+
+/** A drop from a source this branch does not draw (a directory row): the events the drop zone listens for, with the shared payload. */
+async function dropRow(page: Page, testId: string, id: number) {
+  const dt = await page.evaluateHandle((id) => {
+    const t = new DataTransfer()
+    t.setData('application/x-vault-node', String(id))
+    return t
+  }, id)
+  const target = page.getByTestId(testId)
+  await target.dispatchEvent('dragenter', { dataTransfer: dt })
+  await target.dispatchEvent('dragover', { dataTransfer: dt })
+  await target.dispatchEvent('drop', { dataTransfer: dt })
+}
+
+test.describe('the board, open', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('lanes group cards by folder in directory order; a folder with no card in a lane has no group there', async ({ page }) => {
+    await page.goto('/')
+    await expect(lane(page, 'pending')).toBeVisible()
+    expect(await groupIds(lane(page, 'pending'))).toEqual(['group-pending-1', 'group-pending-2', 'group-pending-3'])
+    expect(await groupIds(lane(page, 'rnd'))).toEqual(['group-rnd-1', 'group-rnd-3'])
+    expect(await groupIds(lane(page, 'active'))).toEqual(['group-active-1', 'group-active-2'])
+    await expect(page.getByTestId('group-pending-1')).toContainText('r1i/')
+    await expect(page.getByTestId('group-pending-1').getByTestId('card-14')).toBeVisible()
+    await expect(page.getByTestId('group-pending-2').getByTestId('card-24')).toBeVisible()
+    await expect(page.getByTestId('count-pending')).toHaveText('4')
+    await expect(page.getByTestId('count-active')).toHaveText('2 of 3')
+    await expect(lane(page, 'active').getByText('free', { exact: true })).toHaveCount(1)
+  })
+
+  test('cd r1i shows only r1i and no group names; cd ~ brings everything back', async ({ page }) => {
+    await page.goto('/')
+    await expect(card(page, 24)).toBeVisible()
+    await hook(page, (v) => v.exec('cd r1i'))
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+    await expect(card(page, 24)).toHaveCount(0)
+    await expect(card(page, 31)).toHaveCount(0)
+    await expect(card(page, 20)).toHaveCount(0)
+    await expect(card(page, 14)).toBeVisible()
+    await expect(page.locator('[data-testid="board"] [data-testid^="group-"]')).toHaveCount(0)
+    await expect(page.getByTestId('board')).not.toContainText('r1i/')
+    await hook(page, (v) => v.exec('cd ~'))
+    await expect(card(page, 24)).toBeVisible()
+    await expect(page.getByTestId('group-pending-2')).toBeVisible()
+  })
+
+  test('a folder hovered in the directory keeps its cards lit and dims the rest; a filter dims cards that miss', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.setHover(2))
+    await expect(card(page, 4)).toHaveAttribute('data-dim', '1')
+    await expect(card(page, 20)).not.toHaveAttribute('data-dim', '1')
+    await hook(page, (v) => v.setHover(null))
+    await expect(card(page, 4)).not.toHaveAttribute('data-dim', '1')
+    await hook(page, (v) => v.send({ type: 'line', text: 'portal' }))
+    await expect(card(page, 4)).toHaveAttribute('data-dim', '1')
+    await expect(card(page, 20)).not.toHaveAttribute('data-dim', '1')
+  })
+
+  test('drag to active: 3 of 3, then a fourth reads 4 of 3 in red and says so; Ctrl+Z takes it back', async ({ page }) => {
+    await page.goto('/')
+    await drag(page, card(page, 24), page.getByTestId('tray-active'))
+    await expect(lane(page, 'active').getByTestId('card-24')).toBeVisible()
+    await expect(page.getByTestId('count-active')).toHaveText('3 of 3')
+    await expect(page.getByTestId('count-active')).not.toHaveAttribute('data-over', '1')
+    await expect(lane(page, 'active').getByText('free', { exact: true })).toHaveCount(0)
+
+    await drag(page, card(page, 14), page.getByTestId('tray-active'))
+    await expect(lane(page, 'active').getByTestId('card-14')).toBeVisible()
+    await expect(page.getByTestId('count-active')).toHaveText('4 of 3')
+    await expect(page.getByTestId('count-active')).toHaveAttribute('data-over', '1')
+    await expect(page.getByTestId('say')).toHaveText('no. finish something.')
+
+    await page.keyboard.press('Control+z')
+    await expect(lane(page, 'pending').getByTestId('card-14')).toBeVisible()
+    await expect(page.getByTestId('count-active')).toHaveText('3 of 3')
+  })
+
+  test('dropped between cards, a card lands above the one under the pointer', async ({ page }) => {
+    await page.goto('/')
+    // PHONE APP (vault) dropped onto SALES DECK (r1i) in r&d: it joins r&d, still grouped under vault.
+    await drag(page, card(page, 31), card(page, 15))
+    await expect(lane(page, 'rnd').getByTestId('card-31')).toBeVisible()
+    await expect(page.getByTestId('group-rnd-3').getByTestId('card-31')).toBeVisible()
+  })
+
+  test('a card dragged into the chute is done today', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByTestId('chute')).toContainText('done today 0')
+    await drag(page, card(page, 24), page.getByTestId('chute'))
+    await expect(page.getByTestId('chute')).toContainText('done today 1')
+    await expect(card(page, 24)).toHaveCount(0)
+  })
+
+  test("the cursor's card is dark; Claude's untouched card is blue until it is dragged", async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    await expect(card(page, 4)).toHaveAttribute('data-cursor', '1')
+    await expect(card(page, 4)).toHaveClass(/bk-dark/)
+    await expect(card(page, 20)).not.toHaveClass(/bk-dark/)
+    await expect(card(page, 10)).toHaveAttribute('data-by', 'claude')
+    await expect(card(page, 10)).toHaveClass(/bk-claude/)
+    await drag(page, card(page, 10), page.getByTestId('tray-rnd'))
+    await expect(lane(page, 'rnd').getByTestId('card-10')).toBeVisible()
+    await expect(card(page, 10)).not.toHaveClass(/bk-claude/)
+    await expect(card(page, 10)).not.toHaveAttribute('data-by', 'claude')
+  })
+
+  test('hovering a card marks it hot; a click opens its task card; a right-click opens the menu', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 20).hover()
+    await expect(card(page, 20)).toHaveAttribute('data-hot', '1')
+    await hook(page, (v) => v.setHover(4))
+    await expect(card(page, 4)).toHaveAttribute('data-hot', '1')
+    await expect(card(page, 20)).not.toHaveAttribute('data-hot', '1')
+    await card(page, 20).click()
+    await expect(page.getByTestId('drawer')).toBeVisible()
+    await hook(page, (v) => v.send({ type: 'open', id: null }))
+    await card(page, 14).click({ button: 'right' })
+    // The stub menu is empty (no size) until Track C fills it.
+    await expect(page.getByTestId('menu')).toBeAttached()
+  })
+
+  test('the _ at the foot of a lane makes a card in that lane', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.exec('cd vault'))
+    await page.getByTestId('ghost-rnd').click()
+    await page.getByTestId('lane-field').fill('BRAND KIT')
+    await page.getByTestId('lane-field').press('Enter')
+    await expect(lane(page, 'rnd')).toContainText('BRAND KIT')
+  })
+
+  test('the connector: one line from the cursor card to its loose subtask, none elsewhere', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    await expect(page.locator('[data-testid="wires"] path')).toHaveCount(1)
+    await hook(page, (v) => v.send({ type: 'cursor', id: 10 }))
+    await expect(page.locator('[data-testid="wires"] path')).toHaveCount(0)
+  })
+})
+
+test.describe('the board, fix wave', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('a loose card reads as the mock: ink outline, its path above, the name as typed, pulled out of its task', async ({ page }) => {
+    await page.goto('/')
+    const loose = card(page, 7)
+    await expect(loose).toHaveAttribute('data-card', '7')
+    await expect(loose).toContainText('r1i/network map/')
+    await expect(loose).toContainText('hi-fi mockups')
+    await expect(loose).toContainText('pulled out of its task')
+    const look = await loose.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const name = getComputedStyle(el.querySelector('.bk-name')!)
+      return { color: s.borderTopColor, ring: s.boxShadow.startsWith('rgb(22, 24, 29) 0px 0px 0px 1px'), transform: name.textTransform }
+    })
+    // The mock's outline: a 1px ink border with a 1px ink ring round it.
+    expect(look).toEqual({ color: 'rgb(22, 24, 29)', ring: true, transform: 'none' })
+  })
+
+  test('the connector stays on the card edges while a card is lifted, and two level cards get an S-curve', async ({ page }) => {
+    await page.goto('/')
+    const path = page.locator('[data-testid="wires"] path')
+    const read = async () => {
+      await expect(path).toHaveCount(1)
+      return (await path.getAttribute('d'))!.match(/-?[\d.]+/g)!.map(Number)
+    }
+    // NETWORK MAP (active) and hi-fi mockups (r&d) both sit first in their folder group: level, in neighbouring lanes.
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    const rest = await read()
+    const [ax, ay] = rest
+    const [bx, by] = rest.slice(-2)
+    expect(Math.abs(ax - bx)).toBeGreaterThan(20)
+    // Not a flat dash: the ends sit at different heights, a gentle S.
+    expect(Math.abs(ay - by)).toBeGreaterThan(10)
+
+    // Measured while NETWORK MAP is lifted by hover, the line is the same.
+    await hook(page, (v) => v.send({ type: 'cursor', id: null }))
+    await expect(path).toHaveCount(0)
+    await card(page, 4).hover()
+    await expect(card(page, 4)).toHaveAttribute('data-hot', '1')
+    await page.waitForTimeout(400)
+    await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
+    expect(await read()).toEqual(rest)
+  })
+
+  test('the lane field keeps what was typed on blur, and closes when empty', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.exec('cd vault'))
+    await page.getByTestId('ghost-rnd').click()
+    await page.getByTestId('lane-field').fill('BRAND KIT')
+    await page.getByTestId('board').locator('.bk-sh').click()
+    await expect(page.getByTestId('lane-field')).toHaveCount(0)
+    await expect(lane(page, 'rnd')).toContainText('BRAND KIT')
+
+    await page.getByTestId('ghost-pending').click()
+    await expect(page.getByTestId('lane-field')).toBeVisible()
+    await page.getByTestId('board').locator('.bk-sh').click()
+    await expect(page.getByTestId('lane-field')).toHaveCount(0)
+    await expect(page.getByTestId('ghost-pending')).toBeVisible()
+  })
+
+  test('the done chute runs the height of the tallest lane, at least 396px', async ({ page }) => {
+    await page.goto('/')
+    const h = async () => (await page.getByTestId('chute').boundingBox())!.height
+    const tray = async (l: string) => (await page.getByTestId(`tray-${l}`).boundingBox())!.height
+    expect(await h()).toBeGreaterThanOrEqual(396)
+    const tallest = Math.max(await tray('pending'), await tray('rnd'), await tray('active'))
+    expect(Math.abs((await h()) - Math.max(396, tallest))).toBeLessThan(2)
+    // Make pending much taller: the chute follows.
+    for (const name of ['A', 'B', 'C', 'D']) await hook(page, new Function('v', `v.exec('cd vault'); v.exec('touch ${name}')`) as never)
+    await hook(page, (v) => v.exec('cd ~'))
+    await expect.poll(async () => Math.round((await h()) - (await tray('pending')))).toBe(0)
+  })
+
+  test('one due word on both sides, lower-case: the card chip and the directory row agree', async ({ page }) => {
+    await page.goto('/')
+    // TENANT PORTAL 20 is due in 9 days: day and month (and the year only past new year).
+    const chip = (await card(page, 20).locator('.bk-chip').textContent())!
+    expect(chip).toMatch(/^\d{1,2} [a-z]{3}( \d{4})?$/)
+    await expect(page.getByTestId('row-20')).toContainText(`!${chip}`)
+    await expect(card(page, 14).locator('.bk-chip')).toHaveText('2d late')
+    await expect(page.getByTestId('row-14')).toContainText('2d late')
+  })
+
+  test('a same-folder drop lands before the card under the pointer, and the target is outlined during the drag', async ({ page }) => {
+    await page.goto('/')
+    // r1i in pending: redraw the hero 10, NAV RESTRUCTURE 14. Drag 14 onto the top half of 10.
+    const order = () => page.getByTestId('group-pending-1').locator('[data-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card'))))
+    expect(await order()).toEqual([10, 14])
+    const from = (await card(page, 14).boundingBox())!
+    const to = (await card(page, 10).boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 8 })
+    await expect(page.getByTestId('tray-pending')).toHaveAttribute('data-over', '1')
+    await page.mouse.up()
+    await expect.poll(order).toEqual([14, 10])
+    await expect(page.getByTestId('tray-pending')).not.toHaveAttribute('data-over', '1')
+  })
+})
+
+test.describe('the board, tucked beside the open directory', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('piles: one slim card on top and an edge for each card under it; a hovered row comes to the top', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.send({ type: 'face', face: 'tree' }))
+    await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
+    const pending = page.getByTestId('pile-pending')
+    await expect(pending.locator('[data-testid^="slim-"]')).toHaveCount(1)
+    await expect(pending.locator('.bk-edge')).toHaveCount(3)
+    await expect(pending.getByTestId('slim-10')).toBeVisible()
+    await hook(page, (v) => v.setHover(24))
+    await expect(pending.getByTestId('slim-24')).toBeVisible()
+    await expect(pending.locator('[data-testid^="slim-"]')).toHaveCount(1)
+    await expect(page.getByTestId('pile-active').locator('[data-testid^="slim-"]')).toHaveCount(2)
+    await expect(page.getByTestId('done-slot')).toContainText('0')
+  })
+
+  test('a directory row dropped on the r&d pile changes its status; on the done slot it is done', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.send({ type: 'face', face: 'tree' }))
+    await dropRow(page, 'pile-rnd', 14)
+    await expect(page.getByTestId('pile-rnd').locator('.bk-edge')).toHaveCount(3)
+    await dropRow(page, 'done-slot', 24)
+    await expect(page.getByTestId('done-slot')).toContainText('1')
+    await hook(page, (v) => v.send({ type: 'face', face: 'board' }))
+    await expect(lane(page, 'rnd').getByTestId('card-14')).toBeVisible()
+  })
+
+  test('a click on a slim card opens its task card; a click on empty ground opens the board', async ({ page }) => {
+    await page.goto('/')
+    await hook(page, (v) => v.send({ type: 'face', face: 'tree' }))
+    await page.getByTestId('slim-4').click()
+    await expect(page.getByTestId('drawer')).toBeVisible()
+    await hook(page, (v) => v.send({ type: 'open', id: null }))
+    const box = (await page.getByTestId('board').boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 30)
+    await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'board')
+  })
+})
+
+test('a task that starts tomorrow has no card yet', async ({ context, page }) => {
+  await plant(context, withNode(31, { start: inDays(1) }))
+  await page.goto('/')
+  await expect(card(page, 24)).toBeVisible()
+  await expect(card(page, 31)).toHaveCount(0)
+})
+
+test('a task that starts today has its card', async ({ context, page }) => {
+  await plant(context, withNode(31, { start: inDays(0) }))
+  await page.goto('/')
+  await expect(card(page, 31)).toBeVisible()
+})
+
+test('Review Focus 2: a 90-character name keeps the card 88px tall and carries the full name in title', async ({ context, page }) => {
+  const long = 'X'.repeat(90)
+  await plant(context, withNode(31, { title: long }))
+  await page.goto('/')
+  await expect(card(page, 31)).toHaveAttribute('title', long)
+  expect((await card(page, 31).boundingBox())!.height).toBeCloseTo(88, 0)
+  // Never wider than its neighbours.
+  expect((await card(page, 31).boundingBox())!.width).toBeCloseTo((await card(page, 24).boundingBox())!.width, 0)
+})
+
+test.describe('nothing on the open board is clipped by the lanes', () => {
+  test.beforeEach(async ({ context }) => {
+    await plant(context, sample())
+  })
+
+  test('the first tray edge, a focused first-lane card ring and a lifted card shadow stay inside the lanes paint box', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    const lanes = (await page.locator('.bk-lanes').boundingBox())!
+    const tray = (await page.getByTestId('tray-pending').boundingBox())!
+    expect(tray.x).toBeGreaterThanOrEqual(lanes.x)
+    // A focused card's ring: 2px wide, 2px off the card, on every side.
+    const first = card(page, 10)
+    await first.focus()
+    const ring = await first.evaluate((e) => {
+      const s = getComputedStyle(e)
+      return parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+    })
+    expect(ring).toBe(4)
+    const box = (await first.boundingBox())!
+    expect(box.x - ring).toBeGreaterThanOrEqual(lanes.x)
+    expect(box.y - ring).toBeGreaterThanOrEqual(lanes.y)
+    // The last card of the longest lane, lifted by hover: its shadow (0 18px 24px -16px) reaches 26px below it.
+    const last = card(page, 31)
+    await last.hover()
+    await expect(last).toHaveClass(/bk-hot/)
+    const low = (await last.boundingBox())!
+    expect(low.y + low.height + 26).toBeLessThanOrEqual(lanes.y + lanes.height)
+    // The rightmost lane (the chute) keeps its own right edge too.
+    const chute = (await page.getByTestId('chute').boundingBox())!
+    expect(chute.x + chute.width).toBeLessThanOrEqual(lanes.x + lanes.width)
+  })
+
+  // A folder's group is its own paint box (content-visibility), so a ring or shadow that leaves it is cut off.
+  test('a selected card keeps its whole ring: the folder group paints past the card on every side', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    for (const id of [10, 31]) {
+      const c = card(page, id)
+      await c.focus()
+      const m = await c.evaluate((e) => {
+        const s = getComputedStyle(e)
+        const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+        const g = e.closest('.bk-group')!.getBoundingClientRect()
+        const b = e.getBoundingClientRect()
+        return { ring, left: b.left - g.left, right: g.right - b.right, top: b.top - g.top, bottom: g.bottom - b.bottom }
+      })
+      expect(m.ring).toBe(4)
+      expect(m.left).toBeGreaterThanOrEqual(m.ring)
+      expect(m.right).toBeGreaterThanOrEqual(m.ring)
+      expect(m.top).toBeGreaterThanOrEqual(m.ring)
+      // below, the lifted shadow needs 26px as well
+      expect(m.bottom).toBeGreaterThanOrEqual(26)
+    }
+  })
+})

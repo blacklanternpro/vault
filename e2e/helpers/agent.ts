@@ -178,5 +178,5 @@ export async function openAppWithBridge(page: Page, agent: Agent, opts: { seedLo
     },
     { url: agent.url, token: agent.token, seedLocal: opts.seedLocal },
   )
-  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await page.goto(`/classic/#bridge-token=${encodeURIComponent(agent.token)}`)
 }

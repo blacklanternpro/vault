@@ -1,0 +1,538 @@
+import { describe, expect, it } from 'vitest'
+import { briefOf } from '../model/brief'
+import { coworkLink, coworkText } from '../model/cowork'
+import { NOT_A_DATE } from '../model/dates'
+import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
+import { seedDoc } from '../model/seed'
+import type { Doc } from '../model/types'
+import { ACTIONS, LATER, actionForKey, menuFor, perform, type Ctx } from './actions'
+import { INITIAL_UI, type Ui } from './state'
+
+/*
+ * Seed ids: homepage 1, SITE REDESIGN 2 (active; subtasks 3–7, 3 and 4 done),
+ * NAV RESTRUCTURE 8 (pending), brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11 (rnd),
+ * research 12, MARKET RESEARCH 13 (rnd), TECH SPIKE 14 (rnd), vault-worldwide 15,
+ * 16–18 done, AESTHETIC PASS 19 (active), archive 20, OLD LANDING PAGE 21 (dusted).
+ */
+
+const NOW = new Date(2026, 11, 10, 21, 0).getTime() // Thu 10 Dec 2026, 21:00 local
+const TODAY = '2026-12-10'
+
+const ctx = (doc: Doc = seedDoc(), ui: Partial<Ui> = {}): Ctx => ({ doc, ui: { ...INITIAL_UI, ...ui }, today: TODAY, now: NOW })
+
+/** The seed with NAV RESTRUCTURE and SITE REDESIGN written by Claude. */
+const claudeDoc = (): Doc => {
+  const d = seedDoc()
+  return sanitizeDoc({ ...d, nodes: d.nodes.map((n) => (n.id === 8 || n.id === 2 || n.id === 5 ? { ...n, by: 'claude' } : n)) })
+}
+
+const key = (k: string, mods: { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}) => ({
+  key: k,
+  shiftKey: false,
+  ctrlKey: false,
+  altKey: false,
+  metaKey: false,
+  ...mods,
+})
+
+const lastEvent = (doc: Doc) => doc.events[doc.events.length - 1]
+
+describe('the registry', () => {
+  it('holds this slice and nothing twice', () => {
+    const ids = ACTIONS.map((a) => a.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ['focus-project', 'set-start', 'set-body', 'set-prompt', 'cowork', 'copy-prompt', 'cursor-move', 'ls-a', 'help']) expect(ids).toContain(id)
+    for (const id of LATER) expect(ids).not.toContain(id)
+  })
+  it('perform refuses an id it does not know', () => {
+    expect(() => perform('frobnicate', ctx())).toThrow()
+  })
+})
+
+describe('a change is Jake’s, stamped now, with the trail line the classic writes', () => {
+  type Case = [action: string, target: { id?: number; text?: string; parent?: number | null; before?: number | null }, row: number, event: { kind: string; text: string; node?: number } | null]
+  const cases: Case[] = [
+    ['set-active', { id: 8 }, 8, { kind: 'moved', text: '→ ACTIVE', node: 8 }],
+    ['set-rnd', { id: 8 }, 8, { kind: 'moved', text: '→ R&D', node: 8 }],
+    ['set-dusted', { id: 8 }, 8, { kind: 'moved', text: '→ DUSTED', node: 8 }],
+    ['set-done', { id: 8 }, 8, { kind: 'moved', text: '→ DONE', node: 8 }],
+    ['set-done', { id: 5 }, 5, { kind: 'ticked', text: 'ticked “Create wireframes”', node: 2 }],
+    ['tick', { id: 5 }, 5, { kind: 'ticked', text: 'ticked “Create wireframes”', node: 2 }],
+    ['set-active', { id: 5 }, 5, { kind: 'moved', text: 'pulled → ACTIVE', node: 5 }],
+    ['shove', { id: 8 }, 8, { kind: 'moved', text: '→ R&D', node: 8 }],
+    ['rename', { id: 8, text: 'NAV' }, 8, { kind: 'renamed', text: 'renamed from “NAV RESTRUCTURE”', node: 8 }],
+    ['rename', { id: 5, text: 'wires' }, 5, { kind: 'renamed', text: 'renamed “Create wireframes” to “wires”', node: 2 }],
+    ['set-due', { id: 8, text: 'fri' }, 8, { kind: 'due', text: 'due Fri 11 Dec', node: 8 }],
+    ['tonight', { id: 8 }, 8, { kind: 'tonight', text: "on tonight's shelf", node: 8 }],
+    ['left-off', { id: 8, text: 'got to the footer' }, 8, { kind: 'leftoff', text: 'left off: got to the footer', node: 8 }],
+    ['set-body', { id: 8, text: 'new words' }, 8, { kind: 'note', text: 'description edited', node: 8 }],
+    ['set-urgent', { id: 8 }, 8, null],
+    ['set-next', { id: 8, text: 'call marty' }, 8, null],
+    ['set-start', { id: 8, text: 'fri' }, 8, null],
+    ['set-prompt', { id: 8, text: 'do it' }, 8, null],
+    ['link', { id: 8, text: 'https://github.com/x/y repo' }, 8, null],
+    ['move', { id: 8, parent: 9 }, 8, null],
+    ['reorder', { id: 8, text: '↑' }, 8, null],
+  ]
+  for (const [action, t, row, event] of cases) {
+    it(`${action} ${JSON.stringify(t)}`, () => {
+      const before = claudeDoc()
+      const out = perform(action, ctx(before, { face: 'tree', zone: 'tree' }), t)
+      expect(out.doc, 'a doc').toBeDefined()
+      const node = byId(out.doc!, row)!
+      expect(node.by).toBeUndefined()
+      expect(node.touched).toBe(NOW)
+      if (event) expect(lastEvent(out.doc!)).toEqual({ at: NOW, ...event })
+      else expect(out.doc!.events).toHaveLength(before.events.length)
+    })
+  }
+  it('a new row is stamped created, or added on its card', () => {
+    const task = perform('new-task', ctx(), { parent: 1, text: 'NETWORK MAP' })
+    const id = task.ui!.find((e) => e.type === 'cursor')!
+    expect(id.type === 'cursor' && byId(task.doc!, id.id!)).toMatchObject({ title: 'NETWORK MAP', touched: NOW })
+    expect(lastEvent(task.doc!)).toMatchObject({ kind: 'created', text: 'created', at: NOW })
+    const sub = perform('new-subtask', ctx(), { parent: 8, text: 'wires' })
+    expect(lastEvent(sub.doc!)).toEqual({ at: NOW, kind: 'created', text: 'added “wires”', node: 8 })
+  })
+  it('a delete is a board line', () => {
+    const out = perform('delete', ctx(claudeDoc()), { id: 8 })
+    expect(byId(out.doc!, 8)).toBeUndefined()
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'deleted', text: 'deleted “NAV RESTRUCTURE”' })
+  })
+})
+
+describe('says what VOICE says', () => {
+  const say = (action: string, t: object, doc: Doc = seedDoc(), ui: Partial<Ui> = {}) => perform(action, ctx(doc, ui), t).say
+  it('lanes', () => {
+    expect(say('set-rnd', { id: 8 })).toEqual({ text: 'NAV RESTRUCTURE → R&D', code: 0 })
+    expect(say('set-dusted', { id: 8 })).toEqual({ text: 'NAV RESTRUCTURE → .dusted/', code: 0 })
+    expect(say('set-done', { id: 8 })).toEqual({ text: 'done. NAV RESTRUCTURE ↓', code: 0 })
+    expect(say('set-done', { id: 16 })).toEqual({ text: 'undone CREATE REPO → PENDING', code: 0 })
+    expect(say('set-done', { id: 5 })).toEqual({ text: '[x] Create wireframes', code: 0 })
+    expect(say('tick', { id: 3 })).toEqual({ text: '[ ] Review current homepage analytics', code: 0 })
+    expect(say('set-rnd', { id: 5 })).toEqual({ text: 'Create wireframes → R&D · own card now', code: 0 })
+  })
+  it('edits', () => {
+    expect(say('rename', { id: 8, text: 'NAV' })).toEqual({ text: 'rename NAV RESTRUCTURE → NAV', code: 0 })
+    expect(say('set-urgent', { id: 8 })).toEqual({ text: '^ NAV RESTRUCTURE', code: 0 })
+    const urgent = updateNode(seedDoc(), 8, { urgent: true })
+    expect(say('set-urgent', { id: 8 }, urgent)).toEqual({ text: 'no ^ NAV RESTRUCTURE', code: 0 })
+    expect(say('set-due', { id: 8, text: 'FRI' })).toEqual({ text: 'NAV RESTRUCTURE !fri', code: 0 })
+    expect(say('set-due', { id: 8, text: '-' }, updateNode(seedDoc(), 8, { due: '2026-12-11' }))).toEqual({ text: 'no due', code: 0 })
+    expect(say('set-start', { id: 8, text: 'fri' })).toEqual({ text: 'NAV RESTRUCTURE waits till fri', code: 0 })
+    expect(say('set-start', { id: 8, text: '-' }, updateNode(seedDoc(), 8, { start: '2026-12-11' }))).toEqual({ text: 'no wait', code: 0 })
+    expect(say('set-next', { id: 8, text: 'call marty' })).toEqual({ text: 'NAV RESTRUCTURE > call marty', code: 0 })
+    expect(say('tonight', { id: 8 })).toEqual({ text: '→ tonight 1/3', code: 0 })
+    expect(say('new-folder', { text: 'r1i' })).toEqual({ text: 'mkdir r1i/', code: 0 })
+    expect(say('new-task', { parent: 1, text: 'NETWORK MAP !fri' })).toEqual({ text: 'touch homepage/NETWORK MAP', code: 0 })
+    expect(say('move', { id: 8, parent: 9 })).toEqual({ text: 'mv NAV RESTRUCTURE → brand/', code: 0 })
+    expect(say('reorder', { id: 8, text: '↑' }, seedDoc(), { face: 'tree', zone: 'tree' })).toEqual({ text: 'mv NAV RESTRUCTURE ↑ above SITE REDESIGN', code: 0 })
+    expect(say('reorder', { id: 2, text: '↓' }, seedDoc(), { face: 'tree', zone: 'tree' })).toEqual({ text: 'mv SITE REDESIGN ↓ below NAV RESTRUCTURE', code: 0 })
+  })
+  it('deletes', () => {
+    expect(say('delete', { id: 8 })).toEqual({ text: 'rm NAV RESTRUCTURE · gone. undo', code: 0 })
+    expect(say('delete', { id: 2 })).toEqual({ text: 'rm -r SITE REDESIGN (+5) · gone. undo', code: 0 })
+  })
+  it('tonight holds three', () => {
+    let doc = seedDoc()
+    for (const id of [8, 2, 19]) doc = perform('tonight', ctx(doc), { id }).doc!
+    const out = perform('tonight', ctx(doc), { id: 13 })
+    expect(out.doc).toBeUndefined()
+    expect(out.say).toEqual({ text: 'tonight holds three. drop one first.', code: 1 })
+  })
+})
+
+describe('text-taking actions work in two steps', () => {
+  it('rename without text opens the field; with text applies it', () => {
+    expect(perform('rename', ctx(), { id: 8 })).toEqual({ ui: [{ type: 'edit', edit: { kind: 'rename', id: 8 } }] })
+    const out = perform('rename', ctx(), { id: 8, text: 'NAV' })
+    expect(byId(out.doc!, 8)?.title).toBe('NAV')
+    expect(out.ui).toContainEqual({ type: 'edit', edit: null })
+  })
+  it('rename never parses sigils', () => {
+    const out = perform('rename', ctx(), { id: 8, text: 'A > B !fri ^' })
+    expect(byId(out.doc!, 8)).toMatchObject({ title: 'A > B !fri ^' })
+    expect(byId(out.doc!, 8)?.due).toBeUndefined()
+  })
+  it('due, start, next, leftOff and link type on the row, closed card or open', () => {
+    for (const [action, field] of [
+      ['set-due', 'due'],
+      ['set-start', 'start'],
+      ['set-next', 'next'],
+      ['left-off', 'leftOff'],
+      ['link', 'link'],
+    ] as const) {
+      const want = { ui: [{ type: 'edit', edit: { kind: 'field', id: 8, field } }] }
+      expect(perform(action, ctx(seedDoc(), { cursor: 8 })), action).toEqual(want)
+      expect(perform(action, ctx(seedDoc(), { cursor: 8, open: 8, zone: 'drawer' })), action).toEqual(want)
+    }
+  })
+  it('body and prompt open the card first', () => {
+    expect(perform('set-body', ctx(seedDoc(), { cursor: 8 }))).toEqual({
+      ui: [
+        { type: 'open', id: 8 },
+        { type: 'edit', edit: { kind: 'field', id: 8, field: 'body' } },
+      ],
+    })
+    expect(perform('set-prompt', ctx(), { id: 8 }).ui).toEqual([
+      { type: 'open', id: 8 },
+      { type: 'edit', edit: { kind: 'field', id: 8, field: 'prompt' } },
+    ])
+  })
+  it('a bad date says so and leaves the field open', () => {
+    for (const action of ['set-due', 'set-start']) {
+      const out = perform(action, ctx(), { id: 8, text: 'soon' })
+      expect(out.doc).toBeUndefined()
+      expect(out.say).toEqual({ text: NOT_A_DATE, code: 1 })
+      expect(out.ui ?? []).not.toContainEqual({ type: 'edit', edit: null })
+    }
+  })
+  it('new-task opens a new row inside a folder or below a task', () => {
+    expect(perform('new-task', ctx(seedDoc(), { cursor: 1 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 1, before: null } }])
+    expect(perform('new-task', ctx(seedDoc(), { cursor: 2, face: 'tree', zone: 'tree' })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 1, before: 8 } }])
+    expect(perform('new-task', ctx(seedDoc(), { cursor: 2, zone: 'board' })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 1, before: 8, lane: 'active' } }])
+    expect(perform('new-task', ctx(), { parent: 9, lane: 'rnd' }).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 9, before: null, lane: 'rnd' } }])
+  })
+  it('new-subtask opens a new row inside a task or below a subtask', () => {
+    expect(perform('new-subtask', ctx(seedDoc(), { cursor: 8 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 8, before: null } }])
+    expect(perform('new-subtask', ctx(seedDoc(), { cursor: 5 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 2, before: 6 } }])
+  })
+  it('new-task, new-subtask and capture parse the line', () => {
+    const out = perform('new-task', ctx(), { parent: 1, lane: 'rnd', text: 'NETWORK MAP !fri ^urgent > call marty' })
+    const made = out.doc!.nodes.find((n) => n.title === 'NETWORK MAP')!
+    expect(made).toMatchObject({ parent: 1, status: 'rnd', due: '2026-12-11', urgent: true, next: 'call marty' })
+    expect(out.ui).toEqual([
+      { type: 'edit', edit: null },
+      { type: 'cursor', id: made.id },
+    ])
+    const sub = perform('new-subtask', ctx(), { parent: 2, before: 6, text: 'check copy ^' })
+    expect(childrenOf(sub.doc!, 2).map((n) => n.title)).toEqual([
+      'Review current homepage analytics',
+      'Define new information hierarchy',
+      'Create wireframes',
+      'check copy',
+      'Design high-fidelity mockups',
+      'Add motion prototypes',
+    ])
+    const cap = perform('capture', ctx(), { parent: 9, text: 'logo ^' })
+    expect(cap.doc!.nodes.find((n) => n.title === 'logo')).toMatchObject({ parent: 9, urgent: true })
+    expect(perform('new-task', ctx(), { parent: 1, text: 'x !5/12' })).toEqual({ say: { text: NOT_A_DATE, code: 1 } })
+    expect(perform('new-task', ctx(), { parent: 1, text: '!fri' })).toEqual({ say: { text: 'needs a name.', code: 1 } })
+  })
+  it('an empty new row is dropped', () => {
+    expect(perform('new-task', ctx(), { parent: 1, text: '  ' })).toEqual({ ui: [{ type: 'edit', edit: null }] })
+  })
+  it('the same value again changes nothing', () => {
+    expect(perform('rename', ctx(), { id: 8, text: 'NAV RESTRUCTURE' }).doc).toBeUndefined()
+    const next = updateNode(seedDoc(), 8, { next: 'call' })
+    expect(perform('set-next', ctx(next), { id: 8, text: 'call' }).doc).toBeUndefined()
+  })
+  it('prompt is cut at 20,000', () => {
+    expect(byId(perform('set-prompt', ctx(), { id: 8, text: 'x'.repeat(21_000) }).doc!, 8)?.prompt).toHaveLength(20_000)
+  })
+  it('link refuses what is not http', () => {
+    expect(perform('link', ctx(), { id: 8, text: 'javascript:alert(1)' })).toEqual({ say: { text: 'not a link. http or https only.', code: 1 } })
+  })
+  it('in the task card, x Delete and Backspace choose no delete for the open task', () => {
+    const open = ctx(seedDoc(), { open: 8, cursor: 8, zone: 'drawer' })
+    for (const key of ['x', 'Delete', 'Backspace']) expect(actionForKey({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, open)?.id ?? 'none', key).not.toMatch(/delete|rm-r-folder/)
+    expect(actionForKey({ key: 'x', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, ctx(seedDoc(), { cursor: 8, zone: 'tree' }))?.id).toBe('delete')
+    expect(menuFor(open, 8).map((a) => a.id)).toContain('delete')
+  })
+  it('link-remove takes one link off as one change, and says what it cannot find', () => {
+    const doc = updateNode(seedDoc(), 8, { links: [{ label: 'repo', url: 'https://github.com/x/y' }, { label: 'preview', url: 'https://p.example.com' }] })
+    const out = perform('link-remove', ctx(doc), { id: 8, text: 'https://github.com/x/y' })
+    expect(byId(out.doc!, 8)?.links).toEqual([{ label: 'preview', url: 'https://p.example.com' }])
+    expect(out.say).toEqual({ text: 'NAV RESTRUCTURE unlinked repo', code: 0 })
+    expect(perform('link-remove', ctx(doc), { id: 8, text: 'figma' })).toEqual({ say: { text: 'figma: no such link', code: 1 } })
+    expect(perform('link-remove', ctx(doc), { id: 8 })).toEqual({})
+  })
+})
+
+describe('menus', () => {
+  it('context-menu opens at the cursor row; help opens the keys sheet', () => {
+    expect(perform('context-menu', ctx(seedDoc(), { cursor: 8 })).ui).toEqual([{ type: 'menu', menu: { id: 8, x: -1, y: -1 } }])
+    expect(perform('help', ctx()).ui).toEqual([{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }])
+  })
+  it('menuFor lists what applies, in table order', () => {
+    const folder = menuFor(ctx(seedDoc(), { face: 'tree', zone: 'tree' }), 1).map((a) => a.id)
+    expect(folder).toContain('new-task')
+    expect(folder).toContain('focus-project')
+    expect(folder).toContain('delete')
+    expect(folder).not.toContain('set-done')
+    expect(folder).not.toContain('cowork')
+    const task = menuFor(ctx(seedDoc(), { face: 'tree', zone: 'tree' }), 8).map((a) => a.id)
+    for (const id of ['drawer-open', 'rename', 'delete', 'move', 'set-active', 'set-done', 'set-due', 'cowork', 'help']) expect(task).toContain(id)
+    expect(task).not.toContain('set-pending')
+    expect(task).not.toContain('cursor-move')
+    const order = ACTIONS.map((a) => a.id)
+    expect(task).toEqual([...task].sort((a, b) => order.indexOf(a) - order.indexOf(b)))
+    const ground = menuFor(ctx(), null).map((a) => a.id)
+    expect(ground).toContain('new-folder')
+    expect(ground).not.toContain('delete')
+  })
+})
+
+describe('lanes', () => {
+  it('with before, moveCard places it', () => {
+    const out = perform('set-active', ctx(), { id: 8, before: 2 })
+    const ids = out.doc!.nodes.map((n) => n.id)
+    expect(byId(out.doc!, 8)?.status).toBe('active')
+    expect(ids.indexOf(8)).toBe(ids.indexOf(2) - 1)
+  })
+  it('a subtask sent to a lane is pulled out as its own card', () => {
+    expect(byId(perform('set-rnd', ctx(), { id: 5 }).doc!, 5)).toMatchObject({ status: 'rnd', loose: true, parent: 2 })
+  })
+  it('done on a subtask ticks it and back', () => {
+    const once = perform('set-done', ctx(), { id: 5 }).doc!
+    expect(byId(once, 5)?.status).toBe('done')
+    expect(byId(perform('set-done', ctx(once), { id: 5 }).doc!, 5)?.status).toBe('pending')
+  })
+  it('a fourth ACTIVE goes in and says so', () => {
+    const three = perform('set-active', ctx(), { id: 13 }).doc!
+    const out = perform('set-active', ctx(three), { id: 8 })
+    expect(byId(out.doc!, 8)?.status).toBe('active')
+    expect(out.say).toEqual({ text: 'no. finish something.', code: 0 })
+  })
+  it('shove goes one lane along, both ways', () => {
+    expect(byId(perform('shove', ctx(), { id: 8, text: 'Shift+L' }).doc!, 8)?.status).toBe('rnd')
+    expect(byId(perform('shove', ctx(), { id: 11, text: 'Shift+H' }).doc!, 11)?.status).toBe('pending')
+    expect(perform('shove', ctx(), { id: 8, text: 'Shift+H' }).doc).toBeUndefined()
+  })
+})
+
+describe('delete', () => {
+  it('a non-empty folder asks, and only asks', () => {
+    expect(perform('delete', ctx(), { id: 1 })).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+  })
+  it('rm-r-folder: y deletes, anything else clears the confirm', () => {
+    const asked = ctx(seedDoc(), { confirm: { id: 1, count: 7 } })
+    const yes = perform('rm-r-folder', asked, { id: 1, text: 'y' })
+    expect(byId(yes.doc!, 1)).toBeUndefined()
+    expect(byId(yes.doc!, 2)).toBeUndefined()
+    expect(yes.ui).toContainEqual({ type: 'confirm', confirm: null })
+    expect(yes.say).toEqual({ text: 'rm -r homepage (+7) · gone. undo', code: 0 })
+    expect(perform('rm-r-folder', asked, { id: 1, text: 'n' })).toEqual({ ui: [{ type: 'confirm', confirm: null }] })
+  })
+  it('an empty folder just goes', () => {
+    const doc = perform('new-folder', ctx(), { text: 'r1i' }).doc!
+    const id = doc.nodes.find((n) => n.title === 'r1i')!.id
+    expect(byId(perform('delete', ctx(doc), { id }).doc!, id)).toBeUndefined()
+  })
+})
+
+describe('move, focus, pivot, prompt', () => {
+  it('move without a parent opens the picker; with one, reparents', () => {
+    expect(perform('move', ctx(seedDoc(), { cursor: 8 }))).toEqual({ ui: [{ type: 'picker', id: 8 }] })
+    const out = perform('move', ctx(seedDoc(), { picker: 8 }), { id: 8, parent: 9 })
+    expect(byId(out.doc!, 8)?.parent).toBe(9)
+    expect(out.ui).toContainEqual({ type: 'picker', id: null })
+  })
+  it('focus-project sets cwd on a folder, clears on null, ignores a task', () => {
+    const doc = seedDoc()
+    expect(perform('focus-project', ctx(doc, { cursor: 1 })).ui).toEqual([{ type: 'cwd', id: 1, doc }])
+    expect(perform('focus-project', ctx(doc), { id: 9 }).ui).toEqual([{ type: 'cwd', id: 9, doc }])
+    expect(perform('focus-project', ctx(doc, { cwd: 1 }), { id: null }).ui).toEqual([{ type: 'cwd', id: null, doc }])
+    expect(perform('focus-project', ctx(doc), { id: 8 })).toEqual({})
+  })
+  it('pivot flips the face', () => {
+    expect(perform('pivot', ctx()).ui).toEqual([{ type: 'face', face: 'tree' }])
+    expect(perform('pivot', ctx(seedDoc(), { face: 'tree', zone: 'tree' })).ui).toEqual([{ type: 'face', face: 'board' }])
+  })
+  it('find, palette and prompt go to the prompt line', () => {
+    for (const a of ['find', 'palette', 'prompt']) expect(perform(a, ctx()).ui).toEqual([{ type: 'zone', zone: 'prompt' }])
+  })
+  it('drawer-open opens the card; drawer-close closes it', () => {
+    expect(perform('drawer-open', ctx(seedDoc(), { cursor: 8 })).ui).toEqual([{ type: 'open', id: 8 }])
+    expect(perform('drawer-close', ctx(seedDoc(), { open: 8, zone: 'drawer' })).ui).toEqual([{ type: 'open', id: null }])
+  })
+  it('ls-a shows and hides .dusted/', () => {
+    expect(perform('ls-a', ctx()).ui).toEqual([{ type: 'dusted', show: true }])
+    expect(perform('ls-a', ctx(seedDoc(), { dusted: true })).ui).toEqual([{ type: 'dusted', show: false }])
+  })
+  it('undo and redo hand over to history', () => {
+    expect(perform('undo', ctx())).toEqual({ history: 'undo' })
+    expect(perform('redo', ctx())).toEqual({ history: 'redo' })
+  })
+  it('indent and outdent on the board are tree only', () => {
+    for (const a of ['indent', 'outdent']) expect(perform(a, ctx(seedDoc(), { cursor: 8 }))).toEqual({ say: { text: 'tree only. v', code: 1 } })
+    const out = perform('indent', ctx(seedDoc(), { cursor: 8, face: 'tree', zone: 'tree' }))
+    expect(byId(out.doc!, 8)?.parent).toBe(2)
+    expect(out.say).toEqual({ text: 'mv NAV RESTRUCTURE → SITE REDESIGN/', code: 0 })
+    const back = perform('outdent', ctx(out.doc!, { cursor: 8, face: 'tree', zone: 'tree' }))
+    expect(byId(back.doc!, 8)?.parent).toBe(1)
+  })
+  it('dock puts a loose card back as a line', () => {
+    const loose = perform('set-rnd', ctx(), { id: 5 }).doc!
+    expect(perform('dock', ctx(loose), { id: 5 })).toEqual({ ui: [{ type: 'picker', id: 5 }] })
+    const out = perform('dock', ctx(loose), { id: 5, parent: 2 })
+    expect(byId(out.doc!, 5)?.loose).toBeUndefined()
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'moved', text: 'docked “Create wireframes”', node: 2 })
+  })
+})
+
+describe('copying', () => {
+  it('cowork copies the text and opens the link', () => {
+    const doc = seedDoc()
+    const text = coworkText(doc, 8)
+    expect(perform('cowork', ctx(doc), { id: 8 })).toEqual({ copy: text, open: coworkLink(text), say: { text: 'copied. opening cowork. you press send.', code: 0 } })
+  })
+  it('copy-prompt copies the saved prompt, or says there is none', () => {
+    const doc = updateNode(seedDoc(), 8, { prompt: 'build it' })
+    expect(perform('copy-prompt', ctx(doc), { id: 8 })).toEqual({ copy: 'build it', say: { text: 'prompt copied.', code: 0 } })
+    expect(perform('copy-prompt', ctx(), { id: 8 })).toEqual({ say: { text: 'no prompt yet.', code: 1 } })
+  })
+  it('brief copies briefOf', () => {
+    const doc = seedDoc()
+    const text = briefOf(doc, 8, NOW)
+    expect(perform('brief', ctx(doc), { id: 8 })).toEqual({ copy: text, say: { text: `brief copied · ${text.split('\n').length} lines`, code: 0 } })
+  })
+})
+
+describe('drops that mean nothing (Review Focus 1 and 5)', () => {
+  it('new-task in a lane with no folder in scope asks which folder', () => {
+    expect(perform('new-task', ctx(), { lane: 'pending' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
+    expect(perform('new-task', ctx(), { lane: 'pending', text: 'X' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
+  })
+  it('a row onto itself', () => {
+    expect(perform('move', ctx(), { id: 8, parent: 8 }).doc).toBeUndefined()
+    expect(perform('dock', ctx(), { id: 5, parent: 5 }).doc).toBeUndefined()
+    expect(perform('reorder', ctx(), { id: 8, before: 8 }).doc).toBeUndefined()
+  })
+  it('a task into its own subtask', () => {
+    const out = perform('move', ctx(), { id: 2, parent: 5 })
+    expect(out.doc).toBeUndefined()
+    expect(out.say).toEqual({ text: "can't move SITE REDESIGN into itself", code: 1 })
+  })
+  it('a folder onto a lane', () => {
+    for (const a of ['set-pending', 'set-rnd', 'set-active', 'set-done', 'set-dusted']) expect(perform(a, ctx(), { id: 1 }).doc, a).toBeUndefined()
+  })
+  it('a card onto the lane it is in, at the same place', () => {
+    // SITE REDESIGN (2) is ACTIVE and the next ACTIVE card is AESTHETIC PASS (19).
+    expect(perform('set-active', ctx(), { id: 2, before: 19 }).doc).toBeUndefined()
+    expect(perform('set-active', ctx(), { id: 2 }).doc).toBeUndefined()
+    expect(perform('set-active', ctx(), { id: 19, before: null }).doc).toBeUndefined()
+    expect(perform('reorder', ctx(), { id: 2, before: 8 }).doc).toBeUndefined()
+  })
+  it('a reorder past the end', () => {
+    expect(perform('reorder', ctx(seedDoc(), { face: 'tree', zone: 'tree' }), { id: 2, text: '↑' }).doc).toBeUndefined()
+  })
+})
+
+describe('the cursor', () => {
+  const tree = (cursor: number | null, extra: Partial<Ui> = {}) => ctx(seedDoc(), { face: 'tree', zone: 'tree', cursor, ...extra })
+  const lands = (out: ReturnType<typeof perform>) => out.ui?.find((e) => e.type === 'cursor')
+  it('j k g G walk the tree', () => {
+    expect(lands(perform('cursor-move', tree(null), { text: 'j' }))).toEqual({ type: 'cursor', id: 1 })
+    expect(lands(perform('cursor-move', tree(1), { text: 'j' }))).toEqual({ type: 'cursor', id: 2 })
+    expect(lands(perform('cursor-move', tree(2), { text: 'ArrowDown' }))).toEqual({ type: 'cursor', id: 3 })
+    expect(lands(perform('cursor-move', tree(2, { folded: [2] }), { text: 'j' }))).toEqual({ type: 'cursor', id: 8 })
+    expect(lands(perform('cursor-move', tree(2), { text: 'k' }))).toEqual({ type: 'cursor', id: 1 })
+    expect(lands(perform('cursor-move', tree(8), { text: 'g' }))).toEqual({ type: 'cursor', id: 1 })
+    expect(lands(perform('cursor-move', tree(8), { text: 'G' }))).toEqual({ type: 'cursor', id: 20 }) // .dusted/ rows hidden
+    expect(lands(perform('cursor-move', tree(8), { id: 13 }))).toEqual({ type: 'cursor', id: 13 })
+  })
+  it('j k stay in the lane on the board; h l cross lanes', () => {
+    const board = (cursor: number) => ctx(seedDoc(), { cursor })
+    expect(lands(perform('cursor-move', board(2), { text: 'j' }))).toEqual({ type: 'cursor', id: 19 })
+    expect(lands(perform('cursor-move', board(11), { text: 'j' }))).toEqual({ type: 'cursor', id: 13 })
+    expect(lands(perform('cursor-lane', board(8), { text: 'l' }))).toEqual({ type: 'cursor', id: 11 })
+    expect(lands(perform('cursor-lane', board(11), { text: 'l' }))).toEqual({ type: 'cursor', id: 2 })
+    expect(lands(perform('cursor-lane', board(11), { text: 'h' }))).toEqual({ type: 'cursor', id: 8 })
+  })
+  it('fold folds an open row and goes to the parent from a leaf; unfold opens and goes to the first child', () => {
+    expect(perform('fold', tree(1)).ui).toEqual([{ type: 'fold', id: 1, folded: true }])
+    expect(lands(perform('fold', tree(8)))).toEqual({ type: 'cursor', id: 1 })
+    expect(lands(perform('fold', tree(2, { folded: [2] })))).toEqual({ type: 'cursor', id: 1 })
+    expect(perform('unfold', tree(2, { folded: [2] })).ui).toEqual([{ type: 'fold', id: 2, folded: false }])
+    expect(lands(perform('unfold', tree(2)))).toEqual({ type: 'cursor', id: 3 })
+  })
+})
+
+describe('actionForKey', () => {
+  const pick = (k: ReturnType<typeof key>, ui: Partial<Ui>) => actionForKey(k, ctx(seedDoc(), ui))?.id
+  it('the row decides between new-task and new-subtask', () => {
+    const t = { face: 'tree' as const, zone: 'tree' as const }
+    expect(pick(key('+', { shiftKey: true }), { ...t, cursor: 1 })).toBe('new-task')
+    expect(pick(key('+', { shiftKey: true }), { ...t, cursor: 2 })).toBe('new-subtask')
+    expect(pick(key('o'), { ...t, cursor: 2 })).toBe('new-task')
+    expect(pick(key('o'), { ...t, cursor: 5 })).toBe('new-subtask')
+  })
+  it('Enter focuses a folder and opens a task', () => {
+    expect(pick(key('Enter'), { face: 'tree', zone: 'tree', cursor: 1 })).toBe('focus-project')
+    expect(pick(key('Enter'), { face: 'tree', zone: 'tree', cursor: 8 })).toBe('drawer-open')
+  })
+  it('h and l are tree folds and board lanes', () => {
+    expect(pick(key('h'), { face: 'tree', zone: 'tree', cursor: 8 })).toBe('fold')
+    expect(pick(key('h'), { cursor: 8 })).toBe('cursor-lane')
+    expect(pick(key('Tab'), { cursor: 8 })).toBeUndefined()
+    expect(pick(key('Tab'), { face: 'tree', zone: 'tree', cursor: 8 })).toBe('indent')
+    expect(pick(key('Tab', { shiftKey: true }), { face: 'tree', zone: 'tree', cursor: 8 })).toBe('outdent')
+  })
+  it('d finishes a card and ticks a line', () => {
+    expect(pick(key('d'), { cursor: 8 })).toBe('set-done')
+    expect(pick(key('d'), { face: 'tree', zone: 'tree', cursor: 5 })).toBe('tick')
+    expect(pick(key('d', { ctrlKey: true }), { cursor: 8 })).toBeUndefined()
+  })
+  it('a text field takes every key but the all-focus ones', () => {
+    const typing = { cursor: 8, edit: { kind: 'rename' as const, id: 8 } }
+    expect(pick(key('d'), typing)).toBeUndefined()
+    expect(pick(key('?', { shiftKey: true }), { ...typing })).toBeUndefined()
+    expect(pick(key('k', { ctrlKey: true }), typing)).toBe('palette')
+    expect(pick(key('d'), { cursor: 8, zone: 'prompt' })).toBeUndefined()
+  })
+  it('an open menu, picker or confirm takes the keys', () => {
+    expect(pick(key('d'), { cursor: 8, menu: { id: 8, x: -1, y: -1 } })).toBeUndefined()
+    expect(pick(key('d'), { cursor: 8, picker: 8 })).toBeUndefined()
+    expect(pick(key('x'), { cursor: 1, confirm: { id: 1, count: 7 } })).toBeUndefined()
+  })
+  it('the rest', () => {
+    expect(pick(key('?', { shiftKey: true }), {})).toBe('help')
+    expect(pick(key('z', { ctrlKey: true }), {})).toBe('undo')
+    expect(pick(key('Z', { ctrlKey: true, shiftKey: true }), {})).toBe('redo')
+    expect(pick(key('v'), {})).toBe('pivot')
+    expect(pick(key('N', { shiftKey: true }), {})).toBe('new-folder')
+    expect(pick(key('Escape'), { cursor: 8, open: 8, zone: 'drawer' })).toBe('drawer-close')
+    expect(pick(key('3'), { cursor: 8 })).toBe('set-active')
+    expect(pick(key('C', { shiftKey: true }), { cursor: 8 })).toBe('cowork')
+    expect(pick(key('x'), { cursor: 1, face: 'tree', zone: 'tree' })).toBe('delete')
+  })
+})
+
+describe('fix wave: reorder, dock, body on a subtask, the delete trail', () => {
+  it('reorder with a `before` under another parent is refused: not siblings', () => {
+    // Create wireframes (5, in SITE REDESIGN) above NAV RESTRUCTURE (8, in homepage).
+    const out = perform('reorder', ctx(), { id: 5, before: 8 })
+    expect(out.doc).toBeUndefined()
+    expect(out.say).toEqual({ text: 'Create wireframes and NAV RESTRUCTURE are not siblings. mv it there first', code: 1 })
+  })
+  it('move with a `before` lands in the new parent, above that row, in one step', () => {
+    const out = perform('move', ctx(), { id: 5, parent: 1, before: 8 })
+    expect(byId(out.doc!, 5)?.parent).toBe(1)
+    const sibs = childrenOf(out.doc!, 1).map((n) => n.id)
+    expect(sibs.indexOf(5)).toBe(sibs.indexOf(8) - 1)
+  })
+  it('m on a loose card picked back onto its own parent docks it', () => {
+    const loose = perform('set-rnd', ctx(), { id: 5 }).doc!
+    const out = perform('move', ctx(loose), { id: 5, parent: 2 })
+    expect(byId(out.doc!, 5)?.loose).toBeUndefined()
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'moved', text: 'docked “Create wireframes”', node: 2 })
+  })
+  it('body and prompt on a subtask open the card it belongs to, and edit the card', () => {
+    for (const [action, field] of [
+      ['set-body', 'body'],
+      ['set-prompt', 'prompt'],
+    ] as const) {
+      expect(perform(action, ctx(), { id: 5 }).ui, action).toEqual([
+        { type: 'open', id: 2 },
+        { type: 'cursor', id: 5, zone: 'drawer' },
+        { type: 'edit', edit: { kind: 'field', id: 2, field } },
+      ])
+    }
+  })
+  it('the delete trail names an untitled row `_`, as everything else does', () => {
+    const doc = updateNode(seedDoc(), 8, { title: '   ' })
+    const out = perform('delete', ctx(doc), { id: 8 })
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'deleted', text: 'deleted “_”' })
+  })
+})

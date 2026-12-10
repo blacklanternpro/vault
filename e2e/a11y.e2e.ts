@@ -95,7 +95,7 @@ const SCREENS: Screen[] = [
 ]
 
 async function ready(page: Page) {
-  await page.goto('/')
+  await page.goto('/classic/')
   await expect(page.getByTestId('board')).toBeVisible()
   // Let entry animations settle so colour checks read the resting state.
   await page.waitForTimeout(400)

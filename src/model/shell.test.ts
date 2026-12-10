@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { byId, childrenOf, depthOf, reparentNode, sanitizeDoc } from './doc'
+import { byId, childrenOf, depthOf, reparentNode, sanitizeDoc, updateNode } from './doc'
 import { seedDoc } from './seed'
-import { completePath, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, resolvePath, runShell, tokenize } from './shell'
+import { briefOf } from './brief'
+import { coworkLink, coworkText } from './cowork'
+import { HELP, HOME_HELP, HOME_VERBS, VERBS, isHomeVerb, completePath, isVerb, laneFrom, listing, paletteKind, paletteRows, parseFilters, pathOf, resolveLoose, resolvePath, runShell, tokenize } from './shell'
 import type { Doc } from './types'
 
 /*
@@ -18,6 +20,19 @@ describe('tokenize', () => {
     expect(tokenize("touch 'a b'/c")).toEqual(['touch', 'a b/c'])
     expect(tokenize('   ')).toEqual([])
     expect(tokenize('a ""')).toEqual(['a', ''])
+  })
+  it('without home a backslash is a letter, as on main; with home it escapes a quote or a backslash inside quotes', () => {
+    expect(tokenize('rename x "C:\\dir\\"')).toEqual(['rename', 'x', 'C:\\dir\\'])
+    expect(tokenize('"a\\\\b"')).toEqual(['a\\\\b'])
+    expect(tokenize('"say \\"hi"')).toEqual(['say \\hi'])
+    expect(tokenize('a "x \\"y\\" z"', true)).toEqual(['a', 'x "y" z'])
+    expect(tokenize('"a\\\\b"', true)).toEqual(['a\\b'])
+    expect(tokenize('"C:\\dir"', true)).toEqual(['C:\\dir'])
+  })
+  it('the old board renames to a Windows path exactly as on main', () => {
+    const r = runShell('rename homepage/nav "C:\\dir\\"', { doc: seedDoc(), cwd: null })
+    expect(r.text).toBe('renamed NAV RESTRUCTURE → C:\\dir\\')
+    expect(byId(r.doc!, 8)?.title).toBe('C:\\dir\\')
   })
 })
 
@@ -131,24 +146,24 @@ describe('lanes', () => {
 
 describe('commands', () => {
   it('pwd, help, clear and an unknown verb', () => {
-    expect(runShell('pwd', top())).toEqual({ ok: true, text: '~' })
+    expect(runShell('pwd', top())).toEqual({ ok: true, text: '~', code: 0 })
     expect(runShell('pwd', { doc: seedDoc(), cwd: 1 }).text).toBe('~/homepage')
     expect(runShell('help', top()).text).toContain('touch path/NAME')
-    expect(runShell('clear', top())).toEqual({ ok: true, text: '', clear: true })
-    expect(runShell('', top())).toEqual({ ok: true, text: '' })
-    expect(runShell('frob x', top())).toEqual({ ok: false, text: 'unknown command "frob"; try help' })
+    expect(runShell('clear', top())).toEqual({ ok: true, text: '', clear: true, code: 0 })
+    expect(runShell('', top())).toEqual({ ok: true, text: '', code: 0 })
+    expect(runShell('frob x', top())).toEqual({ ok: false, text: 'unknown command "frob"; try help', code: 127 })
   })
 
   it('ls prints a subtree, with or without a path', () => {
     expect(runShell('ls homepage', top()).text).toContain('├── SITE REDESIGN')
     expect(runShell('ls', { doc: seedDoc(), cwd: 9 }).text.split('\n')[0]).toBe('brand/')
-    expect(runShell('ls nope', top())).toEqual({ ok: false, text: 'no such path: nope' })
+    expect(runShell('ls nope', top())).toEqual({ ok: false, text: 'no such path: nope', code: 1 })
   })
 
   it('cd sets the working directory to a project, and .. / clear it', () => {
-    expect(runShell('cd home', top())).toEqual({ ok: true, text: '~/homepage', cwd: 1 })
+    expect(runShell('cd home', top())).toEqual({ ok: true, text: '~/homepage', cwd: 1, code: 0 })
     expect(runShell('cd homepage/site', top()).cwd).toBe(1)
-    expect(runShell('cd ..', { doc: seedDoc(), cwd: 1 })).toEqual({ ok: true, text: '~', cwd: null })
+    expect(runShell('cd ..', { doc: seedDoc(), cwd: 1 })).toEqual({ ok: true, text: '~', cwd: null, code: 0 })
     expect(runShell('cd', { doc: seedDoc(), cwd: 1 }).cwd).toBeNull()
     expect(runShell('cd /', { doc: seedDoc(), cwd: 1 }).cwd).toBeNull()
   })
@@ -203,9 +218,9 @@ describe('commands', () => {
   })
 
   it('rm hands the delete back, and refuses children without -r', () => {
-    expect(runShell('rm homepage/site', top())).toEqual({ ok: false, text: 'SITE REDESIGN has 5 children; use rm -r' })
-    expect(runShell('rm -r homepage/site', top())).toEqual({ ok: true, text: 'deleted SITE REDESIGN and 5 inside', remove: 2 })
-    expect(runShell('rm homepage/nav', top())).toEqual({ ok: true, text: 'deleted NAV RESTRUCTURE', remove: 8 })
+    expect(runShell('rm homepage/site', top())).toEqual({ ok: false, text: 'SITE REDESIGN has 5 children; use rm -r', code: 1 })
+    expect(runShell('rm -r homepage/site', top())).toEqual({ ok: true, text: 'deleted SITE REDESIGN and 5 inside', remove: 2, code: 0 })
+    expect(runShell('rm homepage/nav', top())).toEqual({ ok: true, text: 'deleted NAV RESTRUCTURE', remove: 8, code: 0 })
     expect(runShell('rm', top()).ok).toBe(false)
     expect(runShell('rm /', top()).ok).toBe(false)
   })
@@ -235,7 +250,7 @@ describe('commands', () => {
   })
 
   it('open names the card, even from a subtask', () => {
-    expect(runShell('open homepage/site/create', top())).toEqual({ ok: true, text: 'opened SITE REDESIGN', open: 2, select: 5 })
+    expect(runShell('open homepage/site/create', top())).toEqual({ ok: true, text: 'opened SITE REDESIGN', open: 2, select: 5, code: 0 })
     expect(runShell('open homepage', top()).ok).toBe(false)
   })
 
@@ -308,5 +323,232 @@ describe('palette', () => {
     expect(paletteRows(seedDoc(), 's:d').map((r) => r.kind === 'filter' && r.lane)).toEqual(['done', 'dusted'])
     expect(paletteRows(seedDoc(), '!')).toEqual([{ kind: 'filter', label: 'Urgent only', urgent: true }])
     expect(paletteRows(seedDoc(), 'p:zzz')).toEqual([{ kind: 'none', label: 'no project matches “zzz”' }])
+  })
+})
+
+/* ------------------------------------------------------- the home's verbs */
+
+const r1iDoc = (): Doc =>
+  sanitizeDoc({
+    nodes: [
+      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
+      { id: 3, title: 'NAV LABELS', status: 'pending', parent: 1 },
+      { id: 4, title: 'HERO', status: 'active', parent: 1, by: 'claude' },
+    ],
+    notes: [],
+  })
+const NOW = new Date(2026, 11, 10) // Thu 10 Dec 2026
+const go = (line: string, doc: Doc = seedDoc(), cwd: number | null = null) => runShell(line, { doc, cwd, now: NOW, home: true })
+
+describe('exit codes', () => {
+  it('carry 0 when ok and 1 when refused', () => {
+    expect(go('pwd').code).toBe(0)
+    expect(go('done homepage').code).toBe(1)
+    expect(go('rm homepage/nav').code).toBe(0)
+  })
+  it('127 for a verb that is not one', () => {
+    expect(go('frobnicate x')).toMatchObject({ ok: false, text: 'not a thing.', code: 127 })
+  })
+})
+
+describe('the home parses and resolves; the registry changes the board', () => {
+  // What a call does to the board, and what it says, is src/home/commands.test.ts.
+  it('every board-changing verb comes back as a call, with no doc of its own', () => {
+    const cases: Array<[string, object]> = [
+      ['mkdir side quests', { verb: 'mkdir', text: 'side quests' }],
+      ['touch homepage/NEW THING !fri', { verb: 'touch', parent: 1, text: 'NEW THING !fri' }],
+      ['mv homepage/nav brand/', { verb: 'mv', row: 8, dest: 9 }],
+      ['mv homepage/nav /', { verb: 'mv', row: 8, dest: null }],
+      ['mv homepage/site/create .', { verb: 'mv-out', row: 5 }],
+      ['mv nav a', { verb: 'lane', row: 8, lane: 'active' }],
+      ['mv nav .dusted', { verb: 'lane', row: 8, lane: 'dusted' }],
+      ['rm homepage/nav', { verb: 'rm', row: 8 }],
+      ['rm -r homepage/site', { verb: 'rm', row: 2 }],
+      ['done homepage/nav', { verb: 'done', row: 8 }],
+      ['undone homepage/site/review', { verb: 'undone', row: 3 }],
+      ['st homepage/nav a', { verb: 'lane', row: 8, lane: 'active' }],
+      ['st homepage/nav next', { verb: 'lane', row: 8, lane: 'rnd' }],
+      ['st homepage/site prev', { verb: 'lane', row: 2, lane: 'rnd' }],
+      ['start homepage/nav', { verb: 'lane', row: 8, lane: 'active' }],
+      ['urgent homepage/nav', { verb: 'urgent', row: 8 }],
+      ['rename homepage/nav "NAV, FLATTER"', { verb: 'rename', row: 8, text: 'NAV, FLATTER' }],
+      ['due nav FRI', { verb: 'due', row: 8, text: 'FRI' }],
+      ['defer nav -', { verb: 'defer', row: 8, text: '-' }],
+      ['next nav "call marty"', { verb: 'next', row: 8, text: 'call marty' }],
+      ['leftoff nav ""', { verb: 'leftoff', row: 8, text: '' }],
+      ['body nav "a\nb"', { verb: 'body', row: 8, text: 'a\nb' }],
+      ['prompt nav "do it"', { verb: 'prompt', row: 8, text: 'do it' }],
+      ['link nav https://github.com/x/y repo', { verb: 'link', row: 8, text: 'https://github.com/x/y repo' }],
+      ['unlink nav repo', { verb: 'unlink', row: 8, text: 'repo' }],
+      ['tonight nav', { verb: 'tonight', row: 8 }],
+    ]
+    for (const [line, call] of cases) {
+      const r = go(line)
+      expect(r, line).toMatchObject({ ok: true, code: 0, text: '', call })
+      expect(r.doc, line).toBeUndefined()
+    }
+    expect(go('mv NAV LABELS --above NAV RESTRUCTURE', r1iDoc()).call).toEqual({ verb: 'mv-above', row: 3, above: 2 })
+  })
+  it('the row a call names gets the cursor; a delete does not', () => {
+    expect(go('done homepage/nav').select).toBe(8)
+    expect(go('rm homepage/nav').select).toBeUndefined()
+    expect(go('mkdir x').select).toBeUndefined()
+  })
+  it('mv PATH d names the lanes d could be', () => {
+    expect(go('mv nav d')).toMatchObject({ ok: false, code: 1, text: 'which lane? done, dusted' })
+    expect(go('mv nav du').call).toEqual({ verb: 'lane', row: 8, lane: 'dusted' })
+  })
+  it('what the shell refuses, it refuses before any call', () => {
+    expect(go('st homepage/nav prev')).toMatchObject({ ok: false, code: 1 })
+    expect(go('st homepage/archive/old next')).toMatchObject({ ok: false, code: 1 })
+    expect(go('mv homepage/nav --above brand/UPDATE')).toMatchObject({ ok: false, code: 1, text: 'NAV RESTRUCTURE and UPDATE BRANDING are not siblings. mv it there first' })
+    expect(go('mv NAV RESTRUCTURE --above NAV LABELS', r1iDoc())).toMatchObject({ ok: true, text: 'NAV RESTRUCTURE is already above NAV LABELS' })
+    expect(go('mv homepage .')).toMatchObject({ ok: false, text: 'homepage is already at the top' })
+    expect(go('rm homepage/site')).toMatchObject({ ok: false, code: 1 })
+    expect(go('done homepage')).toMatchObject({ ok: false, text: 'homepage/ is a project; done takes a task or subtask' })
+    expect(go('due homepage fri')).toMatchObject({ ok: false, text: 'homepage/ is a project; due takes a task or subtask' })
+    expect(go('due nav')).toMatchObject({ ok: false, text: 'due path DATE — or due path - to clear' })
+    expect(go('link nav')).toMatchObject({ ok: false, text: 'link path URL [LABEL]' })
+    expect(go('unlink nav')).toMatchObject({ ok: false, text: 'unlink path LINK' })
+    expect(go('tonight homepage/site/create')).toMatchObject({ ok: false, text: 'Create wireframes is a line inside a task; tonight takes a task' })
+    expect(go('touch homepage/')).toMatchObject({ ok: false, code: 1 })
+    for (const r of [go('st homepage/nav prev'), go('mv homepage .')]) expect(r.call).toBeUndefined()
+  })
+})
+
+describe('loose names', () => {
+  it('resolveLoose: unique prefix under cwd, then anywhere, then substring', () => {
+    const doc = seedDoc()
+    const id = (r: ReturnType<typeof resolveLoose>) => (r.ok ? r.node?.id : r.error)
+    expect(id(resolveLoose(doc, null, 'nav'))).toBe(8)
+    expect(id(resolveLoose(doc, 1, 'market'))).toBe(13) // not under cwd, found anywhere
+    expect(id(resolveLoose(doc, null, 'restruct'))).toBe(8) // substring
+    expect(id(resolveLoose(doc, 9, 'd'))).toBe(11) // prefers cards under cwd
+  })
+  it('an ambiguous loose name is refused with the candidates', () => {
+    const r = go('mv na a', r1iDoc())
+    expect(r).toMatchObject({ ok: false, text: 'which one? NAV LABELS, NAV RESTRUCTURE', code: 1 })
+    expect(r.doc).toBeUndefined()
+  })
+})
+
+describe('effects', () => {
+  it('brief copies briefOf', () => {
+    const doc = seedDoc()
+    expect(go('brief nav', doc).effect).toEqual({ kind: 'copy', text: briefOf(doc, 8) })
+  })
+  it('brief on a folder is refused, as cowork is', () => {
+    expect(go('brief homepage')).toMatchObject({ ok: false, code: 1, text: 'homepage/ is a project; brief takes a task or subtask' })
+    expect(go('brief homepage').effect).toBeUndefined()
+  })
+  it('cowork copies the cowork text and opens the link', () => {
+    const doc = r1iDoc()
+    const text = coworkText(doc, 3)
+    expect(go('cowork NAV LABELS', doc)).toMatchObject({
+      ok: true,
+      code: 0,
+      text: 'copied. opening cowork. you press send.',
+      effect: { kind: 'copy', text, open: coworkLink(text) },
+    })
+  })
+  it('fold and unfold', () => {
+    expect(go('fold homepage').effect).toEqual({ kind: 'fold', id: 1, folded: true })
+    expect(go('unfold homepage').effect).toEqual({ kind: 'fold', id: 1, folded: false })
+    expect(go('fold homepage').doc).toBeUndefined()
+  })
+  it('close pivot undo redo', () => {
+    for (const k of ['close', 'pivot', 'undo', 'redo'] as const) {
+      expect(go(k)).toMatchObject({ ok: true, code: 0, effect: { kind: k } })
+      expect(go(k).doc).toBeUndefined()
+    }
+  })
+  it('ls -a asks for the dusted view; grep filters', () => {
+    expect(go('ls -a').effect).toEqual({ kind: 'dusted' })
+    expect(go('grep hero').effect).toEqual({ kind: 'filter', text: 'hero' })
+    expect(go('grep')).toMatchObject({ ok: false, code: 1 })
+  })
+})
+
+describe('man', () => {
+  it('man VERB prints that verb line; man vault and bare man print the sheet', () => {
+    expect(go('man mv').text).toBe(HOME_HELP.split('\n').find((l) => l.startsWith('mv '))!)
+    expect(go('man vault').text).toBe(HOME_HELP)
+    expect(go('man').text).toBe(HOME_HELP)
+    expect(go('man frobnicate')).toMatchObject({ ok: false, code: 1 })
+  })
+  it('every verb has a HELP line, and man is a verb', () => {
+    expect(isHomeVerb('man')).toBe(true)
+    for (const v of HOME_VERBS) expect(go(`man ${v}`).ok, v).toBe(true)
+  })
+})
+
+describe('the old board is unchanged without home', () => {
+  const old = (line: string, doc: Doc = seedDoc()) => runShell(line, { doc, cwd: null, now: NOW })
+  it('home-only words are not commands for the palette', () => {
+    for (const l of ['next steps', 'start page', 'body copy', 'link to x', 'grep hero']) expect(paletteKind(l)).toBe('search')
+    expect(isVerb('next')).toBe(false)
+    expect(isHomeVerb('next')).toBe(true)
+    expect(VERBS).toHaveLength(15)
+    expect(VERBS).not.toContain('next')
+  })
+  it('a home verb is unknown', () => {
+    expect(old('next x "y"')).toMatchObject({ ok: false, text: 'unknown command "next"; try help', code: 127 })
+    expect(old('undo')).toMatchObject({ ok: false, code: 127 })
+    expect(old('man mv').code).toBe(127)
+  })
+  it('no loose names, no ls -a, no st next, no --above, no lane word in mv', () => {
+    expect(old('mv nav a').ok).toBe(false)
+    expect(old('ls -a').effect).toBeUndefined()
+    expect(old('st homepage/nav next').ok).toBe(false)
+    expect(old('mv homepage/nav --above homepage/site').ok).toBe(false)
+    expect(byId(old('mv homepage/nav a').doc!, 8)).toMatchObject({ parent: 20, status: 'pending' }) // `a` is the archive folder, as before
+  })
+  it('touch reads no sigils', () => {
+    const r = old('touch homepage/X !fri ^urgent')
+    expect(byId(r.doc!, r.select!)).toMatchObject({ title: 'X !fri ^urgent' })
+  })
+  it('does not claim a by:claude row', () => {
+    expect(byId(old('st r1i/hero a', r1iDoc()).doc ?? r1iDoc(), 4)?.by).toBe('claude')
+    expect(byId(runShell('st r1i/hero a', { doc: r1iDoc(), cwd: null }).doc!, 4)?.by).toBe('claude')
+  })
+  it('help is the old sheet', () => {
+    expect(old('help').text).toBe(HELP)
+    expect(HELP).not.toContain('tonight')
+    expect(HELP).toContain('open path')
+  })
+})
+
+describe('an unquoted multi-word name never writes', () => {
+  it('prompt NAV RESTRUCTURE copies the saved prompt', () => {
+    const r = go('prompt NAV RESTRUCTURE', updateNode(seedDoc(), 8, { prompt: 'keep me' }))
+    expect(r.effect).toEqual({ kind: 'copy', text: 'keep me' })
+    expect(r.doc).toBeUndefined()
+  })
+  it('body NAV RESTRUCTURE refuses', () => {
+    const r = go('body NAV RESTRUCTURE')
+    expect(r).toMatchObject({ ok: false, code: 1 })
+    expect(r.doc).toBeUndefined()
+    expect(r.call).toBeUndefined()
+  })
+})
+
+describe('the old board keeps its words', () => {
+  const old = (line: string, doc: Doc = seedDoc()) => runShell(line, { doc, cwd: null, now: NOW })
+  it('make, rename, move, delete, lanes and urgent', () => {
+    expect(old('mkdir r1i').text).toBe('made r1i/')
+    expect(old('touch homepage/NETWORK MAP').text).toBe('created NETWORK MAP in homepage/')
+    expect(old('rename homepage/nav "NAV"').text).toBe('renamed NAV RESTRUCTURE → NAV')
+    expect(old('mv homepage/nav brand/').text).toBe('moved NAV RESTRUCTURE → brand/')
+    expect(old('rm homepage/nav').text).toBe('deleted NAV RESTRUCTURE')
+    expect(old('done homepage/nav').text).toBe('done NAV RESTRUCTURE')
+    expect(old('st homepage/nav dusted').text).toBe('NAV RESTRUCTURE → DUSTED')
+    expect(old('urgent homepage/nav').text).toBe('NAV RESTRUCTURE is urgent')
+    for (const l of ['mkdir r1i', 'touch homepage/X', 'mv homepage/nav brand/', 'done homepage/nav', 'urgent homepage/nav', 'rename homepage/nav "N"']) expect(old(l).call, l).toBeUndefined()
+  })
+  it('brief and prompt copies at the home', () => {
+    const doc = seedDoc()
+    expect(go('brief nav', doc).text).toBe(`brief copied · ${briefOf(doc, 8).split('\n').length} lines`)
+    expect(go('prompt nav', updateNode(doc, 8, { prompt: 'x' })).text).toBe('prompt copied.')
   })
 })

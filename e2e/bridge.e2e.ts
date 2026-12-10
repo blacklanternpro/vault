@@ -70,7 +70,7 @@ async function fakeBridge(page: Page, serverDoc: Env, inbox: Item[] = [], token 
 
 /** The seed as the app builds it, read off a fresh page via Export (the exact envelope the app would send). */
 async function seedEnvelope(page: Page): Promise<Env> {
-  await page.goto('/')
+  await page.goto('/classic/')
   await page.getByTestId('menu').click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('menu-export').click()])
   return JSON.parse(await (await import('node:fs')).promises.readFile((await download.path())!, 'utf8')) as Env
@@ -108,7 +108,7 @@ test('turning the bridge on takes the agent’s board, pushes local changes with
   const page = await ctx.newPage()
   await giveToken(page)
   const state = await fakeBridge(page, server, [{ id: 'i1', at: 1, taskId: 2, text: '## Report\n- [x] Create wireframes\nLeft off: hero done' }])
-  await page.goto('/')
+  await page.goto('/classic/')
   await page.getByTestId('menu').click()
   await page.getByTestId('menu-bridge').click()
 
@@ -134,7 +134,7 @@ test('turning the bridge on takes the agent’s board, pushes local changes with
 
 test('with no bridge running the toggle says so and the board carries on locally', async ({ page }) => {
   await page.route('http://localhost:7331/**', (route) => route.abort())
-  await page.goto('/')
+  await page.goto('/classic/')
   await page.getByTestId('menu').click()
   await page.getByTestId('menu-bridge').click()
   await page.getByTestId('menu').click()
@@ -154,7 +154,7 @@ test('an agent write while the browser has unpushed edits: both survive', async 
   const page = await ctx.newPage()
   await giveToken(page)
   const state = await fakeBridge(page, { ...seed, rev: 1 })
-  await page.goto('/')
+  await page.goto('/classic/')
   await turnBridgeOn(page)
 
   // The browser deletes a card; before its push goes out, an agent adds a task to the file.
@@ -183,7 +183,7 @@ test('bridge offline, both sides edit, bridge returns: merged, not replaced, and
   const page = await ctx.newPage()
   await giveToken(page)
   const state = await fakeBridge(page, { ...seed, rev: 1 })
-  await page.goto('/')
+  await page.goto('/classic/')
   await turnBridgeOn(page)
 
   state.down = true
@@ -222,7 +222,7 @@ test('bridge offline, both sides edit, bridge returns: merged, not replaced, and
 
 test('a token in the link is taken, stripped from the address, and the bridge stays off until turned on', async ({ page }) => {
   const state = await fakeBridge(page, { app: 'vault', version: 1, savedAt: 0, rev: 0, doc: { nodes: [], notes: [], events: [] } })
-  await page.goto(`/#bridge-token=${TOKEN}`)
+  await page.goto(`/classic/#bridge-token=${TOKEN}`)
   await expect(page.getByTestId('toast')).toContainText('bridge token saved. turn the bridge on in the menu to connect')
   expect(page.url()).not.toContain('bridge-token')
   expect(page.url()).not.toContain(TOKEN)
@@ -251,7 +251,7 @@ test('Ctrl+Z across an agent’s change says so, and redo puts it back', async (
   const page = await ctx.newPage()
   await giveToken(page)
   const state = await fakeBridge(page, { ...seed, rev: 1 })
-  await page.goto('/')
+  await page.goto('/classic/')
   await turnBridgeOn(page)
 
   state.agent((doc) => {
@@ -273,7 +273,7 @@ test('Ctrl+Z across an agent’s change says so, and redo puts it back', async (
 
 test('a missing or wrong token: no answer, and the toast says how to get one', async ({ page }) => {
   await fakeBridge(page, { app: 'vault', version: 1, savedAt: 0, rev: 0, doc: { nodes: [], notes: [], events: [] } }, [], 'the-real-token')
-  await page.goto(`/#bridge-token=stale-token`)
+  await page.goto(`/classic/#bridge-token=stale-token`)
   await page.getByTestId('menu').click()
   await page.getByTestId('menu-bridge').click()
   await expect(notice(page, 'bridge refused: wrong token. run vault-agent token (or serve) for the link')).toBeVisible()

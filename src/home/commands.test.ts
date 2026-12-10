@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest'
+import { doneToday } from '../model/board'
+import { NOT_A_DATE } from '../model/dates'
+import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
+import { readLine } from '../model/prompt'
+import { runShell } from '../model/shell'
+import { seedDoc } from '../model/seed'
+import type { Doc } from '../model/types'
+import { perform, type Ctx, type Outcome } from './actions'
+import { NO_CHANGE, performCall, previewCall } from './commands'
+import { INITIAL_UI } from './state'
+
+/*
+ * The prompt line's one write path: a command lands exactly as the same
+ * action by key or mouse. Seed ids: homepage 1, SITE REDESIGN 2 (active;
+ * subtasks 3–7, 3 and 4 done), NAV RESTRUCTURE 8 (pending), brand 9,
+ * UPDATE BRANDING 10, DESIGN EXPLORATION 11 (rnd), research 12,
+ * MARKET RESEARCH 13 (rnd), TECH SPIKE 14 (rnd), vault-worldwide 15,
+ * AESTHETIC PASS 19 (active), archive 20, OLD LANDING PAGE 21 (dusted).
+ */
+
+const NOW = new Date(2026, 11, 10, 21, 0) // Thu 10 Dec 2026, 21:00 local
+const TODAY = '2026-12-10'
+const ctx = (doc: Doc = seedDoc(), cwd: number | null = null): Ctx => ({ doc, ui: { ...INITIAL_UI, cwd }, today: TODAY, now: NOW.getTime() })
+
+/** A prompt line as the session runs it: the shell parses, the registry acts. */
+function cmd(line: string, doc: Doc = seedDoc(), cwd: number | null = null): Outcome & { code: number } {
+  const r = runShell(line, { doc, cwd, now: NOW, home: true })
+  if (!r.call) return { doc: r.doc, say: { text: r.text, code: r.code }, code: r.code }
+  const out = performCall(r.call, ctx(doc, cwd))
+  return { ...out, code: out.say!.code }
+}
+
+/** Ids, times and event stamps aside: is the board the same? */
+const board = (doc: Doc | undefined) => doc && { nodes: doc.nodes, events: doc.events.map((e) => ({ kind: e.kind, text: e.text, node: e.node })) }
+
+const r1iDoc = (): Doc =>
+  sanitizeDoc({
+    nodes: [
+      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
+      { id: 3, title: 'NAV LABELS', status: 'pending', parent: 1 },
+      { id: 4, title: 'HERO', status: 'active', parent: 1, by: 'claude' },
+    ],
+    notes: [],
+  })
+
+describe('a command and a key write the same board and say the same words', () => {
+  const same = (line: string, action: string, id: number, doc: Doc = seedDoc(), text?: string) => {
+    const byCommand = cmd(line, doc)
+    const byKey = perform(action, ctx(doc), { id, ...(text !== undefined && { text }) })
+    expect(byCommand.say, line).toEqual(byKey.say)
+    expect(board(byCommand.doc), line).toEqual(board(byKey.doc))
+  }
+
+  it('done X: touched, the trail line, and done today', () => {
+    same('done homepage/nav', 'set-done', 8)
+    const out = cmd('done homepage/nav')
+    expect(byId(out.doc!, 8)?.touched).toBe(NOW.getTime())
+    expect(out.doc!.events.at(-1)).toMatchObject({ kind: 'moved', text: '→ DONE', node: 8 })
+    expect(doneToday(out.doc!, new Date(2026, 11, 10).getTime())).toBe(doneToday(seedDoc(), new Date(2026, 11, 10).getTime()) + 1)
+  })
+
+  it('start X as a fourth active: the nudge', () => {
+    let doc = seedDoc()
+    doc = cmd('start research/market', doc).doc! // the third
+    same('start homepage/nav', 'set-active', 8, doc)
+    expect(cmd('start homepage/nav', doc).say).toEqual({ text: 'no. finish something.', code: 0 })
+  })
+
+  it('tonight X as a fourth: refused, nothing written', () => {
+    let doc = seedDoc()
+    for (const p of ['nav', 'site', 'tech']) doc = cmd(`tonight ${p}`, doc).doc!
+    same('tonight market', 'tonight', 13, doc)
+    expect(cmd('tonight market', doc)).toMatchObject({ say: { text: 'tonight holds three. drop one first.', code: 1 }, code: 1 })
+    expect(cmd('tonight market', doc).doc).toBeUndefined()
+  })
+
+  it('due X fri', () => {
+    same('due nav fri', 'set-due', 8, seedDoc(), 'fri')
+    expect(byId(cmd('due nav FRI').doc!, 8)?.due).toBe('2026-12-11')
+    expect(cmd('due nav FRI').say!.text).toBe('NAV RESTRUCTURE !fri')
+  })
+
+  it('the rest of the verbs, one each', () => {
+    same('urgent nav', 'set-urgent', 8)
+    same('rename nav "NAV"', 'rename', 8, seedDoc(), 'NAV')
+    same('defer nav fri', 'set-start', 8, seedDoc(), 'fri')
+    same('next nav "call marty"', 'set-next', 8, seedDoc(), 'call marty')
+    same('leftoff nav "the footer"', 'left-off', 8, seedDoc(), 'the footer')
+    same('body nav "a body"', 'set-body', 8, seedDoc(), 'a body')
+    same('prompt nav "a prompt"', 'set-prompt', 8, seedDoc(), 'a prompt')
+    same('link nav https://github.com/x/y repo', 'link', 8, seedDoc(), 'https://github.com/x/y repo')
+    same('st nav rnd', 'set-rnd', 8)
+    same('mv nav dusted', 'set-dusted', 8)
+    same('st nav next', 'set-rnd', 8)
+    same('done homepage/site/create', 'tick', 5)
+  })
+
+  it('the claude mark clears however it is changed', () => {
+    for (const line of ['st hero rnd', 'urgent hero', 'next hero "x"', 'due hero fri']) expect(byId(cmd(line, r1iDoc(), 1).doc!, 4)?.by, line).toBeUndefined()
+  })
+})
+
+describe('what each command does and says', () => {
+  it('make, rename, move, delete', () => {
+    const made = cmd('mkdir side quests')
+    expect(made.say!.text).toBe('mkdir side quests/')
+    expect(made.doc!.nodes.find((n) => n.title === 'side quests')).toMatchObject({ parent: null, status: 'none' })
+    const t = cmd('touch homepage/NETWORK MAP !fri ^urgent > call marty')
+    expect(t.say!.text).toBe('touch homepage/NETWORK MAP')
+    expect(t.doc!.nodes.find((n) => n.title === 'NETWORK MAP')).toMatchObject({ parent: 1, due: '2026-12-11', urgent: true, next: 'call marty' })
+    expect(cmd('touch homepage/site/check copy').say!.text).toBe('touch homepage/SITE REDESIGN/check copy')
+    expect(cmd('touch homepage/X !zzz')).toMatchObject({ say: { text: NOT_A_DATE, code: 1 } })
+    expect(cmd('rename homepage/nav "NAV"').say!.text).toBe('rename NAV RESTRUCTURE → NAV')
+    const mv = cmd('mv homepage/nav brand/')
+    expect(mv.say!.text).toBe('mv NAV RESTRUCTURE → brand/')
+    expect(childrenOf(mv.doc!, 9).map((n) => n.id)).toEqual([10, 11, 8])
+    const out = cmd('mv homepage/site/create .')
+    expect(out.say!.text).toBe('mv Create wireframes → homepage/')
+    expect(byId(out.doc!, 5)?.parent).toBe(1)
+    expect(byId(cmd('mv homepage/nav /').doc!, 8)?.parent).toBeNull()
+    expect(cmd('mv homepage/site homepage/site/create').say).toEqual({ text: "can't move SITE REDESIGN into itself", code: 1 })
+    expect(cmd('mv homepage/site homepage').say).toEqual({ text: 'SITE REDESIGN is already in homepage/', code: 1 })
+    const above = cmd('mv NAV LABELS --above NAV RESTRUCTURE', r1iDoc())
+    expect(above.say!.text).toBe('mv NAV LABELS ↑ above NAV RESTRUCTURE')
+    expect(childrenOf(above.doc!, 1).map((n) => n.id)).toEqual([3, 2, 4])
+    expect(cmd('rm homepage/nav').say!.text).toBe('rm NAV RESTRUCTURE · gone. undo')
+    expect(cmd('rm -r homepage/site').say!.text).toBe('rm -r SITE REDESIGN (+5) · gone. undo')
+    expect(byId(cmd('rm -r homepage/site').doc!, 2)).toBeUndefined()
+  })
+
+  it('lanes, ticks and urgent', () => {
+    expect(cmd('done homepage/nav').say!.text).toBe('done. NAV RESTRUCTURE ↓')
+    const done = cmd('done homepage/nav').doc!
+    expect(cmd('undone homepage/nav', done).say!.text).toBe('undone NAV RESTRUCTURE → PENDING')
+    expect(cmd('done homepage/site/create').say!.text).toBe('[x] Create wireframes')
+    expect(cmd('undone homepage/site/review').say!.text).toBe('[ ] Review current homepage analytics')
+    expect(cmd('st homepage/nav dusted').say!.text).toBe('NAV RESTRUCTURE → .dusted/')
+    expect(cmd('mv nav a').say!.text).toBe('NAV RESTRUCTURE → ACTIVE')
+    const u = cmd('urgent homepage/nav')
+    expect(u.say!.text).toBe('^ NAV RESTRUCTURE')
+    expect(cmd('urgent homepage/nav', u.doc!).say!.text).toBe('no ^ NAV RESTRUCTURE')
+  })
+
+  it('done and undone never toggle: what is already so changes nothing and says so', () => {
+    const done = cmd('done homepage/nav').doc!
+    for (const [line, doc] of [
+      ['done homepage/nav', done],
+      ['st homepage/nav done', done],
+      ['undone homepage/nav', seedDoc()],
+      ['done homepage/site/review', seedDoc()],
+      ['undone homepage/site/create', seedDoc()],
+      ['start homepage/site', seedDoc()],
+      ['rename homepage/nav "NAV RESTRUCTURE"', seedDoc()],
+    ] as const) {
+      const out = cmd(line, doc)
+      expect(out.say, line).toEqual({ text: NO_CHANGE, code: 0 })
+      expect(out.doc, line).toBeUndefined()
+    }
+  })
+
+  it('dates and fields', () => {
+    const d = cmd('defer nav fri')
+    expect(d.say!.text).toBe('NAV RESTRUCTURE waits till fri')
+    expect(byId(d.doc!, 8)?.start).toBe('2026-12-11')
+    expect(cmd('defer nav -', d.doc!).say!.text).toBe('no wait')
+    expect(byId(cmd('defer nav -', d.doc!).doc!, 8)?.start).toBeUndefined()
+    expect(cmd('defer nav soonish').say).toEqual({ text: NOT_A_DATE, code: 1 })
+    expect(cmd('due nav 5/12').say).toEqual({ text: NOT_A_DATE, code: 1 })
+    expect(cmd('due nav -', cmd('due nav fri').doc!).say!.text).toBe('no due')
+    const n = cmd('next nav "call marty"')
+    expect(byId(n.doc!, 8)?.next).toBe('call marty')
+    expect(byId(cmd('next nav ""', n.doc!).doc!, 8)?.next).toBeUndefined()
+    const text = 'line one\nsays "hi" there'
+    expect(byId(cmd('body nav "x"', seedDoc()).doc!, 8)?.body).toBe('x')
+    expect(byId(perform('set-body', ctx(), { id: 8, text }).doc!, 8)?.body).toBe(text)
+    expect(byId(cmd('prompt nav "do the thing"').doc!, 8)?.prompt).toBe('do the thing')
+    expect(byId(cmd(`prompt nav "${'x'.repeat(21_000)}"`).doc!, 8)?.prompt).toHaveLength(20_000)
+    expect(byId(cmd('prompt nav ""', updateNode(seedDoc(), 8, { prompt: 'x' })).doc!, 8)?.prompt).toBeUndefined()
+  })
+
+  it('links', () => {
+    let doc = cmd('link nav https://github.com/x/y repo').doc!
+    expect(byId(doc, 8)?.links).toEqual([{ label: 'repo', url: 'https://github.com/x/y' }])
+    expect(cmd('link nav javascript:alert(1)').say).toEqual({ text: 'not a link. http or https only.', code: 1 })
+    doc = cmd('link nav https://example.com/report report', doc).doc!
+    expect(cmd('unlink nav repo', doc).say!.text).toBe('NAV RESTRUCTURE unlinked repo')
+    expect(cmd('unlink nav rep', doc).say).toEqual({ text: 'rep: which one? repo, report', code: 1 })
+    expect(cmd('unlink nav figma', doc).say).toEqual({ text: 'figma: no such link', code: 1 })
+  })
+
+  it('tonight toggles and holds three', () => {
+    let doc = seedDoc()
+    for (const p of ['nav', 'site', 'tech']) doc = cmd(`tonight ${p}`, doc).doc!
+    const off = cmd('tonight nav', doc)
+    expect(byId(off.doc!, 8)?.tonight).toBeUndefined()
+    expect(off.say!.text).toBe('off tonight 2/3')
+  })
+})
+
+describe('the hint says what Enter will', () => {
+  const hint = (line: string, doc: Doc = seedDoc()) => {
+    const c = ctx(doc)
+    return readLine(line, { doc, cwd: null, now: NOW, home: true, preview: (call) => previewCall(call, c) })
+  }
+  it('in the registry’s words, refusals included', () => {
+    expect(hint('mv nav a')).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV RESTRUCTURE → ACTIVE' })
+    expect(hint('done nav')).toEqual({ kind: 'command', ok: true, hint: '⏎ done. NAV RESTRUCTURE ↓' })
+    expect(hint('due nav zzz')).toEqual({ kind: 'command', ok: false, hint: NOT_A_DATE })
+    let doc = seedDoc()
+    for (const p of ['nav', 'site', 'tech']) doc = cmd(`tonight ${p}`, doc).doc!
+    expect(hint('tonight market', doc)).toEqual({ kind: 'command', ok: false, hint: 'tonight holds three. drop one first.' })
+  })
+})

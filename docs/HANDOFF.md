@@ -1,6 +1,37 @@
 # VAULT — handoff for the Phase 2 build
 
-Written 18 Nov 2026 at the end of the planning session. Read this, then the plan.
+Written 18 Nov 2026 at the end of the planning session; the current-phase section below was refreshed on 10 Dec. Read this, then the plan.
+
+## Right now (10 Dec): Phase 2, slice 1, the new home — joined, waiting for Jake's feel check
+
+The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plan is [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
+
+**Where it is.** Everything is joined on **`phase2/home`** (`phase2/base` + the directory, the board, the prompt line, the task card, the law docs and a fix wave, then the join). Preview for the feel check: `vault-git-phase2-home-jake1987king-1642s-projects.vercel.app`. Nothing merges to `main` without Jake's yes. The track branches (`phase2/dir`, `phase2/board`, `phase2/law`, `phase2/prompt`, `phase2/card`, `phase2/fixes`) are all inside it.
+
+**What was built (slice 1).** The frame and the swap; the directory (every edit in place, fold, indent/outdent, dock, shove, tonight, drag); the board (lanes grouped by folder, project focus, drag across, the tucked stack, the connector); the prompt line (filter, `mv` / `done` / `start` and the home verbs, the preview at its right end, undo); the right-click menu, the move picker, the keys sheet (`?`); the task card (every field, start date, saved prompt, links, the Cowork button). The join added: `e2e/home/journey.e2e.ts` (the first five minutes, mouse then keys); the lanes make room for the task card so the card you opened is never under it; a press on a row or card outside an open task card closes it first; the accessibility spec on the real menu, picker, keys sheet and a full task card; tick boxes named by their subtask.
+
+**What waits.** Slice 2 (available at `/classic/` meanwhile): marks, batch, yank/put, pipes, paste-a-tree and inbox drafts, report, session clock, timesheet, weekly review, export/import/snapshots, `ls -l` columns, `tail -f`, the sync switch. **Phase 3:** proposals in `inbox/`, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail and settings icons in the spine.
+
+**Questions for Jake at the feel check.**
+- **A click on a directory row moves the cursor; it does not open the task card.** The spec says "Enter or a click on a row or card slides it in"; the build opens the card on a card click and on Enter only, because a row click that opened the card would fight double-click rename. Keep it (and the spec changes), or should a row click open the card too?
+- **Tab in the directory indents the cursor row** (when focus is in the directory and the row can go in); everywhere else Tab moves focus. Does that feel right, or should indent be `Tab` only on the cursor row's own name?
+
+**Still to prove by hand.** Jake presses `open in cowork` on one task from his Windows PC: the `claude://` link is the spec's unproven test (if it does nothing there, the brief is already on the clipboard — report what happened).
+
+**Merge steps (when Jake says yes).** After merging to `main`: **restart `vault-agent` on the PC and reload every open VAULT tab** (the home and any `/classic/` tab). A helper or a tab still running the code from before this branch keeps the old field list and strips `start`, `prompt` and `by` from every copy it writes, so a start date or a saved prompt would vanish within seconds of the next sync. The restarted helper reports `schema: 2` on `/health` (`DOC_SCHEMA` in `src/model/doc.ts`); the browser does not yet refuse a helper on an older schema, because saying so on the status line needs the shared bridge hook (`src/shell/useBridge.ts`), which this slice does not touch.
+
+**Routes.** `/` is the new home (`src/home/`); `/classic/` is the old five-lane board, kept until Jake says kill it. Both read and write the same saved board (`vault:doc`).
+
+**What the home does about sync and notices.** It keeps PC-helper sync running if it was already switched on, but it has one message place (the prompt line's right end). A newer message replaces the last, so the `restore mine` offer is replaced by the next message; the old board at `/classic/` kept it sticky. Export, import, snapshots and the sync switch itself live at `/classic/` until slice 2.
+
+**Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean) and `e2e/perf/home.perf.ts` (1,000 items at `/`; `npm run perf`; hard budgets: keypress median under 50 ms and p95 under 100 ms, swap median frame at most 17.5 ms with at most 3 frames over 33.4 ms; `PERF_SOFT=1` turns misses into annotations).
+
+**Speed at the join** (10 Dec, the 2-CPU build box, headless Chromium with software rendering). Keypresses are inside budget: `j` ~29 ms median, set active ~38–46 ms, undo ~32–34 ms, a filter letter ~30 ms median / ~43–62 ms p95. The swap's median frame is 16.7 ms (it was 33.3 ms before the join's levers); its long frames are at the cap, 0–4 per five swaps from run to run (it was 35–43), so `npm run perf` passes most runs and misses some on this box. A 20-item board shows none, so the 1,000-item board still costs about one 50 ms frame in every few swaps to the tree. The old board's own harness (`e2e/perf/board.perf.ts`, `/classic/`) fails FIND and lane-move on this box, before and after the join.
+
+**Known.** `e2e/vault.e2e.ts` "a hostile import loads safely" (the old board) times out on slow 2-CPU machines on every branch, `main` included; the import itself takes 0.6 s. Not a regression.
+
+---
+
 
 ## Where things are
 
@@ -14,8 +45,8 @@ Written 18 Nov 2026 at the end of the planning session. Read this, then the plan
 
 ## Decisions already made (don't re-ask)
 
-- **Tree first.** The directory is home; the board is a pivot of it (`v`), each row morphing into its card. Three live lanes (PENDING, R&D, ACTIVE); DONE is a chute feeding a `done today` counter; DUSTED is a hidden `.dusted/` per folder. The drawer docks beside the tree.
-- **ACTIVE cap:** 3, as a nudge (shows `4/3` in red, still allows the move).
+- **Tree first** *(superseded 10 Dec by the core design, see "Right now")*. The directory is home; the board is a pivot of it (`v`), each row morphing into its card. Three live lanes (PENDING, R&D, ACTIVE); DONE is a chute feeding a `done today` counter; DUSTED is a hidden `.dusted/` per folder. The drawer docks beside the tree.
+- **ACTIVE cap:** 3, as a nudge (shows `4 of 3` in red, still allows the move).
 - **The board moves to Vercel** once the Wire is built (Blob, versioned writes, OAuth login). Local-first stays: the Wire is a switch.
 - **"vault it"** is the phrase. Asked writes land; automatic writes go to `inbox/` as proposals. Claude never deletes or renames Jake's work.
 - **The old board** stays reachable at `/classic` after Phase 2 until Jake says kill it.

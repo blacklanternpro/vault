@@ -1,0 +1,158 @@
+import { byId } from '../model/doc'
+import type { Doc, Lane } from '../model/types'
+
+/*
+ * The home's UI state: which side is open, where the keys go, which row the
+ * cursor is on, what is being typed. Pure: the reducer takes an event and
+ * gives a new state back; the board data itself lives in the Doc, never here.
+ */
+
+/** Which side is open. */
+export type Face = 'board' | 'tree'
+/** Where the keys go. `prompt` is the prompt line (a text field). */
+export type Zone = 'tree' | 'board' | 'drawer' | 'prompt'
+
+export type Edit =
+  | { kind: 'rename'; id: number }
+  /** parent null = a new folder */
+  | { kind: 'new'; parent: number | null; before: number | null; lane?: Lane }
+  | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' }
+
+export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
+
+export type Ui = {
+  face: Face
+  zone: Zone
+  cursor: number | null
+  /** The folder the board is focused on (project focus); null is `~`. */
+  cwd: number | null
+  /** The task card that is open. */
+  open: number | null
+  folded: readonly number[]
+  dusted: boolean
+  edit: Edit | null
+  /** What is typed on the prompt line. */
+  line: string
+  /** `all` = the keys sheet; x = y = -1 means "at the cursor row". */
+  menu: { id: number | null; x: number; y: number; all?: boolean } | null
+  /** The row being moved with `m`. */
+  picker: number | null
+  confirm: { id: number; count: number } | null
+  say: Say | null
+}
+
+export const INITIAL_UI: Ui = {
+  face: 'board',
+  zone: 'board',
+  cursor: null,
+  cwd: null,
+  open: null,
+  folded: [],
+  dusted: false,
+  edit: null,
+  line: '',
+  menu: null,
+  picker: null,
+  confirm: null,
+  say: null,
+}
+
+export type UiEvent =
+  | { type: 'cursor'; id: number | null; zone?: Zone }
+  | { type: 'face'; face: Face }
+  | { type: 'zone'; zone: Zone }
+  /** With `doc`, an id that is not a folder is ignored. */
+  | { type: 'cwd'; id: number | null; doc?: Doc }
+  | { type: 'open'; id: number | null }
+  | { type: 'fold'; id: number; folded: boolean }
+  | { type: 'dusted'; show: boolean }
+  | { type: 'edit'; edit: Edit | null }
+  | { type: 'line'; text: string }
+  | { type: 'menu'; menu: Ui['menu'] }
+  | { type: 'picker'; id: number | null }
+  | { type: 'confirm'; confirm: Ui['confirm'] }
+  | { type: 'say'; say: Say | null }
+  /** The doc changed (any writer): drop whatever points at a row that is gone. */
+  | { type: 'settle'; doc: Doc }
+  /** Back out one level: confirm or menu → edit → picker → drawer → line → cwd. */
+  | { type: 'escape' }
+
+const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
+
+export function reduce(ui: Ui, e: UiEvent): Ui {
+  switch (e.type) {
+    case 'cursor':
+      return { ...ui, cursor: e.id, zone: e.zone ?? ui.zone }
+    case 'face':
+      return { ...ui, face: e.face, zone: e.face }
+    case 'zone':
+      return { ...ui, zone: e.zone }
+    case 'cwd':
+      if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
+      return { ...ui, cwd: e.id }
+    case 'open':
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer' }
+    case 'fold': {
+      const has = ui.folded.includes(e.id)
+      if (has === e.folded) return ui
+      return { ...ui, folded: e.folded ? [...ui.folded, e.id] : ui.folded.filter((f) => f !== e.id) }
+    }
+    case 'dusted':
+      return { ...ui, dusted: e.show }
+    case 'edit':
+      return { ...ui, edit: e.edit }
+    case 'line':
+      return { ...ui, line: e.text }
+    case 'menu':
+      return { ...ui, menu: e.menu }
+    case 'picker':
+      return { ...ui, picker: e.id }
+    case 'confirm':
+      return { ...ui, confirm: e.confirm }
+    case 'say':
+      return { ...ui, say: e.say }
+    case 'settle':
+      return settle(ui, e.doc)
+    case 'escape':
+      return escape(ui)
+  }
+}
+
+function escape(ui: Ui): Ui {
+  if (ui.confirm || ui.menu) return { ...ui, confirm: null, menu: null }
+  if (ui.edit) return { ...ui, edit: null }
+  if (ui.picker != null) return { ...ui, picker: null }
+  if (ui.open != null) return { ...ui, open: null, zone: ui.face }
+  if (ui.line) return { ...ui, line: '' }
+  if (ui.cwd != null) return { ...ui, cwd: null }
+  return ui
+}
+
+/** The rows an edit hangs on; the edit goes when any of them does. */
+function editRows(edit: Edit): number[] {
+  if (edit.kind !== 'new') return [edit.id]
+  return [edit.parent, edit.before].filter((id): id is number => id != null)
+}
+
+function settle(ui: Ui, doc: Doc): Ui {
+  const has = (id: number) => byId(doc, id) !== undefined
+  const next: Ui = { ...ui }
+  let changed = false
+  const drop = <K extends keyof Ui>(key: K, value: Ui[K]) => {
+    next[key] = value
+    changed = true
+  }
+  if (ui.cursor != null && !has(ui.cursor)) drop('cursor', null)
+  if (ui.open != null && !has(ui.open)) {
+    drop('open', null)
+    if (ui.zone === 'drawer') drop('zone', ui.face)
+  }
+  if (ui.edit && !editRows(ui.edit).every(has)) drop('edit', null)
+  if (ui.cwd != null && !(has(ui.cwd) && isFolder(doc, ui.cwd))) drop('cwd', null)
+  if (ui.picker != null && !has(ui.picker)) drop('picker', null)
+  if (ui.confirm && !has(ui.confirm.id)) drop('confirm', null)
+  if (ui.menu && ui.menu.id != null && !has(ui.menu.id)) drop('menu', null)
+  const folded = ui.folded.filter(has)
+  if (folded.length !== ui.folded.length) drop('folded', folded)
+  return changed ? next : ui
+}

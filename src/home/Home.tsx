@@ -1,0 +1,144 @@
+import { useEffect } from 'react'
+import { actionForKey, perform } from './actions'
+import { typed } from './keys'
+import { Board } from './Board'
+import { Directory } from './Directory'
+import { Drawer } from './Drawer'
+import { setHover } from './hover'
+import { Menu } from './Menu'
+import { Picker } from './Picker'
+import { Prompt } from './Prompt'
+import { Spine } from './Spine'
+import { useVault, useVaultSession, VaultContext } from './useVault'
+
+/*
+ * The frame: spine | directory | board, the prompt line across the foot, the
+ * drawer over the right edge. Which side is open is `ui.face`; the swap is
+ * CSS (home.css) on data-face.
+ */
+
+/** Actions whose direction comes from the key that was pressed. */
+const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove'])
+
+declare global {
+  interface Window {
+    /** e2e only (localStorage vault:test = 1): drive a piece a spec does not own. */
+    __vault?: Pick<ReturnType<typeof useVault>, 'exec' | 'send' | 'run'> & { setHover: typeof setHover }
+  }
+}
+
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+
+/**
+ * A focused link or button that is not a directory row's name or a board card:
+ * Enter and Space are its own (follow the link, press the button), never the
+ * cursor's.
+ */
+const ownControl = (el: EventTarget | null) => {
+  if (!(el instanceof Element)) return false
+  const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
+  return control !== null && !control.matches('[data-part="name"], [data-card]')
+}
+
+/** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
+const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
+
+export function Home() {
+  const vault = useVaultSession()
+  return (
+    <VaultContext.Provider value={vault}>
+      <Frame />
+    </VaultContext.Provider>
+  )
+}
+
+function Frame() {
+  const vault = useVault()
+  const { ui, run, exec, send, ctx: latest } = vault
+
+  // One key listener for the whole home. It reads the session as it is now, not as the last frame drew it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      const ctx = latest()
+      const palette = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
+      if (typing(e.target) && !palette) return
+      if (ctx.ui.confirm) {
+        // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
+        const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null
+        if (answer) {
+          e.preventDefault()
+          run('rm-r-folder', { id: ctx.ui.confirm.id, text: answer })
+        }
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        send({ type: 'escape' })
+        return
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
+      if (e.key === 'Tab' && !inDirectory(e.target)) return
+      const def = actionForKey(e, ctx)
+      if (!def) return
+      // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
+      if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
+      e.preventDefault()
+      if (BY_KEY.has(def.id)) run(def.id, { text: typed(e) })
+      else run(def.id)
+      // A row that moved in the directory takes focus with it; the browser drops focus from a moved element.
+      if (inDirectory(e.target)) {
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return
+          document.querySelector<HTMLElement>('[data-testid="dir"] [data-cursor] [data-part="name"]')?.focus()
+        })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [latest, run, send])
+
+  // With the task card open, a press on a row or card outside it closes the card first, then does what it does: the keys follow the click.
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const at = e.target instanceof Element ? e.target : null
+      if (latest().ui.open == null || !at || at.closest('[data-testid="drawer"]')) return
+      if (!at.closest('[data-testid^="row-"], [data-card]')) return
+      // Blur first, so a field in the card saves what was typed as it would on any other click (a refused one writes nothing and frees the keys).
+      const field = document.activeElement
+      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"]')) field.blur()
+      send({ type: 'open', id: null })
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [latest, send])
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('vault:test') !== '1') return
+    } catch {
+      return
+    }
+    window.__vault = { exec, send, run, setHover }
+    return () => {
+      delete window.__vault
+    }
+  }, [exec, send, run])
+
+  return (
+    <div className="home" data-testid="home" tabIndex={-1} data-face={ui.face} data-drag="0">
+      <Spine />
+      <div className="home-main">
+        <div className="home-panes">
+          <Directory />
+          <Board />
+        </div>
+        <Prompt />
+      </div>
+      <Drawer />
+      <Menu />
+      <Picker />
+    </div>
+  )
+}

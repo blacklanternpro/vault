@@ -32,7 +32,7 @@ async function pasteInto(page: Page, selector: string, text: string) {
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/classic/')
   await expect(page.getByTestId('board')).toBeVisible()
 })
 
@@ -254,7 +254,7 @@ test.describe('inbox', () => {
       localStorage.setItem('vault:inbox', JSON.stringify([{ at: Date.now(), taskId: 2, text: '## Report\n- [x] Create wireframes\nLeft off: handed back' }]))
     })
     const page = await ctx.newPage()
-    await page.goto('/')
+    await page.goto('/classic/')
     const banner = page.getByTestId('inbox-banner')
     await expect(banner).toContainText('1 report waiting for SITE REDESIGN')
     await page.getByTestId('inbox-review').click()
@@ -270,8 +270,8 @@ test.describe('inbox', () => {
   test('a report written by another tab shows up without a reload, and can be dismissed', async ({ context }) => {
     const a = await context.newPage()
     const b = await context.newPage()
-    await a.goto('/')
-    await b.goto('/')
+    await a.goto('/classic/')
+    await b.goto('/classic/')
     await b.evaluate(() => localStorage.setItem('vault:inbox', JSON.stringify([{ at: Date.now(), text: '- [x] something' }])))
     await expect(a.getByTestId('inbox-banner')).toContainText('1 report waiting')
     await a.getByTestId('inbox-review').click()
