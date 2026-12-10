@@ -77,7 +77,7 @@ test.describe('the frame', () => {
 
   test('the session: exec moves the folder, a change saves and says so with an undo, folds survive a reload', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByTestId('prompt-path')).toHaveText('~ $')
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/ $')
     await page.evaluate(() => window.__vault!.exec('cd r1i'))
     await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
 

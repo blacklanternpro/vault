@@ -139,6 +139,9 @@ The status line keeps one message at a time; a newer one replaces it. A message 
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
 | preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
+| undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
+| redo-preview | `⏎ redo` · `nothing to redo.` | a bare `redo` on the prompt line | prompt line hint | — |
+| completions | `estate-os/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
 | needs-r | `SITE REDESIGN has 4 inside. rm -r takes them too` | `rm` on a row with children | prompt output | `X has 4 children; use rm -r` |
 | into-itself | `can't move SITE REDESIGN into itself` | mv into own subtree | prompt output | `cannot move X into itself` |
 | already | `NETWORK MAP is already in r1i/` | mv to where it is | prompt output | same idea |
@@ -279,14 +282,21 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | board pane | `Board` | same |
 | new-folder field | `New folder name` | same |
 | prompt line input | `Command` | same |
-| prompt path | `~/r1i $` (drawn, mono) | same |
+| prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers) | same |
+| prompt path | `~/ $` at the top, `~/r1i $` focused (drawn, mono) | same |
+| prompt placeholder | `find, or : a command` (§4) | same |
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
-| keys sheet | `Keys and man pages` (drawn title: `man vault`) | `man vault` (Menu.tsx, Track C's file) |
-| move picker | `Move to` | same |
+| keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
+| right-click menu rows | the ACTIONS.md verb column (`rename`, `delete`, `move` …), the first key on the right | same |
+| move picker | `Move to` (the list too) | same |
+| move picker input | `Move NAV RESTRUCTURE to` (the real title) | same |
+| move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono) | same |
+| move picker places | `r1i/` · `r1i/NETWORK MAP/`; none left: `_` | same |
 | `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
 | held-save notice action | `save over it` (a bare word) | same |
 | delete confirm | `this takes 14 things with it. sure?` (the real count) | same |
+| confirm answers | drawn `y` · `n`; names `Yes, delete it` · `No, keep it` | same |
 | write refused | `not saved: this browser refused the write. export now` | same |
 
 The boot notices (`src/model/store.ts`: `This browser won't let VAULT save…`, `Your saved board couldn't be read…`) are written in sentence case with capitals, unlike §3.6 `save-failed` and `unreadable`. They are in `src/model`, not `src/home`; they differ from the rows and need a pass at the join.
