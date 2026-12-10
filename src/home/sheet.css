@@ -64,3 +64,12 @@
 .sh-pair .sh-row { flex: 1; min-width: 0; width: auto; }
 .home .sh-dust { flex: none; height: 24px; margin-left: 4px; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 12px var(--mono); color: var(--quiet); }
 .home .sh-dust:hover, .home .sh-dust:focus-visible { background: var(--ink); color: #ffffff; }
+
+/* The report paste: the text, the plan as a checklist, the one button. */
+.home .sh-report { box-sizing: border-box; display: block; width: 100%; margin: 0 0 12px; padding: 8px; border: 1px solid var(--edge); border-radius: 6px; background: none; font: 13px/1.5 var(--mono); color: var(--ink); resize: vertical; }
+.sh-plan { margin: 0; padding: 0; list-style: none; }
+.sh-plan-row { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border-radius: 4px; font: 13px var(--mono); }
+.sh-plan-row:hover, .sh-plan-row:focus-within { background: var(--ink); color: #ffffff; }
+.home .sh-apply { height: 30px; margin: 12px 0 0 8px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 4px; background: none; font: 13px var(--mono); }
+.home .sh-apply:hover:not(:disabled), .home .sh-apply:focus-visible { background: var(--ink); color: #ffffff; }
+.home .sh-apply:disabled { border-color: var(--edge); color: var(--quiet); }

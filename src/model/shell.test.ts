@@ -801,3 +801,22 @@ describe('the old board keeps its words', () => {
     expect(go('prompt nav', updateNode(doc, 8, { prompt: 'x' })).text).toBe('prompt copied.')
   })
 })
+
+describe('report', () => {
+  it('report PATH names the one task the registry opens the report for', () => {
+    expect(home('report site').call).toEqual({ verb: 'report', row: 2 })
+    expect(home('report homepage/site/create').call).toEqual({ verb: 'report', row: 5 })
+    expect(home('report site').doc).toBeUndefined()
+  })
+  it('anything else is refused, so `report the hero` stays a search; a folder is not a task', () => {
+    for (const l of ['report', 'report the hero', 'report zzz', 'report /', 'report homepage', 'report site nav']) {
+      const r = home(l)
+      expect([l, r.ok, r.call]).toEqual([l, false, undefined])
+    }
+    expect(home('report').text).toBe('report path')
+  })
+  it('has a help line, after the existing home lines', () => {
+    expect(HOME_VERBS).toContain('report')
+    expect(HOME_HELP).toContain("report path        paste an agent's report; see the plan, then apply it")
+  })
+})

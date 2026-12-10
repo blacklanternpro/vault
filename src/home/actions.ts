@@ -36,6 +36,7 @@ import {
 } from '../model/doc'
 import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
 import { nestOrder } from '../model/nest'
+import { applyPlan, type PlanRow } from '../model/report'
 import { bookSession, type Session } from '../model/session'
 import { NOT_A_MONTH, findLink, pathOf, withoutLink } from '../model/shell'
 import { monthOf } from '../model/timesheet'
@@ -77,7 +78,7 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  */
 
 /** `name`: a file's name, with `text` its contents (import-file). */
-export type Target = { at?: number; id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
+export type Target = { rows?: PlanRow[]; at?: number; id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
 export type Ctx = {
   doc: Doc
   ui: Ui
@@ -920,6 +921,26 @@ function clock(ctx: Ctx, t: Target): Outcome {
   return { ...(booked !== ctx.doc && { doc: booked }), clock: { id: card.id, startedAt: ctx.now }, say: ok(`clock on ${name(card)}`) }
 }
 
+/* ------------------------------------------------------- the report paste */
+
+/**
+ * An agent's report, read back into a task. Without `t.rows` it opens the
+ * report sheet on the row's card, where the plan is shown; with them (what
+ * the person left ticked) it applies them as one doc through `mine`, so it is
+ * one undo step, and opens the task card again to show the ticks. The report
+ * text is only ever read as ticks, new lines and a left-off note: a command
+ * in it is a note. VOICE `report-done`, `report-none`.
+ */
+function report(ctx: Ctx, t: Target): Outcome {
+  const node = nodeOf(ctx, t)
+  if (!isRow(node)) return NOTHING
+  const card = cardOf(ctx.doc, node.id) ?? node
+  if (!t.rows) return { ui: [{ type: 'sheet', sheet: { kind: 'report', id: card.id } }] }
+  const applied = applyPlan(ctx.doc, card.id, t.rows, ctx.now)
+  if (applied.doc === ctx.doc) return refuse(applied.summary || 'report: nothing to apply')
+  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }] }
+}
+
 /* ------------------------------------------------------------ yank, put */
 
 /** `1 row`, `5 rows`. */
@@ -1451,6 +1472,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'cowork', keys: ['C'], focus: 'field', label: 'open in cowork', when: aCard, run: cowork },
   { id: 'copy-prompt', keys: ['Y'], focus: 'field', label: 'copy the prompt', when: aCard, run: copyPrompt },
   { id: 'clock', keys: ['s'], focus: 'field', label: 'clock', when: notFolder, run: clock },
+  { id: 'report', keys: ['R'], focus: 'field', label: 'paste report', when: notFolder, run: report },
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
   // The keydown path leaves Ctrl+V to the browser: the paste event that follows carries the text (Home.tsx).
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
@@ -1478,7 +1500,6 @@ export const ACTIONS: readonly ActionDef[] = [
 
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
-  'report',
   'file-line',
   'take',
   'drop',

@@ -21,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -100,6 +100,8 @@ export type ShellCall =
   | { verb: 'yank'; row: number }
   /** `clock PATH`: the session clock on the row's card (start, stop, or move it there). `clock stop` is a `do`. */
   | { verb: 'clock'; row: number }
+  /** `report PATH`: the report paste for the row's card. */
+  | { verb: 'report'; row: number }
   /** `put DEST/`: the copies yanked, inside that row, last. */
   | { verb: 'put'; dest: number }
   /** `mv inbox/NAME DEST/`: the draft (a note id) filed into DEST; null makes it a folder of its own. */
@@ -397,6 +399,7 @@ export const HOME_HELP = [
   'clock path         start or stop the session clock on a task · clock stop',
   'time [MONTH]       hours by folder for a month (nov, 2026-11)',
   'review             the week: done, stuck, due, rotting',
+  "report path        paste an agent's report; see the plan, then apply it",
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -635,6 +638,13 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = row(rest, 'clock')
       if (!hit.ok) return fail(hit.error)
       return calls({ verb: 'clock', row: hit.node.id })
+    }
+    case 'report': {
+      // Exactly one path to a task or subtask. Refused, `report the hero` stays a search.
+      if (!args.length) return fail('report path')
+      const hit = row(rest, 'report')
+      if (!hit.ok) return fail(hit.error)
+      return calls({ verb: 'report', row: hit.node.id })
     }
     case 'put': {
       // Exactly one destination, by path as mv's is: `put it off` and `put zzz/` stay searches.

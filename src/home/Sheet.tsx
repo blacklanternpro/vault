@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { formatDuration } from '../model/brief'
 import { dueWord } from '../model/dates'
-import { projectOf } from '../model/doc'
+import { byId, projectOf } from '../model/doc'
+import { matchReport, parseReport, type PlanRow } from '../model/report'
 import { reviewOf, rotLine } from '../model/review'
 import { exportText, sizeLabel, snapStamp } from '../model/store'
 import { hoursOf, monthOf, timesheetRows } from '../model/timesheet'
@@ -62,7 +63,7 @@ const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
 }
 
 const typing = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+  el instanceof HTMLElement && (el.isContentEditable || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
 /** The sheet's frame: the head (its title, drawn, and `x`) and the keys among its rows. */
 export function SheetFrame(p: { kind: Kind; name: string; title: string; children: ReactNode }) {
@@ -280,6 +281,87 @@ function Review() {
   )
 }
 
+/** A plan row's key, so retyping the report keeps the ticks the person set. */
+const planKey = (r: PlanRow) => (r.kind === 'leftOff' ? 'leftOff' : `${r.kind}:${r.title}`)
+
+/** A plan row in words (VOICE `report-rows`): what applying it does. */
+function planLine(r: PlanRow): string {
+  if (r.kind === 'tick') return `tick ${r.matched}`
+  if (r.kind === 'add') return `add ${r.title}`
+  if (r.kind === 'addDone') return `add ${r.title}, done`
+  return `left off: ${r.text}`
+}
+
+/**
+ * The agent's reply pasted in, the plan it amounts to as a checklist (every
+ * row ticked to start), and one button that applies what is ticked as one
+ * undo step. The text is only ever read as ticks, new lines and a left-off
+ * note: a command in it is shown as a line that was not applied.
+ */
+function ReportView({ view }: { view: SheetView }) {
+  const { doc, run } = useVault()
+  const id = view.kind === 'report' ? view.id : -1
+  const task = byId(doc, id)
+  const [text, setText] = useState('')
+  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
+  const parsed = useMemo(() => parseReport(text), [text])
+  const plan = useMemo(() => (task ? matchReport(doc, id, parsed) : { rows: [], already: [] }), [doc, id, task, parsed])
+  const chosen = plan.rows.filter((r) => !off.has(planKey(r)))
+  const toggle = (key: string, on: boolean) =>
+    setOff((set) => {
+      const next = new Set(set)
+      if (on) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  return (
+    <SheetFrame kind="report" name={SHEET_NAME.report} title={`report \u00b7 ${task?.title.trim() || '_'}`}>
+      <textarea
+        className="sh-report"
+        data-testid="report-input"
+        aria-label="Report"
+        rows={7}
+        autoFocus
+        value={text}
+        placeholder={'## Report\n- [x] subtask you finished\n- [ ] something new\nLeft off: where you got to'}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {plan.rows.length ? (
+        <ul className="sh-plan" data-testid="report-plan" aria-label="Plan">
+          {plan.rows.map((r) => {
+            const key = planKey(r)
+            return (
+              <li key={key}>
+                <label className="sh-plan-row">
+                  <input type="checkbox" data-row="1" checked={!off.has(key)} onChange={(e) => toggle(key, e.target.checked)} />
+                  <span className="sh-label">{planLine(r)}</span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <SheetEmpty />
+      )}
+      {plan.already.length > 0 && <p className="sh-line sh-quiet">already there: {plan.already.join(' \u00b7 ')}</p>}
+      {parsed.notes.length > 0 && <p className="sh-line sh-quiet">not applied: {parsed.notes.join(' \u00b7 ')}</p>}
+      <button
+        type="button"
+        className="sh-apply"
+        data-row="1"
+        disabled={!chosen.length}
+        onClick={() => {
+          // The task card comes back after the apply: hand it the focus first, so closing it has somewhere to return to.
+          focusTaskOf(id)
+          run('report', { id, rows: chosen })
+        }}
+      >
+        {chosen.length ? `apply ${chosen.length}` : 'apply'}
+      </button>
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
@@ -288,6 +370,7 @@ export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>>
   wire: Wire,
   time: Time,
   review: Review,
+  report: ReportView,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

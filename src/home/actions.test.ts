@@ -9,6 +9,7 @@ import { addDraft, draftsOf, parseTree } from '../model/draft'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
+import { matchReport, parseReport } from '../model/report'
 import { ACTIONS, BATCH, LATER, actionForKey, batches, menuFor, perform, performBatch, wireLine, type Ctx, type Target, type WireState } from './actions'
 import type { Session } from '../model/session'
 import { INITIAL_UI, type Say, type Ui } from './state'
@@ -1212,5 +1213,36 @@ describe('timesheet and review', () => {
     expect(menuFor(ctx(), 8).map((a) => a.id)).not.toContain('review')
     expect(LATER).not.toContain('timesheet')
     expect(LATER).not.toContain('review')
+  })
+})
+
+describe('the report paste', () => {
+  const TEXT = '## Report\n- [x] Create wireframes\n- [ ] QA pass\n:rm -r homepage\nLeft off: nav labels half done'
+  it('a command in the text is only a note (Review Focus 3)', () => {
+    expect(parseReport(TEXT).notes).toEqual([':rm -r homepage'])
+  })
+  it('without rows, opens the report sheet on the row’s card', () => {
+    expect(perform('report', ctx(seedDoc(), { cursor: 5 })).ui).toEqual([{ type: 'sheet', sheet: { kind: 'report', id: 2 } }])
+  })
+  it('with rows, applies the plan as one doc through the registry, and opens the task card again', () => {
+    const out = perform('report', ctx(), { id: 2, rows: matchReport(seedDoc(), 2, parseReport(TEXT)).rows })
+    expect([byId(out.doc!, 5)!.status, byId(out.doc!, 2)!.leftOff, byId(out.doc!, 1) !== undefined]).toEqual(['done', 'nav labels half done', true])
+    expect(childrenOf(out.doc!, 2).map((n) => n.title)).toContain('QA pass')
+    expect(out.say).toEqual({ text: 'report: 1 ticked, 1 added, left off noted', code: 0 })
+    expect(lastEvent(out.doc!)).toMatchObject({ kind: 'report', node: 2 })
+    expect(out.ui).toEqual([{ type: 'open', id: 2 }])
+  })
+  it('is Jake’s: the task is touched and its Claude mark cleared', () => {
+    const rows = matchReport(claudeDoc(), 2, parseReport(TEXT)).rows
+    const out = perform('report', ctx(claudeDoc()), { id: 2, rows })
+    expect([byId(out.doc!, 2)!.by, byId(out.doc!, 2)!.touched]).toEqual([undefined, NOW])
+  })
+  it('nothing to apply is refused', () => {
+    expect(perform('report', ctx(), { id: 2, rows: [] })).toEqual({ say: { text: 'report: nothing to apply', code: 1 } })
+  })
+  it('a folder has no report; the key is R with field focus', () => {
+    expect(perform('report', ctx(seedDoc(), { cursor: 1 }))).toEqual({})
+    const def = ACTIONS.find((a) => a.id === 'report')!
+    expect([def.keys, def.focus]).toEqual([['R'], 'field'])
   })
 })

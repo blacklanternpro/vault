@@ -96,6 +96,16 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'report sheet open',
+    open: async (page) => {
+      await page.getByTestId('card-4').click()
+      await page.getByRole('button', { name: 'paste report' }).click()
+      await page.getByTestId('report-input').fill('- [x] motion pass\n- [ ] QA pass')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'report')
+      await expect(page.getByTestId('report-plan')).toContainText('tick motion pass')
+    },
+  },
+  {
     name: 'keys sheet open',
     open: async (page) => {
       await page.locator('body').press('?')

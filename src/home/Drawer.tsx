@@ -244,6 +244,9 @@ function Sheet({ id }: { id: number }) {
             <button type="button" className="dw-quiet" onClick={() => run('clock', { id })}>
               {clocked ? 'stop clock' : 'start clock'}
             </button>
+            <button type="button" className="dw-quiet" onClick={() => run('report', { id })}>
+              paste report
+            </button>
           </div>
         </Part>
 

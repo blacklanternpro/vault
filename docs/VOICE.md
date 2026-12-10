@@ -46,6 +46,11 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
 | rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes besides the marked top rows (one marked folder reads as the same delete unmarked) | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
+| report-head | `report · NETWORK MAP` | the report sheet's title: the task it is for | sheet heading |
+| report-rows | `tick wireframes` · `add QA pass` · `add QA pass, done` · `left off: nav labels half done` | the plan, one row per change, every row ticked to start | report sheet checklist |
+| report-asides | `already there: a · b` · `not applied: a · b` | report lines the task already has; every other line of the text, which is never run | report sheet, quiet |
+| report-apply | `apply 3` (`apply` when none is ticked) | the count of ticked rows; one undo step | report sheet button |
+| report-placeholder | `## Report` / `- [x] subtask you finished` / `- [ ] something new` / `Left off: where you got to` | the empty report field | report sheet field |
 | rot | `left to rot since 2 Oct` | a row untouched for four weeks | row, card meta, review |
 
 `not a thing.` is only for an unknown verb. It is never used for a bad file, a bad paste or anything about data.
@@ -321,6 +326,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
 | the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
 | the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`), each once its action is in | same |
 | a sheet with an empty list | `_` | same |
@@ -392,7 +398,7 @@ The card reads like a printed sheet: section labels are lower-case mono in quiet
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
 | add a link | `+` | `Add a link`; the field: `New link` | links, foot |
 | the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
-| buttons | `open in cowork` (the one dark control) · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) | same | handoff |
+| buttons | `open in cowork` (the one dark control) · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report` | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |
 | no trail | `_` | — | trail |
