@@ -139,7 +139,7 @@ describe('commands', () => {
     expect(runShell('help', top()).text).toContain('touch path/NAME')
     expect(runShell('clear', top())).toEqual({ ok: true, text: '', clear: true, code: 0 })
     expect(runShell('', top())).toEqual({ ok: true, text: '', code: 0 })
-    expect(runShell('frob x', top())).toEqual({ ok: false, text: 'not a thing.', code: 127 })
+    expect(runShell('frob x', top())).toEqual({ ok: false, text: 'unknown command "frob"; try help', code: 127 })
   })
 
   it('ls prints a subtree, with or without a path', () => {
@@ -522,7 +522,7 @@ describe('the old board is unchanged without home', () => {
     expect(VERBS).not.toContain('next')
   })
   it('a home verb is unknown', () => {
-    expect(old('next x "y"')).toMatchObject({ ok: false, text: 'not a thing.', code: 127 })
+    expect(old('next x "y"')).toMatchObject({ ok: false, text: 'unknown command "next"; try help', code: 127 })
     expect(old('undo')).toMatchObject({ ok: false, code: 127 })
     expect(old('man mv').code).toBe(127)
   })

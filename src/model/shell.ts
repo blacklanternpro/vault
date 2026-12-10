@@ -360,7 +360,7 @@ function exec(line: string, ctx: ShellContext): Out {
   if (!tokens.length) return { ok: true, text: '' }
   const [verb, ...args] = tokens
   const word = verb.toLowerCase()
-  if (!home && !isVerb(word)) return { ok: false, text: 'not a thing.', code: 127 }
+  if (!home && !isVerb(word)) return { ok: false, text: `unknown command "${verb}"; try help`, code: 127 }
   const rest = args.join(' ')
 
   const node = (path: string): Resolved => resolvePath(doc, cwd, path)
