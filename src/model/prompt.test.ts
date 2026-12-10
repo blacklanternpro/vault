@@ -54,8 +54,32 @@ describe('readLine', () => {
     expect(r).toMatchObject({ kind: 'command', ok: false })
     expect(r.kind === 'command' && r.hint).toMatch(/no such path: navx/)
   })
-  it('a verb with no space yet is a filter, a leading > or : is a command', () => {
-    expect(readLine('mv', { doc: seedDoc(), cwd: null }).kind).toBe('filter')
+  it('a bare verb that matches nothing is a command, dry-run like any other', () => {
+    expect(readLine('mv', { doc: r1i(), cwd: null })).toMatchObject({ kind: 'command', ok: false })
+    expect(readLine('pwd', { doc: r1i(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/r1i' })
+  })
+  it('a bare verb inside a folder is still the verb, never a task by that name', () => {
+    const r = readLine('mv', { doc: r1i(), cwd: 1 })
+    expect(r.kind).toBe('command')
+    expect(readLine('pwd', { doc: r1i(), cwd: 1 }).kind).toBe('command')
+  })
+  it('words that are not a verb: the create line inside a folder, no match at ~', () => {
+    expect(readLine('frobnicate x', { doc: r1i(), cwd: 1 }).kind).toBe('create')
+    expect(readLine('frobnicate x', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+  })
+  it('hits win: a bare verb that matches a row keeps filtering', () => {
+    const doc = sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 2, title: 'undo the latch', status: 'pending', parent: 1 },
+      ],
+      notes: [],
+    })
+    expect(readLine('undo', { doc, cwd: null })).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(readLine('undo', { doc, cwd: 1 }).kind).toBe('filter')
+    expect(readLine('redo', { doc, cwd: 1 }).kind).toBe('command')
+  })
+  it('a leading > or : is a command', () => {
     expect(readLine('> pwd', { doc: seedDoc(), cwd: null })).toMatchObject({ kind: 'command', ok: true, hint: '⏎ ~' })
     expect(readLine(':pwd', { doc: seedDoc(), cwd: null }).kind).toBe('command')
   })

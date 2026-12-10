@@ -19,17 +19,27 @@ function isCommand(line: string): boolean {
   return Boolean(verb) && isHomeVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
 }
 
+/** The dry run of a command line: what it will print, or why it won't run. */
+function dryRun(line: string, text: string, ctx: ShellContext): Reading {
+  const r = runShell(line, { ...ctx, home: true })
+  if (!r.ok) return { kind: 'command', ok: false, hint: r.text }
+  const said = r.text.split('\n')[0] || text.replace(/^[>:]\s*/, '')
+  return { kind: 'command', ok: true, hint: `⏎ ${said}` }
+}
+
+/**
+ * The order: an explicit command; words that match rows (always a filter,
+ * even when the first word is a verb); a bare verb that matches nothing (a
+ * command, `undo`); inside a folder, the create line; else `no match.`.
+ */
 export function readLine(line: string, ctx: ShellContext): Reading {
   const text = line.trim()
   if (!text) return { kind: 'empty' }
-  if (isCommand(line)) {
-    const r = runShell(line, { ...ctx, home: true })
-    if (!r.ok) return { kind: 'command', ok: false, hint: r.text }
-    const said = r.text.split('\n')[0] || text.replace(/^[>:]\s*/, '')
-    return { kind: 'command', ok: true, hint: `⏎ ${said}` }
-  }
+  if (isCommand(line)) return dryRun(line, text, ctx)
   const hits = searchIds(ctx.doc, text).size
   if (hits > 0) return { kind: 'filter', hits, hint: `${hits} match · esc clears` }
+  const [verb] = tokenize(text)
+  if (verb && isHomeVerb(verb.toLowerCase())) return dryRun(line, text, ctx)
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
   if (here) {
     // The hint reads short; what runs is absolute, so a task in the folder whose name starts like it cannot capture the line.

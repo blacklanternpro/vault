@@ -54,10 +54,10 @@ test.describe('the prompt line', () => {
     }
   })
 
-  test('the path reads jake@vault ~ $ and follows cd', async ({ page }) => {
+  test('the path reads jake@vault ~/ $ and follows cd', async ({ page }) => {
     await open(page)
     await expect(page.locator('.prompt')).toContainText('jake@vault')
-    await expect(page.getByTestId('prompt-path')).toHaveText('~ $')
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/ $')
     await type(page, 'cd r1i')
     await expect(hint(page)).toHaveText('⏎ ~/r1i')
     await page.keyboard.press('Enter')
@@ -116,14 +116,53 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
   })
 
-  test('an unknown verb is not a thing', async ({ page }) => {
+  test('words that match nothing at ~ say no match and Enter does nothing; :frobnicate is not a thing and stays to be fixed', async ({ page }) => {
     await open(page)
+    const before = await count(page)
     await type(page, 'frobnicate x')
     await expect(hint(page)).toHaveText('no match.')
     await page.keyboard.press('Enter')
-    await expect(say(page)).toHaveText('not a thing.')
-    await type(page, ':frobnicate x')
+    await expect(input(page)).toHaveValue('frobnicate x')
+    expect(await count(page)).toBe(before)
+
+    await input(page).fill(':frobnicate x')
     await expect(hint(page)).toHaveText('not a thing.')
+    await expect(hint(page)).toHaveAttribute('data-tone', 'wr')
+    await page.keyboard.press('Enter')
+    await expect(input(page)).toHaveValue(':frobnicate x')
+    await page.keyboard.press('Escape')
+    await expect(say(page)).toHaveText('not a thing.')
+    expect(await count(page)).toBe(before)
+  })
+
+  test('a bare undo names what it will take back before Enter, and Enter undoes', async ({ page }) => {
+    await open(page)
+    await type(page, 'undo')
+    await expect(hint(page)).toHaveText('nothing to undo.')
+    await input(page).fill('mv nav a')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('active')
+    await input(page).fill('undo')
+    await expect(hint(page)).toHaveText('⏎ undo: NAV RESTRUCTURE → ACTIVE')
+    await expect(hint(page)).toHaveAttribute('data-tone', 'go')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('pending')
+    await expect(input(page)).toHaveValue('')
+  })
+
+  test('a bare undo inside a folder is still undo, never a task called undo', async ({ page }) => {
+    await open(page)
+    await type(page, 'cd r1i')
+    await page.keyboard.press('Enter')
+    await input(page).fill('start ledger')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
+    const before = await count(page)
+    await input(page).fill('undo')
+    await expect(hint(page)).toHaveText('⏎ undo: LEDGER IMPORT → ACTIVE')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('pending')
+    expect(await count(page)).toBe(before)
   })
 
   test('inside a folder, words that match nothing offer the touch, and Enter makes it', async ({ page }) => {
@@ -132,6 +171,9 @@ test.describe('the prompt line', () => {
     await page.keyboard.press('Enter')
     await input(page).fill('zzz')
     await expect(hint(page)).toHaveText('⏎ touch r1i/zzz')
+    // The create line matched nothing: every card dims, as the directory empties.
+    await expect(card(page, 10)).toHaveAttribute('data-dim', '1')
+    await expect(card(page, 14)).toHaveAttribute('data-dim', '1')
     const before = await count(page)
     await page.keyboard.press('Enter')
     await expect.poll(() => count(page)).toBe(before + 1)
@@ -167,9 +209,13 @@ test.describe('the prompt line', () => {
     await input(page).click()
     await page.keyboard.press('q')
     await expect(input(page)).toHaveValue('')
+    // A paste while the question is up does not come back afterwards.
+    await input(page).fill('pasted')
+    await expect(input(page)).toHaveValue('')
     await expect(say(page)).toHaveText('this takes 7 things with it. sure?')
     await page.keyboard.press('Enter')
     await expect(say(page)).not.toContainText('sure?')
+    await expect(input(page)).toHaveValue('')
     expect(await nodeOf(page, 3)).toBeTruthy()
 
     await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 3 }))
@@ -192,6 +238,9 @@ test.describe('two tasks that both start with na', () => {
     await expect(hint(page)).toHaveText(/^which one\? NAV LABELS, NAV RESTRUCTURE/)
     await expect(hint(page)).toHaveAttribute('data-tone', 'wr')
     await page.keyboard.press('Enter')
+    // Refused: the line stays so one word can be fixed.
+    await expect(input(page)).toHaveValue('mv na a')
+    await page.keyboard.press('Escape')
     await expect(say(page)).toContainText('which one?')
     await expect(page.getByTestId('undo')).toHaveCount(0)
     expect((await nodeOf(page, 14))?.status).toBe('pending')
@@ -215,7 +264,8 @@ test.describe('the right-click menu and the picker', () => {
     await expect(menu(page).getByRole('menuitem').first()).toBeFocused()
     // Kept inside the window.
     const box = (await menu(page).boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(900)
+    // Never over the prompt line (38px).
+    expect(box.y + box.height).toBeLessThanOrEqual(900 - 38)
     expect(box.x + box.width).toBeLessThanOrEqual(1440)
 
     await rename.click()
@@ -235,7 +285,7 @@ test.describe('the right-click menu and the picker', () => {
     const box = (await menu(page).boundingBox())!
     expect(Math.abs(box.x - rowBox.x)).toBeLessThan(2)
     expect(box.y).toBeGreaterThanOrEqual(0)
-    expect(box.y + box.height).toBeLessThanOrEqual(900)
+    expect(box.y + box.height).toBeLessThanOrEqual(900 - 38)
 
     const items = menu(page).getByRole('menuitem')
     await expect(items.nth(0)).toBeFocused()

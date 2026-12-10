@@ -33,8 +33,10 @@ function usePlace(ref: RefObject<HTMLElement | null>, at: { x: number; y: number
       top = r ? r.bottom + 4 : (innerHeight - el.offsetHeight) / 3
       above = r ? r.top - 4 : top
     }
-    // No room below: open upward from the same point.
-    if (top + el.offsetHeight > innerHeight - GAP) top = Math.max(GAP, above - el.offsetHeight)
+    // Never over the prompt line: the floor is the top of the bar.
+    const floor = document.querySelector('.prompt')?.getBoundingClientRect().top ?? innerHeight
+    // No room below: open upward from the same point; failing that, as low as fits.
+    if (top + el.offsetHeight > floor - GAP) top = Math.max(GAP, Math.min(above, floor - GAP) - el.offsetHeight)
     left = Math.max(GAP, Math.min(left, innerWidth - el.offsetWidth - GAP))
     setPos({ left, top })
   }, [ref, x, y, face])

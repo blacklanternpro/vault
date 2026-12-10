@@ -153,8 +153,11 @@ export function Board() {
   const done = useMemo(() => doneToday(doc, dateOf(today).getTime()), [doc, today])
   const hits = useMemo(() => {
     const line = ui.line.trim()
-    if (!line || readLine(ui.line, { doc, cwd }).kind !== 'filter') return null
-    return cardHits(doc, line)
+    if (!line) return null
+    const kind = readLine(ui.line, { doc, cwd }).kind
+    // The create line matched nothing: every card dims, as the directory empties.
+    if (kind === 'create') return new Set<number>()
+    return kind === 'filter' ? cardHits(doc, line) : null
   }, [doc, ui.line, cwd])
   // A folder hovered in the directory keeps its own cards lit.
   const lit = hov != null && byId(doc, hov)?.parent === null ? hov : null

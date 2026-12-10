@@ -18,6 +18,19 @@ const RECALL = 50
 
 type Tone = 'quiet' | 'go' | 'wr'
 
+/** What a bare `undo` or `redo` will do: the history knows, the dry run doesn't. */
+function historyHint(line: string, can: { undo: boolean; redo: boolean }, say: Say | null): { text: string; tone: Tone } | null {
+  const word = line.trim().replace(/^[>:]\s*/, '').toLowerCase()
+  if (word === 'undo') {
+    if (!can.undo) return { text: 'nothing to undo.', tone: 'wr' }
+    // The last change's say, while its own undo is still on offer, names what goes back.
+    const last = say?.act?.label === 'undo' ? say.text.replace(/\s*(·\s*)?(gone\.\s*)?undo$/, '').trim() : ''
+    return { text: last ? `⏎ undo: ${last}` : '⏎ undo', tone: 'go' }
+  }
+  if (word === 'redo') return can.redo ? { text: '⏎ redo', tone: 'go' } : { text: 'nothing to redo.', tone: 'wr' }
+  return null
+}
+
 function hintOf(r: Reading): { text: string; tone: Tone } | null {
   if (r.kind === 'empty') return null
   if (r.kind === 'command') return { text: r.hint, tone: r.ok ? 'go' : 'wr' }
@@ -26,13 +39,15 @@ function hintOf(r: Reading): { text: string; tone: Tone } | null {
 }
 
 export function Prompt() {
-  const { doc, ui, exec, send, run, ctx } = useVault()
+  const { doc, ui, exec, send, run, ctx, canUndo, canRedo } = useVault()
   const field = useRef<HTMLInputElement>(null)
   const back = useRef<number | null>(null)
   const [choices, setChoices] = useState<string[] | null>(null)
 
   const reading = useMemo(() => readLine(ui.line, { doc, cwd: ui.cwd, home: true }), [doc, ui.line, ui.cwd])
-  const hint = ui.confirm ? null : choices ? { text: choices.join('  '), tone: 'quiet' as Tone } : hintOf(reading)
+  const told =
+    reading.kind === 'command' && reading.ok ? historyHint(ui.line, { undo: canUndo, redo: canRedo }, ui.say) : null
+  const hint = ui.confirm ? null : choices ? { text: choices.join('  '), tone: 'quiet' as Tone } : (told ?? hintOf(reading))
 
   useEffect(() => {
     const el = field.current
@@ -50,17 +65,24 @@ export function Prompt() {
     back.current = null
   }
 
+  // Enter does only what the reading says: a filter (or nothing) keeps filtering, never writes.
   const enter = () => {
     const { ui: now } = ctx()
     const line = now.line
     const r = readLine(line, { doc: ctx().doc, cwd: now.cwd, home: true })
-    if (r.kind === 'empty') return
-    // Words that match something keep filtering; Enter never turns a search into a write.
-    if (r.kind === 'filter' && r.hits > 0) return
+    if (r.kind !== 'command' && r.kind !== 'create') return
     remember(line)
-    // Cleared first: a `grep` puts its own words back on the line.
-    setLine('')
-    exec(r.kind === 'create' ? r.line : line)
+    if (r.kind === 'create') {
+      setLine('')
+      exec(r.line)
+    } else if (!r.ok || historyHint(line, { undo: canUndo, redo: canRedo }, now.say)?.tone === 'wr') {
+      // Refused: it runs (the status line gets its code) and stays, so one word can be fixed.
+      exec(line)
+    } else {
+      // Cleared first: a `grep` puts its own words back on the line.
+      setLine('')
+      exec(line)
+    }
   }
 
   const complete = () => {
@@ -116,7 +138,7 @@ export function Prompt() {
         jake@vault
       </span>
       <span className="pr-path" data-testid="prompt-path">
-        {pathOf(doc, ui.cwd)} $
+        {ui.cwd == null ? '~/' : pathOf(doc, ui.cwd)} $
       </span>
       <input
         ref={field}
@@ -132,6 +154,8 @@ export function Prompt() {
           if (now.zone === 'prompt') send({ type: 'zone', zone: now.open != null ? 'drawer' : now.face })
         }}
         onChange={(e) => {
+          // The question is up: nothing typed or pasted lands on the line.
+          if (ctx().ui.confirm) return
           back.current = null
           setLine(e.currentTarget.value)
         }}
