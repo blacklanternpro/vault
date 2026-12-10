@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { plant, sample } from '../helpers/home'
+import type { Doc } from '../../src/model/types'
 
 /*
  * Accessibility of the new home at /. axe-core over the faces and the layers
@@ -11,29 +12,76 @@ import { plant, sample } from '../helpers/home'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-type Screen = { name: string; open: (page: Page) => Promise<void> }
+type Screen = { name: string; doc?: () => Doc; open: (page: Page) => Promise<void> }
+
+/** A task card with every part filled: description, next, left off, due, start, links, a prompt, ticked and open lines. */
+function full(): Doc {
+  const doc = sample()
+  Object.assign(doc.nodes.find((n) => n.id === 4)!, {
+    body: 'The map of every R1i site, redrawn as one line.',
+    next: 'redraw the hero',
+    leftOff: 'the legend reads wrong at 1280',
+    start: '2026-01-01',
+    urgent: true,
+    links: [
+      { url: 'https://example.com/figma', label: 'figma' },
+      { url: 'https://example.com/repo', label: 'repo' },
+    ],
+    prompt: 'Read the brief, then draw the map.',
+  })
+  return doc
+}
 
 const SCREENS: Screen[] = [
   { name: 'board open, directory tucked', open: async () => {} },
   {
     name: 'directory open, board tucked',
     open: async (page) => {
-      await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+      await page.getByRole('button', { name: 'Open the directory' }).click({ position: { x: 150, y: 820 } })
       await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
     },
   },
   {
-    name: 'task card open',
+    name: 'task card open (every part filled)',
+    doc: full,
     open: async (page) => {
-      await page.evaluate(() => window.__vault!.send({ type: 'open', id: 4 }))
+      await page.getByTestId('card-4').click()
+      await expect(page.getByTestId('drawer')).toBeVisible()
+      await expect(page.getByTestId('drawer-body')).toHaveValue(/R1i/)
+    },
+  },
+  {
+    name: 'task card open over the tucked board',
+    doc: full,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Open the directory' }).click({ position: { x: 150, y: 820 } })
+      await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
+      await page.getByTestId('row-4').locator('[data-part="name"]').click()
+      await page.keyboard.press('Enter')
       await expect(page.getByTestId('drawer')).toBeVisible()
     },
   },
   {
-    name: 'menu open',
+    name: 'right-click menu open',
     open: async (page) => {
-      await page.evaluate(() => window.__vault!.send({ type: 'menu', menu: { id: 4, x: 400, y: 300 } }))
-      await expect(page.getByTestId('menu')).toBeAttached() // an empty stub has no size until Track C fills it
+      await page.getByTestId('card-4').click({ button: 'right' })
+      await expect(page.getByTestId('menu')).toBeVisible()
+      await expect(page.getByRole('menuitem').first()).toBeFocused()
+    },
+  },
+  {
+    name: 'keys sheet open',
+    open: async (page) => {
+      await page.locator('body').press('?')
+      await expect(page.getByTestId('menu')).toBeVisible()
+    },
+  },
+  {
+    name: 'move picker open',
+    open: async (page) => {
+      await page.getByTestId('row-14').locator('[data-part="name"]').click()
+      await page.keyboard.press('m')
+      await expect(page.getByTestId('picker')).toBeVisible()
     },
   },
 ]
@@ -46,8 +94,9 @@ async function ready(page: Page) {
   await page.waitForTimeout(800)
 }
 
-test.beforeEach(async ({ context }) => {
-  await plant(context, sample())
+test.beforeEach(async ({ context }, info) => {
+  // A screen may ask for its own board (the full task card); every other test plants the sample.
+  await plant(context, (SCREENS.find((s) => s.name === info.title)?.doc ?? sample)())
 })
 
 test.describe('axe: no serious or critical violations at /', () => {
@@ -98,7 +147,7 @@ test.describe('keyboard only', () => {
         return regions.find(([, sel]) => el.closest(sel))?.[0] ?? 'other'
       }, REGIONS as unknown as Array<[string, string]>)
       seen.add(region)
-      if (seen.has('prompt')) break // the prompt line is last in the tab order
+      if (REGIONS.every(([r]) => seen.has(r))) break
     }
     return seen
   }
@@ -110,11 +159,7 @@ test.describe('keyboard only', () => {
       await expect(page.getByTestId('home')).toHaveAttribute('data-face', face)
       await page.waitForTimeout(800)
       const seen = await walk(page)
-      expect([...seen]).toEqual(expect.arrayContaining(['spine', 'directory', 'prompt']))
-      // The board must take Tab as soon as it holds anything focusable (its ground when tucked, its cards when open).
-      const focusable = await page.locator('[data-testid="board"]').evaluate((b) => [...b.querySelectorAll<HTMLElement>('button, a[href], input, [tabindex]')].some((e) => e.tabIndex >= 0 && e.offsetParent !== null))
-      if (focusable) expect([...seen]).toContain('board')
-      else test.info().annotations.push({ type: 'note', description: `board has nothing focusable with the ${face} side open yet` })
+      expect([...seen]).toEqual(expect.arrayContaining(['spine', 'directory', 'board', 'prompt']))
     })
   }
 
@@ -129,13 +174,36 @@ test.describe('keyboard only', () => {
     for (const n of names) await expect(page.getByRole('navigation').getByRole(n === 'Open the old board' ? 'link' : 'button', { name: n, exact: true })).toHaveCount(1)
   })
 
-  test('a focused control shows a visible focus ring', async ({ page }) => {
+  test('a focused control shows the home ring: 2px #0b5fe0, offset 2px', async ({ page }) => {
     await ready(page)
     await page.getByRole('button', { name: 'Find', exact: true }).focus()
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
-    const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)
-    expect(outline).not.toBe('none')
+    for (const target of ['Find', 'card']) {
+      if (target === 'card') {
+        await page.getByTestId('card-4').focus()
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Tab')
+      }
+      const ring = await page.evaluate(() => {
+        const s = getComputedStyle(document.activeElement!)
+        return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`
+      })
+      expect(ring, target).toBe('solid 2px rgb(11, 95, 224) 2px')
+    }
+  })
+
+  test('a tick box is named by its subtask, and aria-checked carries the state', async ({ page }) => {
+    await ready(page)
+    await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+    const done = page.getByTestId('row-5').getByRole('checkbox', { name: 'wireframes', exact: true })
+    await expect(done).toHaveAttribute('aria-checked', 'true')
+    await expect(done).toHaveText('[x]')
+    await expect(page.getByTestId('row-7').getByRole('checkbox', { name: 'hi-fi mockups', exact: true })).toHaveCount(0) // loose: a card, no box
+    await expect(page.getByTestId('row-8').getByRole('checkbox', { name: 'motion pass', exact: true })).toHaveAttribute('aria-checked', 'false')
+    await page.evaluate(() => window.__vault!.send({ type: 'open', id: 4 }))
+    await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'motion pass', exact: true })).toHaveAttribute('aria-checked', 'false')
+    await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'wireframes', exact: true })).toHaveText('[x]')
   })
 })
 

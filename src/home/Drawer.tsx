@@ -517,7 +517,7 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
         className="dw-tick"
         role="checkbox"
         aria-checked={done}
-        aria-label={`${done ? '[x]' : '[ ]'} ${line.title}`}
+        aria-label={line.title.trim() || '_'}
         data-testid={`drawer-tick-${line.id}`}
         onClick={() => run('tick', { id: line.id })}
       >

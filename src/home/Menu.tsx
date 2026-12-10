@@ -130,7 +130,7 @@ function RowMenu({ menu }: { menu: NonNullable<Ui['menu']> }) {
   )
 }
 
-/** `?`: every action and every key, in table order. */
+/** `?`: every action and every key, in table order. It scrolls, so it is in the Tab order (axe: scrollable-region-focusable). */
 function Sheet() {
   const { send } = useVault()
   const box = useRef<HTMLDivElement>(null)
@@ -138,7 +138,7 @@ function Sheet() {
   useOutside(box, close)
   useEffect(() => box.current?.focus(), [])
   return (
-    <div ref={box} className="mn mn-sheet" data-testid="menu" role="dialog" aria-label="Keys and man pages" tabIndex={-1}>
+    <div ref={box} className="mn mn-sheet" data-testid="menu" role="dialog" aria-label="Keys and man pages" tabIndex={0}>
       <div className="mn-title" aria-hidden="true">
         man vault
       </div>

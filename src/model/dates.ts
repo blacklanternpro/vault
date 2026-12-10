@@ -50,6 +50,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
  * The due word both sides show (VOICE `overdue`, `late-today`): `2d late`,
  * `today`, `tmrw`, a weekday (`fri`) 2–6 days out, else `19 dec` (with the
  * year when it is not this one: `19 dec 2027`). Lower-case, as the mock.
+ * Not the old board's dueWord in src/shell/time.ts (a sentence word: `tomorrow`, `Friday`).
  */
 export function dueWord(due: string, now: Date): string {
   const [y, m, d] = due.split('-').map(Number)

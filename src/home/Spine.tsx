@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { useVault } from './useVault'
+import { memo, type ReactNode } from 'react'
+import { useVault, type Vault } from './useVault'
 
 /*
  * The icon spine: 52px, icons only (no numbers, no labels), each with a full
@@ -20,8 +20,13 @@ function toPlace(place: 'inbox' | 'tonight') {
   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="dir"] [data-place="${place}"]`)?.focus())
 }
 
+/** The spine reads one thing from the state (`dusted`): it is drawn again only when that changes. */
 export function Spine() {
   const { ui, run, exec, send } = useVault()
+  return <Icons dusted={ui.dusted} run={run} exec={exec} send={send} />
+}
+
+const Icons = memo(function Icons({ dusted, run, exec, send }: { dusted: boolean } & Pick<Vault, 'run' | 'exec' | 'send'>) {
   const openTree = () => send({ type: 'face', face: 'tree' })
   return (
     <nav className="spine" data-testid="spine" aria-label="Main">
@@ -73,7 +78,7 @@ export function Spine() {
           <path d="M16 11.5A6.5 6.5 0 1 1 8.5 4a5 5 0 0 0 7.5 7.5z" />
         </Icon>
       </button>
-      <button type="button" className="spine-btn" data-on={ui.dusted || undefined} aria-pressed={ui.dusted} aria-label="Show or hide what was dusted" onClick={() => run('ls-a')}>
+      <button type="button" className="spine-btn" data-on={dusted || undefined} aria-pressed={dusted} aria-label="Show or hide what was dusted" onClick={() => run('ls-a')}>
         <Icon>
           <path d="M3.5 5h13v3h-13zM4.5 8v7.5h11V8M8 11h4" />
         </Icon>
@@ -94,4 +99,4 @@ export function Spine() {
       </a>
     </nav>
   )
-}
+})

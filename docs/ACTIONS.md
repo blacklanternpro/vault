@@ -58,7 +58,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | prompt | the shell prompt | entry | click the prompt line | `:` | any | — | P2 | part | - | `:` (call: G4). Tab completes a path, ↑↓ recall |
 | context-menu | the right-click menu | entry | right-click a row, a card or empty ground | `Shift+F10` · `ContextMenu` | field | — | P2 | no | - | lists every action for that row with its key |
 | undo | undo | action | click `undo` on the prompt line | `Ctrl+Z` · `u` | any | `undo` | P2 | part | - | in a text field Ctrl+Z is the field's own undo. `u` works only with field focus, like every single key that changes data (call: G4) |
-| redo | redo | action | ⋯ → redo | `Ctrl+Shift+Z` · `Ctrl+Y` | any | `redo` | P2 | part | - | today: Ctrl+Shift+Z, Ctrl+Y, ⋯ menu |
+| redo | redo | action | type `redo` on the prompt line, Enter | `Ctrl+Shift+Z` · `Ctrl+Y` | any | `redo` | P2 | part | - | the home: Ctrl+Shift+Z, Ctrl+Y, or `redo` on the prompt line |
 | set-due | set or clear a due date | action | click the due column · drawer due field | `!` then type a date | field | `due PATH fri` | P2 | part | y | `due PATH -` clears. Dates: see Grammar |
 | set-start | set or clear a start date | action | right-click → start · drawer START field | `z` then type a date | field | `defer PATH fri` | P2 | no | y | not on the board until that day; the row shows `waits till fri`. `defer PATH -` clears |
 | set-urgent | toggle urgent | action | right-click → urgent · drawer `^` | `^` | field | `urgent PATH` | P2 | part | y | today: `urgent`, drawer flag |
@@ -73,27 +73,27 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | copy-prompt | copy the saved prompt | action | drawer PROMPT → copy | `Y` | field | `prompt PATH` | P2 | no | - | the finished kickoff prompt, saved on the card |
 | report | paste a report | action | drawer HANDOFF → paste report | `R` | field | `report PATH` | P2 | part | y | shows the plan before applying; one undo step |
 | clock | start / stop the session clock | action | drawer HANDOFF → start / stop | `s` | field | `clock PATH` | P2 | part | y | `clock stop` stops whichever runs. Stopping adds to `spent` |
-| timesheet | time this month | action | ⋯ → time | `T` | any | `time [MONTH]` | P2 | part | - | today: ⋯ → time this month. `T` (call: G4) |
+| timesheet | time this month | action | at /classic/ until slice 2 (⋯ → time); then `time` on the prompt line | `T` | any | `time [MONTH]` | P2 | part | - | today: ⋯ → time this month. `T` (call: G4) |
 | tonight | on / off Tonight | action | drag onto `tonight/` · drawer pennant | `t` | field | `tonight PATH` | P2 | part | y | three at most (a hard limit). Pipe sink: `ls -u \| tonight` |
-| review | weekly review | action | ⋯ → review · `open` on the Sunday line | `W` | any | `review` | P2 | part | - | heading `what actually happened` |
-| paste-tree | paste a tree | action | top bar `paste a tree` · right-click a folder → paste a tree here | `Ctrl+V` | any | `paste` | P2 | no | y | any indented list, checklist or `tree` output becomes a draft in `inbox/` |
+| review | weekly review | action | at /classic/ until slice 2 (⋯ → review); then `review` on the prompt line · `open` on the Sunday line | `W` | any | `review` | P2 | part | - | heading `what actually happened` |
+| paste-tree | paste a tree | action | at /classic/ until slice 2 (top bar `paste a tree`); then right-click a folder → paste a tree here | `Ctrl+V` | any | `paste` | P2 | no | y | any indented list, checklist or `tree` output becomes a draft in `inbox/` |
 | file-draft | file a draft | action | drag the draft's head row onto a folder or `+ new folder` | `m` on the draft's head then pick | inbox | `mv inbox/NAME DEST/` | P2 | no | y | filed rows type in once and stay mono until touched |
 | discard-draft | discard a draft | action | `x` on the draft's head row | `x` | inbox | `rm inbox/NAME` | P2 | no | y | `draft dropped. undo` |
 | file-line | file a captured line | action | drag the line onto a folder or task | `m` then pick | inbox | `mv inbox/LINE DEST/` | P2 | part | y | onto a folder it becomes a task, onto a task a subtask. Replaces today's note hitch (call: G4) |
 | take | take a proposal | action | `y` on the proposal row | `y` | inbox | `take ID` | P2 | part | y | `take all`. Conflict: elsewhere `y` yanks; on a proposal it takes |
 | drop | drop a proposal | action | `n` on the proposal row | `n` | inbox | `drop ID` | P2 | part | y | today: dismiss on the report banner |
-| export-tree | print the board as a tree | action | ⋯ → export --tree · right-click a folder → copy as tree | `E` | any | `export --tree [PATH]` | P2 | no | - | copies the same format paste-tree reads |
-| export-file | export to a file | action | ⋯ → export | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD.json` |
-| import-file | import a file | action | ⋯ → import | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save |
-| snapshots | restore a snapshot | action | ⋯ → snapshots | `S` | any | `snapshots` | P2 | part | y | `restore N` restores the Nth listed |
-| ls-l | toggle the ls -l columns | action | top bar `ls -l` | `c` | field | `ls -l` | P2 | no | - | Conflict: the prototype used `l`. `c` (call: G4) |
+| export-tree | print the board as a tree | action | at /classic/ until slice 2 (⋯ → export --tree); then right-click a folder → copy as tree | `E` | any | `export --tree [PATH]` | P2 | no | - | copies the same format paste-tree reads |
+| export-file | export to a file | action | at /classic/ until slice 2 (⋯ → export); then `export` on the prompt line | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD.json` |
+| import-file | import a file | action | at /classic/ until slice 2 (⋯ → import); then `import` on the prompt line | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save |
+| snapshots | restore a snapshot | action | at /classic/ until slice 2 (⋯ → snapshots); then `snapshots` on the prompt line | `S` | any | `snapshots` | P2 | part | y | `restore N` restores the Nth listed |
+| ls-l | toggle the ls -l columns | action | at /classic/ until slice 2 (top bar `ls -l`); then `ls -l` on the prompt line | `c` | field | `ls -l` | P2 | no | - | Conflict: the prototype used `l`. `c` (call: G4) |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
 | pipe | run a pipe | action | mark rows, then right-click → action | `Space` to mark, then any action key | field | `find -stale \| mv dusted` | P2 | no | y | one undo step. Sources and sinks: see Grammar |
 | tail-f | the live write strip | action | click `tail -f` on the prompt line | `F` | any | `tail -f` | P2 | no | - | shows Jake's and Claude's writes as they land. `F` (call: G4) |
 | ulimit | set the ACTIVE cap | action | click `n/3` on the ACTIVE head or rail slot | `=` then a number | field | `ulimit active 3` | P4 | no | y | `ulimit active 0` turns it off. The cap itself (3, a nudge) ships in P2. `=` (call: G4) |
-| theme | night / day | action | ⋯ → night | `I` | any | `theme night` | P2 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
+| theme | night / day | action | at /classic/ until slice 2 (⋯ → night); then `theme night` on the prompt line | `I` | any | `theme night` | P2 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
 | help | keys and man pages | action | click `?` in the spine · right-click → man | `?` | any | `man VERB` | P2 | part | - | `help` lists verbs; `man vault` is the whole sheet |
-| wire | the Wire / bridge switch | action | ⋯ → wire · click the wire state in the top bar | `w` | any | `wire on` | P3 | part | - | `wire off`, `wire status`. `w` opens the panel; the switch is in it, never a bare toggle. Until P3 the same switch is the local bridge (`bridge on`). `w` (call: G4) |
+| wire | the Wire / bridge switch | action | at /classic/ until slice 2 (⋯ → wire); then `wire` on the prompt line | `w` | any | `wire on` | P3 | part | - | `wire off`, `wire status`. `w` opens the panel; the switch is in it, never a bare toggle. Until P3 the same switch is the local bridge (`bridge on`). `w` (call: G4) |
 | restore-mine | restore mine | action | click `restore mine` in the notice | `M` | notice | `restore mine` | P1 | no | y | after a merge or an adopted outside copy (G1). `M` (call: G4) |
 | link-blocker | wait on another task | action | `Alt`+drag a task onto the task it waits on | `b` then pick the blocker | field | `ln PATH BLOCKER` | P4 | no | y | tree shows `->`; ticking the blocker wakes the waiter. `b` (call: G4) |
 | log | the trail as a log | action | drawer TRAIL → show all | `e` | field | `log [PATH]` | P4 | part | - | `blame PATH` adds who (Jake or Claude) per line. `e` (call: G4) |
