@@ -1,5 +1,5 @@
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
-import { briefOf } from '../model/brief'
+import { briefOf, formatDuration } from '../model/brief'
 import { parseCapture } from '../model/capture'
 import { clipOf } from '../model/clip'
 import { coworkLink, coworkText } from '../model/cowork'
@@ -36,6 +36,7 @@ import {
 } from '../model/doc'
 import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
 import { nestOrder } from '../model/nest'
+import { bookSession, type Session } from '../model/session'
 import { findLink, pathOf, withoutLink } from '../model/shell'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { treeText } from '../model/tree'
@@ -69,7 +70,7 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *   - `command: true` is a prompt-line command (src/home/commands.ts): it names
  *     its row, so the keys' "tree only" rule does not hold it back.
  *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
- *     `swap`, `wire`, `offer`, `paste`) are `apply`'s to carry out (src/home/useVault.ts).
+ *     `swap`, `wire`, `offer`, `paste`, `clock`) are `apply`'s to carry out (src/home/useVault.ts).
  *   - The inbox actions name their draft (a note id) by `t.text`, the draft
  *     the keys are on (`ui.draft`) by default.
  */
@@ -85,6 +86,8 @@ export type Ctx = {
   snaps?: () => readonly Backup[]
   /** The PC helper's bridge: switched on or not, how it answers, where, and whether a token is saved. */
   wire?: WireState
+  /** The session clock running now (`vault:session`, shared with /classic/); null or absent: none. */
+  clock?: Session | null
 }
 
 /** The bridge as the wire sheet tells it. `token` says only whether one is saved: the token itself is never shown. */
@@ -108,6 +111,8 @@ export type Outcome = {
   offer?: 'take'
   /** Read the clipboard and paste what it holds as a tree (`paste-tree` with its text); refused, say so. */
   paste?: true
+  /** The session clock from here on: a session starts (or moves) it, null stops it; absent leaves it as it is. */
+  clock?: Session | null
 }
 
 export type ActionDef = {
@@ -882,6 +887,32 @@ function copyPrompt(ctx: Ctx, t: Target): Outcome {
   return card.prompt ? { copy: card.prompt, say: ok('prompt copied.') } : refuse('no prompt yet.')
 }
 
+/* -------------------------------------------------------- the session clock */
+
+/** Stops the clock and books it; under a second, or on a task that went, nothing is booked. VOICE `clock-off`, `clock-short`. */
+function clockOff(ctx: Ctx, s: Session): Outcome {
+  const booked = bookSession(ctx.doc, s, ctx.now)
+  if (booked.doc === ctx.doc) return { clock: null, say: ok('clock off') }
+  return { doc: booked.doc, clock: null, say: ok(`+${formatDuration(booked.seconds)} → ${name(byId(booked.doc, s.id)!)} · undo`) }
+}
+
+/**
+ * The session clock, on the row's card (a line's own task). None running:
+ * start it (no doc). Running on this card: stop and book it. Running on
+ * another: book that one and start this, in one doc. `stop` (`t.text`) stops
+ * whichever runs. One clock, so never a batch. VOICE `clock-on`, `clock-none`.
+ */
+function clock(ctx: Ctx, t: Target): Outcome {
+  const running = ctx.clock ?? null
+  if (t.text === 'stop') return running ? clockOff(ctx, running) : refuse('no clock running.')
+  const node = nodeOf(ctx, t)
+  if (!isRow(node)) return NOTHING
+  const card = cardOf(ctx.doc, node.id) ?? node
+  if (running?.id === card.id) return clockOff(ctx, running)
+  const booked = running ? bookSession(ctx.doc, running, ctx.now).doc : ctx.doc
+  return { ...(booked !== ctx.doc && { doc: booked }), clock: { id: card.id, startedAt: ctx.now }, say: ok(`clock on ${name(card)}`) }
+}
+
 /* ------------------------------------------------------------ yank, put */
 
 /** `1 row`, `5 rows`. */
@@ -1412,6 +1443,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'brief', keys: ['B'], focus: 'field', label: 'copy as brief', when: notFolder, run: brief },
   { id: 'cowork', keys: ['C'], focus: 'field', label: 'open in cowork', when: aCard, run: cowork },
   { id: 'copy-prompt', keys: ['Y'], focus: 'field', label: 'copy the prompt', when: aCard, run: copyPrompt },
+  { id: 'clock', keys: ['s'], focus: 'field', label: 'clock', when: notFolder, run: clock },
   { id: 'tonight', keys: ['t'], focus: 'field', label: 'tonight', when: notFolder, run: tonight },
   // The keydown path leaves Ctrl+V to the browser: the paste event that follows carries the text (Home.tsx).
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
@@ -1438,7 +1470,6 @@ export const ACTIONS: readonly ActionDef[] = [
 /** Table ids (P1/P2) that wait for slice 2 or later; `/classic/` has them meanwhile. */
 export const LATER: readonly string[] = [
   'report',
-  'clock',
   'timesheet',
   'review',
   'file-line',

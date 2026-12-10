@@ -53,6 +53,7 @@
 .bk-marks { display: flex; gap: 6px; align-items: center; }
 .bk-chip { background: #eef0f4; }
 .bk-urgent { color: var(--late); font-weight: 700; }
+.bk-dark .clock { color: inherit; } /* the cursor's dark card: the time in its own white, the dot stays green */
 .bk-caret { color: #6ea4ff; }
 .bk-full.bk-loose { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), 0 6px 12px -10px rgba(17, 19, 24, 0.4); }
 .bk-loose .bk-name { font: 400 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
@@ -88,6 +89,7 @@
 .bk-slims { display: flex; flex-direction: column; gap: 8px; }
 .bk-card.bk-slim { height: 40px; padding: 0 12px; border-radius: 10px; box-shadow: 0 6px 10px -9px rgba(17, 19, 24, 0.45); display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 12px var(--mono); }
 .bk-slim .bk-name { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bk-slim .clock { margin-left: auto; }
 .bk-slim.bk-hot { transform: translateX(-5px); box-shadow: 0 0 0 2px var(--ink), 0 12px 16px -12px rgba(17, 19, 24, 0.6); }
 .bk-slot { height: 40px; border-radius: 10px; }
 .bk-edge { height: 6px; border: 1px solid var(--edge); border-top: 0; border-radius: 0 0 8px 8px; background: var(--sheet); }

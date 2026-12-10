@@ -72,7 +72,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | cowork | open the task in Cowork | action | drawer → open in cowork | `C` | field | `cowork PATH` | P2 | no | - | copies the thin brief and the grill-me text and opens a prefilled Cowork session; Jake presses send |
 | copy-prompt | copy the saved prompt | action | drawer PROMPT → copy | `Y` | field | `prompt PATH` | P2 | no | - | the finished kickoff prompt, saved on the card |
 | report | paste a report | action | drawer HANDOFF → paste report | `R` | field | `report PATH` | P2 | part | y | shows the plan before applying; one undo step |
-| clock | start / stop the session clock | action | drawer HANDOFF → start / stop | `s` | field | `clock PATH` | P2 | part | y | `clock stop` stops whichever runs. Stopping adds to `spent` |
+| clock | start / stop the session clock | action | drawer HANDOFF → start / stop | `s` | field | `clock PATH` | P2 | part | y | `clock stop` stops whichever runs. Runs on the row's card; a dot and the time show on its row and card. Stopping adds to `spent`. A board swap (import, restore) stops it and books it first |
 | timesheet | time this month | action | at /classic/ until slice 2 (⋯ → time); then `time` on the prompt line | `T` | any | `time [MONTH]` | P2 | part | - | today: ⋯ → time this month. `T` (call: G4) |
 | tonight | on / off Tonight | action | drag onto `tonight/` · drawer pennant | `t` | field | `tonight PATH` | P2 | part | y | three at most (a hard limit). Pipe sink: `ls -u \| tonight` |
 | review | weekly review | action | at /classic/ until slice 2 (⋯ → review); then `review` on the prompt line · `open` on the Sunday line | `W` | any | `review` | P2 | part | - | heading `what actually happened` |

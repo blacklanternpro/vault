@@ -1,13 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { markSeen } from '../model/doc'
+import { byId, markSeen } from '../model/doc'
+import { bookSession, followSession, type Session } from '../model/session'
 import { runShell, type ShellResult } from '../model/shell'
 import { DOC_KEY, backupsStamp, listBackups, load, save, snapshot, subscribe, type Backup } from '../model/store'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
+import { useSession } from '../shell/useSession'
 import { isoToday } from '../shell/time'
 import { batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
+import { setClock } from './Clock'
 import { performCall, previewCall } from './commands'
 import { setMarks } from './marks'
 import { readLine, type Reading } from '../model/prompt'
@@ -180,6 +183,28 @@ export function useVaultSession(): Vault {
   }, [])
 
   useEffect(() => writeFolded(ui.folded), [ui.folded])
+
+  /* ------------------------------------------------------- the session clock */
+  /*
+   * One clock, in localStorage (`vault:session`), so a reload, a second tab and
+   * /classic/ all read the same one. The lines read it from Clock.tsx: a start
+   * or stop repaints the row, the card and the spine's mark; a tick only the marks.
+   */
+  const { session, start: startClock, stop: stopClock } = useSession()
+  /** The clock ahead of the render, for `ctx()` (a start and a key in one frame). */
+  const clockRef = useRef<Session | null>(session)
+  clockRef.current = session
+  useEffect(() => setClock(session), [session])
+  /** The clock from here on: told to Clock.tsx in the same event, so the marks repaint with the change. */
+  const setSession = useCallback(
+    (s: Session | null) => {
+      if (s) startClock(s.id, s.startedAt)
+      else stopClock()
+      clockRef.current = s
+      setClock(s)
+    },
+    [startClock, stopClock],
+  )
   // The lines read the marks from marks.ts: only the rows whose answer changed repaint (`send` tells it first; this keeps it true after a render).
   useEffect(() => setMarks(ui.marks), [ui.marks])
 
@@ -264,6 +289,10 @@ export function useVaultSession(): Vault {
       else history.adopt(d)
       const moved = how.remapped
       if (!moved?.size) return
+      // The clocked task's id moved too: the clock goes with it, from the same start.
+      const was = clockRef.current
+      const clock = followSession(was, moved)
+      if (clock !== was) setSession(clock)
       // Both sides minted the same new id; yours moved. Follow it wherever the ui holds it.
       const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
       const cur = uiRef.current
@@ -327,11 +356,18 @@ export function useVaultSession(): Vault {
 
   // Whatever points at a row that went (deleted, undone, another writer) is dropped.
   useEffect(() => send({ type: 'settle', doc }), [doc, send])
+  // A clock on a task that is no longer there has nothing to run for: stopped, nothing booked (as the old board does).
+  useEffect(() => {
+    if (session && !byId(doc, session.id)) setSession(null)
+  }, [doc, session, setSession])
 
   /* ------------------------------------------------------------ applying */
 
   const { commit, undo, redo, replace } = history
-  const ctx = useCallback((): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current }), [history.ref, today])
+  const ctx = useCallback(
+    (): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current, clock: clockRef.current }),
+    [history.ref, today],
+  )
 
   /** Puts a doc on the undo stack; true when it changed anything. */
   const put = useCallback(
@@ -344,13 +380,22 @@ export function useVaultSession(): Vault {
   )
 
   /**
-   * A doc that replaces the board (an import, a snapshot restore): the
-   * outgoing board goes to snapshots first, the swap is one undo step, and
-   * whatever pointed into the old board is dropped (the offer made on it too).
+   * A doc that replaces the board (an import, a snapshot restore): a running
+   * clock is booked to the outgoing board as its own step and stopped (it
+   * never carries on against a stranger with the same id, and undo brings
+   * yours back with the time on it); the outgoing board goes to snapshots
+   * first, the swap is one undo step, and whatever pointed into the old board
+   * is dropped (the offer made on it too).
    */
   const swap = useCallback(
     (next: Doc | undefined): boolean => {
       if (!next) return false
+      const running = clockRef.current
+      if (running) {
+        const booked = bookSession(history.ref.current, running, Date.now()).doc
+        if (booked !== history.ref.current) commit(booked)
+        setSession(null)
+      }
       try {
         snapshot(history.ref.current, true)
       } catch {
@@ -360,7 +405,7 @@ export function useVaultSession(): Vault {
       send({ type: 'reset' })
       return true
     },
-    [history.ref, replace, send],
+    [commit, history.ref, replace, send, setSession],
   )
 
   /** The say after a change: its `undo` takes back that change, while nothing has happened since. */
@@ -405,6 +450,7 @@ export function useVaultSession(): Vault {
       if (out.history) back(out.history)
       if (out.paste) readClipboard().then((text) => pasted.current(text), () => send({ type: 'say', say: NO_PASTE }))
       const changed = out.swap ? swap(out.doc) : put(out.doc)
+      if (out.clock !== undefined) setSession(out.clock)
       out.ui?.forEach(send)
       if (out.wire) {
         setSettings({ ...settingsRef.current, enabled: out.wire === 'on' })
@@ -421,7 +467,7 @@ export function useVaultSession(): Vault {
       if (out.open) follow(out.open)
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [back, copyThenSay, history.ref, put, sayWithUndo, send, setSettings, swap],
+    [back, copyThenSay, history.ref, put, sayWithUndo, send, setSession, setSettings, swap],
   )
 
   /** While rows are marked, a BATCH action from a key, or aimed at a marked row, acts on every marked row. */
@@ -478,9 +524,12 @@ export function useVaultSession(): Vault {
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
   const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
-  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`) and the wire (`wire on`) are all it depends on.
+  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`), the wire (`wire on`) and the clock (`clock stop`) are all it depends on.
   const { line, cwd, offer, marks, clip } = ui
-  const reading = useMemo(() => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire }), [readOf, doc, line, cwd, offer, marks, clip, today, wire])
+  const reading = useMemo(
+    () => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire, clock: session }),
+    [readOf, doc, line, cwd, offer, marks, clip, today, wire, session],
+  )
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
   // VOICE `held-save`.

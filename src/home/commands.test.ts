@@ -344,3 +344,20 @@ describe('paste, drafts and export --tree on the prompt line', () => {
     ])
   })
 })
+
+describe('clock', () => {
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  const running = (ago: number): Ctx => ({ ...ctx(), clock: { id: 2, startedAt: NOW.getTime() - ago } })
+  it('clock PATH and clock stop land as s does, through the registry', () => {
+    const c = running(60_000)
+    expect(call('clock nav', c)).toEqual(perform('clock', c, { id: 8 }))
+    expect(call('clock stop', c)).toMatchObject({ clock: null, say: { text: '+1m 00s → SITE REDESIGN · undo', code: 0 } })
+    expect(call('clock stop', running(400))).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
+  })
+  it('the hint says what Enter will: whose clock, or that none runs', () => {
+    const read = (line: string, c: Ctx) => readLine(line, { doc: c.doc, cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, c) })
+    expect(read('clock nav', ctx())).toEqual({ kind: 'command', ok: true, hint: '⏎ clock on NAV RESTRUCTURE' })
+    expect(read('clock stop', ctx())).toEqual({ kind: 'command', ok: false, hint: 'no clock running.' })
+    expect(read('clock stop', running(60_000))).toEqual({ kind: 'command', ok: true, hint: '⏎ +1m 00s → SITE REDESIGN · undo' })
+  })
+})

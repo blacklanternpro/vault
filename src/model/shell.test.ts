@@ -605,6 +605,33 @@ describe('yank and put', () => {
   })
 })
 
+describe('clock', () => {
+  it('clock PATH names the one row the registry clocks; clock stop stops whichever runs', () => {
+    expect(home('clock nav').call).toEqual({ verb: 'clock', row: 8 })
+    expect(home('clock homepage/site/create').call).toEqual({ verb: 'clock', row: 5 })
+    expect(home('clock stop').call).toEqual({ verb: 'do', action: 'clock', text: 'stop' })
+    expect(home('clock STOP').call).toEqual({ verb: 'do', action: 'clock', text: 'stop' })
+    expect(home('clock nav').doc).toBeUndefined()
+  })
+  it('anything else is refused, so `clock the hero` stays a search; a folder is not a task', () => {
+    for (const l of ['clock', 'clock the hero', 'clock zzz', 'clock /', 'clock homepage', 'clock stop now']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('clock').text).toBe('clock path — or clock stop')
+    expect(home('clock homepage').text).toBe('homepage/ is a project; clock takes a task or subtask')
+  })
+  it('has its help line, after the home lines; the old board never learns it', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'clock path         start or stop the session clock on a task · clock stop'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man clock').text).toBe(line)
+    expect(runShell('clock nav', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/clock/)
+  })
+})
+
 describe('paste, drafts in inbox/, export --tree', () => {
   const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
   it('the brief’s calls', () => {

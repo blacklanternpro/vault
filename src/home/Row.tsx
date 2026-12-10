@@ -1,5 +1,6 @@
 import { memo, useRef, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
+import { ClockMark, useClockOn } from './Clock'
 import { draggedDraft, draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
@@ -9,7 +10,8 @@ import type { Vault } from './useVault'
  * One line of the directory: the name (a button), its quiet meta, the `+` and
  * `x` handles while hovered, and the text field when the line is being typed
  * in. Props are primitives so a change elsewhere in the tree repaints only the
- * lines it touched; `acts` is the session's stable verbs.
+ * lines it touched; `acts` is the session's stable verbs. The running clock's
+ * dot and time sit after the name (Clock.tsx: a tick repaints only the mark).
  */
 
 /** The session's verbs; stable for the session, so they never repaint a line. */
@@ -141,6 +143,7 @@ export const Row = memo(function Row(p: RowProps) {
   const { run, send } = acts
   const hot = useHot(p.id)
   const isMarked = useMarked(p.id)
+  const clockOn = useClockOn(p.id) && p.kind !== 'folder'
   const field = p.edit && p.edit !== 'rename' ? p.edit : ''
   const shown = p.kind === 'folder' ? `${p.title}/` : p.title || '_'
 
@@ -159,6 +162,7 @@ export const Row = memo(function Row(p: RowProps) {
       data-kind={p.kind}
       data-cursor={p.cursor ? '' : undefined}
       data-marked={isMarked ? '' : undefined}
+      data-clock={clockOn ? '' : undefined}
       data-hot={hot ? '' : undefined}
       data-done={p.done ? '' : undefined}
       data-claude={p.claude ? '' : undefined}
@@ -237,6 +241,7 @@ export const Row = memo(function Row(p: RowProps) {
           {p.cursor && <span className="dr-cc">_</span>}
         </button>
       )}
+      {clockOn && <ClockMark />}
       {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
       {p.meta && <em className="dr-meta">{p.meta}</em>}
       {p.late && <em className="dr-meta dr-late">{p.late}</em>}

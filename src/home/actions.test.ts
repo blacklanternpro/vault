@@ -10,6 +10,7 @@ import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
 import { ACTIONS, BATCH, LATER, actionForKey, batches, menuFor, perform, performBatch, wireLine, type Ctx, type Target, type WireState } from './actions'
+import type { Session } from '../model/session'
 import { INITIAL_UI, type Say, type Ui } from './state'
 
 /*
@@ -1150,5 +1151,48 @@ describe('paste a tree, inbox drafts, copy as tree', () => {
     const on = ctx(d.doc, { face: 'tree', zone: 'tree', draft: d.id })
     for (const id of ['jump-inbox', 'file-draft', 'discard-draft']) expect(menuFor(on, 8).map((a) => a.id)).not.toContain(id)
     expect(['paste-tree', 'export-tree'].map((id) => ACTIONS.find((a) => a.id === id)!.label)).toEqual(['paste a tree', 'copy as tree'])
+  })
+})
+
+describe('the session clock', () => {
+  const clocked = (clock: Session | null, ui: Partial<Ui> = {}): Ctx => ({ ...ctx(seedDoc(), ui), clock })
+  it('none running: starts on the row’s card, and the board does not change', () => {
+    expect(perform('clock', clocked(null, { cursor: 5 }))).toEqual({ clock: { id: 2, startedAt: NOW }, say: { text: 'clock on SITE REDESIGN', code: 0 } })
+    expect(perform('clock', clocked(null), { id: 8 })).toEqual({ clock: { id: 8, startedAt: NOW }, say: { text: 'clock on NAV RESTRUCTURE', code: 0 } })
+  })
+  it('running on this card: stops and books it, one undo step', () => {
+    const booked = perform('clock', clocked({ id: 2, startedAt: NOW - 3_720_000 }, { cursor: 2 }))
+    expect([booked.clock, byId(booked.doc!, 2)!.spent, booked.say!.text]).toEqual([null, 3720, '+1h 02m → SITE REDESIGN · undo'])
+    expect(lastEvent(booked.doc!)).toEqual({ at: NOW, kind: 'note', node: 2, text: 'session 1h 02m' })
+    // From a line inside the card too.
+    expect(perform('clock', clocked({ id: 2, startedAt: NOW - 60_000 }, { cursor: 6 })).clock).toBeNull()
+  })
+  it('running on another: books that one and starts this, in one doc', () => {
+    const swapped = perform('clock', clocked({ id: 2, startedAt: NOW - 60_000 }, { cursor: 8 }))
+    expect([swapped.clock, byId(swapped.doc!, 2)!.spent, swapped.say!.text]).toEqual([{ id: 8, startedAt: NOW }, 60, 'clock on NAV RESTRUCTURE'])
+    // The other under a second, or gone: nothing booked, no doc.
+    expect(perform('clock', clocked({ id: 2, startedAt: NOW - 400 }, { cursor: 8 }))).toEqual({ clock: { id: 8, startedAt: NOW }, say: { text: 'clock on NAV RESTRUCTURE', code: 0 } })
+    expect(perform('clock', clocked({ id: 999, startedAt: NOW - 60_000 }, { cursor: 8 })).doc).toBeUndefined()
+  })
+  it('stop stops whichever runs; with none, says so; under a second books nothing', () => {
+    expect(perform('clock', clocked({ id: 2, startedAt: NOW - 60_000 }), { text: 'stop' }).clock).toBeNull()
+    expect(perform('clock', clocked(null), { text: 'stop' })).toEqual({ say: { text: 'no clock running.', code: 1 } })
+    expect(perform('clock', clocked({ id: 2, startedAt: NOW - 400 }), { text: 'stop' })).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
+    // Its task went (another writer): stopped, nothing booked.
+    expect(perform('clock', clocked({ id: 999, startedAt: NOW - 60_000 }), { text: 'stop' })).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
+  })
+  it('a folder or no row: nothing', () => {
+    expect(perform('clock', clocked(null, { cursor: 1 }))).toEqual({})
+    expect(perform('clock', clocked(null))).toEqual({})
+  })
+  it('s on a task or a line (field focus), never a folder; one clock, so never a batch', () => {
+    expect(actionForKey(key('s'), clocked(null, { cursor: 8, zone: 'tree' }))?.id).toBe('clock')
+    expect(actionForKey(key('s'), clocked(null, { cursor: 5, zone: 'board' }))?.id).toBe('clock')
+    expect(actionForKey(key('s'), clocked(null, { cursor: 1, zone: 'tree' }))).toBeUndefined()
+    expect(actionForKey(key('s'), clocked(null, { cursor: 8, zone: 'prompt' }))).toBeUndefined()
+    expect(actionForKey(key('S', { shiftKey: true }), clocked(null, { cursor: 8, zone: 'tree' }))?.id).toBe('snapshots')
+    expect(BATCH.has('clock')).toBe(false)
+    expect(batches('clock', clocked(null, { marks: [8, 13] }), { id: 8 })).toBe(false)
+    expect(LATER).not.toContain('clock')
   })
 })

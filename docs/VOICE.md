@@ -141,7 +141,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
 | top | `that is the top; give a row to mark` · `that is the top; give a row to yank` · `that is the top; give a folder or row to put into` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `yank`, `put`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
-| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` · `yank path` · `put dest/` | a home verb with missing arguments (`put` with more than one destination too) | prompt output | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` · `yank path` · `put dest/` · `clock path — or clock stop` | a home verb with missing arguments (`put` with more than one destination too) | prompt output | — |
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` · `paste takes no words` | a home verb that takes nothing (`export` but `export --tree PATH`, `import`, `settings`, `snapshots`, `paste`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
@@ -249,9 +249,11 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | brief-written | `wrote site-redesign-brief.md` | brief download | prompt line | `Downloaded …` |
 | no-clipboard | `no clipboard access. download .md instead` | clipboard refused | prompt line | `Couldn't reach the clipboard` |
 | not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt, the Cowork text or a yank's tree text the clipboard refused (Cowork still opens; the yanked rows are still held for `p`) | prompt line | — |
-| clock-on | `clock on SITE REDESIGN` | session start | prompt line | `Session started on X` |
-| clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop | prompt line | `1h 02m logged to X` |
-| clock-running | `SITE REDESIGN · 0:42:10` | while a session runs | at /classic/ until slice 2; then the prompt line's right end | `Session on X, …` |
+| clock-on | `clock on SITE REDESIGN` | session start (`s`, `clock PATH`, the task card's `start clock`); started on another task while one runs, that one is booked first | prompt line | `Session started on X` |
+| clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop, the time booked to the task's `spent` | prompt line | `1h 02m logged to X` |
+| clock-short | `clock off` | a stop under a second, or on a task that has gone: nothing booked | prompt line | `Session stopped` |
+| clock-none | `no clock running.` | `clock stop` with no clock running | prompt line, prompt line hint | — |
+| clock-running | `0:42:10` beside a dot (6px, active green) | while a session runs | the running task's row and card | `Session on X, …` |
 
 ### 3.7 Review, rot, notices
 
@@ -294,6 +296,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | --- | --- | --- |
 | spine (the nav) | `Main` | same |
 | spine: the `_` mark | `Go to the top of the vault` | same |
+| spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
 | spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
@@ -385,7 +388,7 @@ The card reads like a printed sheet: section labels are lower-case mono in quiet
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
 | add a link | `+` | `Add a link`; the field: `New link` | links, foot |
 | the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
-| buttons | `open in cowork` (the one dark control) · `copy as brief` | same | handoff |
+| buttons | `open in cowork` (the one dark control) · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |
 | no trail | `_` | — | trail |

@@ -20,7 +20,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -97,6 +97,8 @@ export type ShellCall =
   | { verb: 'rm' | 'done' | 'undone' | 'urgent' | 'tonight' | 'mark'; row: number }
   /** `yank PATH`: copy the row and what is in it. */
   | { verb: 'yank'; row: number }
+  /** `clock PATH`: the session clock on the row's card (start, stop, or move it there). `clock stop` is a `do`. */
+  | { verb: 'clock'; row: number }
   /** `put DEST/`: the copies yanked, inside that row, last. */
   | { verb: 'put'; dest: number }
   /** `mv inbox/NAME DEST/`: the draft (a note id) filed into DEST; null makes it a folder of its own. */
@@ -388,6 +390,7 @@ export const HOME_HELP = [
   'mark path          mark or unmark a row; an action on a marked row acts on them all',
   'yank path          copy a row and what is in it · put dest/ pastes the copies',
   "paste              the clipboard's list becomes a draft in inbox/",
+  'clock path         start or stop the session clock on a task · clock stop',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -611,6 +614,14 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest, 'a row to yank')
       if (!hit.ok) return fail(hit.error)
       return calls({ verb: 'yank', row: hit.node.id })
+    }
+    case 'clock': {
+      // `clock stop`, the literal word; else exactly one path to a task or subtask. Refused, `clock the hero` stays a search.
+      if (args.length === 1 && args[0].toLowerCase() === 'stop') return calls({ verb: 'do', action: 'clock', text: 'stop' })
+      if (!args.length) return fail('clock path — or clock stop')
+      const hit = row(rest, 'clock')
+      if (!hit.ok) return fail(hit.error)
+      return calls({ verb: 'clock', row: hit.node.id })
     }
     case 'put': {
       // Exactly one destination, by path as mv's is: `put it off` and `put zzz/` stay searches.

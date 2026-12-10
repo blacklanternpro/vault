@@ -2,6 +2,7 @@ import { memo, type DragEvent, type MouseEvent } from 'react'
 import { daysUntil } from '../model/doc'
 import { dueWord } from '../model/dates'
 import { dateOf } from '../shell/time'
+import { ClockMark, useClockOn } from './Clock'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
@@ -9,7 +10,8 @@ import { useMarked } from './marks'
 /*
  * One task on the board, in two sizes: the open board's 88px card and the
  * tucked board's 40px slim card. Every prop is a plain value, so a change to
- * one row repaints only its own card.
+ * one row repaints only its own card. The running clock's dot and time sit in
+ * the foot (slim: before the count), ticking on their own (Clock.tsx).
  */
 
 /** What a card shows, read once per doc change (Board). */
@@ -46,6 +48,7 @@ function dueChip(due: string, today: string): { text: string; late: boolean } {
 function CardImpl(p: Props) {
   const hot = useHot(p.id)
   const isMarked = useMarked(p.id)
+  const clockOn = useClockOn(p.id)
   const chip = p.due ? dueChip(p.due, p.today) : null
   const loose = p.from != null
   const cls = ['bk-card', p.slim ? 'bk-slim live' : 'bk-full', loose && 'bk-loose', p.claude && 'bk-claude', p.cursor && 'bk-dark', hot && 'bk-hot', p.dim && 'bk-dim']
@@ -89,6 +92,7 @@ function CardImpl(p: Props) {
             {p.title.trim() || '_'}
             {p.cursor && <span className="bk-caret" aria-hidden="true">_</span>}
           </span>
+          {clockOn && <ClockMark />}
           {chip?.late ? right : <span className="bk-prog">{p.progress}</span>}
         </>
       ) : (
@@ -105,6 +109,7 @@ function CardImpl(p: Props) {
             {/* VOICE `loose-foot` */}
             <span className="bk-prog">{loose ? 'pulled out of its task' : p.progress}</span>
             <span className="bk-marks">
+              {clockOn && <ClockMark />}
               {p.urgent && <span className="bk-urgent">^</span>}
               {p.claude && !chip?.late ? <span>← claude</span> : right}
             </span>

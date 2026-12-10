@@ -76,6 +76,8 @@ export function actionFor(call: ShellCall, ctx: Ctx): { id: string; target: Targ
       return { id: 'mark', target: { id: call.row } }
     case 'yank':
       return { id: 'yank', target: { id: call.row } }
+    case 'clock':
+      return { id: 'clock', target: { id: call.row } }
     case 'put':
       return { id: 'put', target: { parent: call.dest } }
     case 'file-draft':
@@ -97,11 +99,11 @@ const closesField = (e: UiEvent) => e.type === 'edit' && e.edit === null
 
 /**
  * The outcome does nothing at all: no change, nothing said, nothing opened or
- * asked for (a sheet, a file, the bridge's switch, the offer's answer, the clipboard).
+ * asked for (a sheet, a file, the bridge's switch, the offer's answer, the clipboard, the clock).
  * Closing a field is not doing something.
  */
 function empty(out: Outcome): boolean {
-  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history || out.wire || out.offer || out.paste
+  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history || out.wire || out.offer || out.paste || out.clock !== undefined
   return !out.doc && !out.say && !asks && (out.ui ?? []).every(closesField)
 }
 

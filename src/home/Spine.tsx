@@ -1,5 +1,7 @@
 import { memo, type ReactNode } from 'react'
+import { byId } from '../model/doc'
 import { isDraft } from '../model/draft'
+import { useClock } from './Clock'
 import { useVault, type Vault } from './useVault'
 
 /*
@@ -9,7 +11,8 @@ import { useVault, type Vault } from './useVault'
  * An icon is white while its place is active: dusted from the state; find,
  * inbox and tonight from where focus sits (home.css, :has()); the cog while
  * the settings sheet is open (sheet.css). The inbox carries a dot while a
- * draft waits there.
+ * draft waits there; the `_` mark, the clock's dot while one runs (a click
+ * then goes to the running task).
  */
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -25,27 +28,52 @@ function toPlace(place: 'inbox' | 'tonight') {
 
 /** The spine reads two things (`dusted`, whether a draft waits): it is drawn again only when one changes. */
 export function Spine() {
-  const { doc, ui, run, exec, send } = useVault()
-  return <Icons dusted={ui.dusted} waiting={doc.notes.some(isDraft)} run={run} exec={exec} send={send} />
+  const { doc, ui, run, exec, send, ctx } = useVault()
+  return <Icons dusted={ui.dusted} waiting={doc.notes.some(isDraft)} run={run} exec={exec} send={send} ctx={ctx} />
 }
 
-const Icons = memo(function Icons({ dusted, waiting, run, exec, send }: { dusted: boolean; waiting: boolean } & Pick<Vault, 'run' | 'exec' | 'send'>) {
+type Verbs = Pick<Vault, 'run' | 'exec' | 'send' | 'ctx'>
+
+/**
+ * The `_` mark: the top of the vault (`cd ~`, the line cleared); while a clock
+ * runs it carries the clock's dot, and a click goes to the running task: the
+ * working folder and the line cleared, its folders unfolded, the cursor on it.
+ * It reads the clock itself, so a start or stop repaints only this button.
+ */
+function Top({ run, exec, send, ctx }: Verbs) {
+  const clock = useClock()
+  return (
+    <button
+      type="button"
+      className="spine-top"
+      aria-label={clock ? 'Go to the running clock' : 'Go to the top of the vault'}
+      onClick={() => {
+        exec('cd ~')
+        send({ type: 'line', text: '' })
+        if (!clock) return
+        const { doc, ui } = ctx()
+        for (let up = byId(doc, clock.id)?.parent; up != null; up = byId(doc, up)?.parent) if (ui.folded.includes(up)) send({ type: 'fold', id: up, folded: false })
+        run('cursor-move', { id: clock.id })
+        // Its row or card takes focus, so it is scrolled into view on the open side.
+        requestAnimationFrame(() => {
+          const on = ctx().ui.face === 'board' ? `[data-testid="card-${clock.id}"]` : `[data-testid="row-${clock.id}"] [data-part="name"]`
+          document.querySelector<HTMLElement>(on)?.focus()
+        })
+      }}
+    >
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
+        <rect x="1" y="10.5" width="12" height="2.5" rx="0.5" fill="currentColor" />
+      </svg>
+      {clock && <span className="clock-dot spine-clock" aria-hidden="true" />}
+    </button>
+  )
+}
+
+const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { dusted: boolean; waiting: boolean } & Verbs) {
   const openTree = () => send({ type: 'face', face: 'tree' })
   return (
     <nav className="spine" data-testid="spine" aria-label="Main">
-      <button
-        type="button"
-        className="spine-top"
-        aria-label="Go to the top of the vault"
-        onClick={() => {
-          exec('cd ~')
-          send({ type: 'line', text: '' })
-        }}
-      >
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
-          <rect x="1" y="10.5" width="12" height="2.5" rx="0.5" fill="currentColor" />
-        </svg>
-      </button>
+      <Top run={run} exec={exec} send={send} ctx={ctx} />
       <button type="button" className="spine-btn" data-to="find" aria-label="Find" onClick={() => run('find')}>
         <Icon>
           <circle cx="9" cy="9" r="5.5" />

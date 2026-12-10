@@ -248,6 +248,8 @@
 .dr-rnd { color: var(--rnd); }
 .dr-active { color: var(--active); }
 [data-face='board'] .dr-meta { display: none; }
+/* Tucked, the running clock stays (it is not a meta): its line gives the name less room, so the time is never cut off at the pane's edge. */
+[data-face='board'] .dr-row[data-clock] { max-width: 118px; }
 
 .dr-quiet,
 .dr-ghost { color: var(--quiet); }

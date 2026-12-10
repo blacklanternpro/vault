@@ -4,6 +4,7 @@ import { thinBrief } from '../model/cowork'
 import { dueWord } from '../model/dates'
 import { byId, cardOf, linesOf, projectOf, trailOf } from '../model/doc'
 import { MAX_PROMPT, type Node } from '../model/types'
+import { useClockOn } from './Clock'
 import type { Edit } from './state'
 import { typed } from './keys'
 import { useVault } from './useVault'
@@ -61,6 +62,7 @@ function Sheet({ id }: { id: number }) {
   const sheet = useRef<HTMLElement>(null)
   const fields = useRef<Partial<Record<FieldName, HTMLElement | null>>>({})
   const [linking, setLinking] = useState(false)
+  const clocked = useClockOn(id)
   const want = ui.edit?.kind === 'field' && ui.edit.id === id ? ui.edit.field : null
 
   // Focus moves in on open; a field edit for this card (`;` `'` `>` `!` on its row) focuses that field.
@@ -238,6 +240,9 @@ function Sheet({ id }: { id: number }) {
             </button>
             <button type="button" className="dw-quiet" onClick={() => run('brief', { id })}>
               copy as brief
+            </button>
+            <button type="button" className="dw-quiet" onClick={() => run('clock', { id })}>
+              {clocked ? 'stop clock' : 'start clock'}
             </button>
           </div>
         </Part>
