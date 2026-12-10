@@ -136,7 +136,7 @@ The cursor plate: sheet on ink 17.75, ground on ink 14.61.
 ### 2.2 Rules
 
 1. **Five signal colours and no more.** Blue (claude), red (late), green (active), purple (rnd), yellow (mark). Yellow is for search marks and nothing else. A sixth saturated colour is cut.
-2. **Status keeps its colour, on the word.** Green and purple colour the status word (lane plaque, status word, task card plaque). Never a card fill, border, row background or chip. The one filled card is Claude's untouched card, and the fill says who wrote it.
+2. **Status keeps its colour, on the word.** Green and purple colour the status word (lane plaque, status word, task card plaque). Never a card fill, border, row background or chip. The one ink-filled card is the cursor's (`#17191e`); Claude's untouched cards are blue-edged (`#a8c7fb` border, blue words), and the blue says who wrote it.
 3. **`line` is a mark.** If a word is set in `line`, it is the wrong token.
 4. **Ground decides the pair.** Check a word against the ground it sits on, not against the page.
 5. **Night** (Phase 4) has not been mocked. Don't ship a dark variant of the home before it is.

@@ -6,7 +6,7 @@ Rewritten 18 Nov 2026, then brought in line on 10 Dec with the approved core des
 
 ## Platform
 
-Web. A desktop field (~1440) that restacks to one column below 900px. Phone: Claude first (through the Wire), then a tree-only PWA after Phase 4.
+Web. A desktop field (~1440). The new home does not restack below 900px in slice 1 (the phone is its own build). Phone: Claude first (through the Wire), then a tree-only PWA after Phase 4.
 
 ## Users
 
