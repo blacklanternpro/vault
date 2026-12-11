@@ -6,18 +6,24 @@ import { ClockMark, useClockOn } from './Clock'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
+import { boardTitle } from './title'
 
 /*
- * One task on the board, in two sizes: the open board's 88px card and the
+ * One task on the board, in two sizes: the open board's 96px card and the
  * tucked board's 40px slim card. Every prop is a plain value, so a change to
- * one row repaints only its own card. The running clock's dot and time sit in
- * the foot (slim: before the count), ticking on their own (Clock.tsx).
+ * one row repaints only its own card. The full card is one clear pane of glass
+ * with a frosted foot for the small print (its folder underlined on the left,
+ * the due word on the right); the seam between them is the subtasks' progress,
+ * a segment each. The running clock's dot and time sit in the foot (slim:
+ * before the count), ticking on their own (Clock.tsx).
  */
 
 /** What a card shows, read once per doc change (Board). */
 export type CardView = {
   id: number
   project: number
+  /** The folder's name, as typed: the foot of the card. */
+  folder: string
   title: string
   next?: string
   /** A loose card (a subtask pulled onto the board): the path of the task it came out of, `r1i/network map`. */
@@ -45,6 +51,24 @@ function dueChip(due: string, today: string): { text: string; late: boolean } {
   return { text: dueWord(due, now), late: daysUntil(due, now) < 0 }
 }
 
+/** The seam draws a segment a subtask up to here; past it, one bar in proportion. */
+const SEGMENTS = 12
+
+/** `2/5` as the card says it and draws it: `2 of 5`, and the seam's segments (VOICE `card-progress`). */
+function progressOf(progress: string): { words: string; done: number; total: number } {
+  const [done, total] = progress.split('/').map(Number)
+  return total ? { words: `${done} of ${total}`, done, total } : { words: 'no subtasks', done: 0, total: 0 }
+}
+
+/** The glint follows the pointer across the pane: two custom properties on the card, no render. */
+function glint(e: MouseEvent<HTMLButtonElement>) {
+  const el = e.currentTarget
+  const r = el.getBoundingClientRect()
+  if (!r.width) return
+  el.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`)
+  el.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`)
+}
+
 function CardImpl(p: Props) {
   const hot = useHot(p.id)
   const isMarked = useMarked(p.id)
@@ -53,6 +77,7 @@ function CardImpl(p: Props) {
   const loose = p.from != null
   const cls = ['bk-card', p.slim ? 'bk-slim live' : 'bk-full', loose && 'bk-loose', p.claude && 'bk-claude', p.cursor && 'bk-dark', hot && 'bk-hot', p.dim && 'bk-dim']
   const right = chip ? <span className={chip.late ? 'bk-chip bk-late' : 'bk-chip'}>{chip.text}</span> : null
+  const prog = progressOf(p.progress)
   return (
     <button
       type="button"
@@ -77,6 +102,7 @@ function CardImpl(p: Props) {
       }}
       onMouseEnter={() => setHover(p.id)}
       onMouseLeave={() => setHover(null)}
+      onMouseMove={p.slim ? undefined : glint}
       onDragStart={(e: DragEvent<HTMLButtonElement>) => {
         startDrag(e, p.id)
         e.currentTarget.classList.add('bk-lifted')
@@ -86,32 +112,47 @@ function CardImpl(p: Props) {
         endDrag()
       }}
     >
+      <i className="bk-pane" aria-hidden="true" />
       {p.slim ? (
         <>
-          <span className="bk-name">
-            {p.title.trim() || '_'}
-            {p.cursor && <span className="bk-caret" aria-hidden="true">_</span>}
-          </span>
+          <span className="bk-name">{boardTitle(p.title)}</span>
           {clockOn && <ClockMark />}
           {chip?.late ? right : <span className="bk-prog">{p.progress}</span>}
         </>
       ) : (
         <>
+          <i className="bk-frost" aria-hidden="true" />
           <span className="bk-top">
             {p.from != null && <span className="bk-from">{p.from}/</span>}
-            <span className="bk-name">
-              {p.title.trim() || '_'}
-              {p.cursor && <span className="bk-caret" aria-hidden="true">_</span>}
+            <span className="bk-name">{boardTitle(p.title)}</span>
+            <span className="bk-sub">
+              {/* VOICE `loose-foot`, `card-progress` */}
+              <b className="bk-prog">{loose ? 'pulled out of its task' : prog.words}</b>
+              {p.next && <span className="bk-next">{p.next}</span>}
             </span>
-            {p.next && <span className="bk-next">{p.next}</span>}
           </span>
+          {prog.total > 0 && (
+            <span className="bk-seam" aria-hidden="true">
+              {prog.total <= SEGMENTS ? (
+                Array.from({ length: prog.total }, (_, i) => <i key={i} data-on={i < prog.done ? '' : undefined} />)
+              ) : (
+                <>
+                  {prog.done > 0 && <i data-on="" style={{ flexGrow: prog.done }} />}
+                  {prog.done < prog.total && <i style={{ flexGrow: prog.total - prog.done }} />}
+                </>
+              )}
+            </span>
+          )}
           <span className="bk-foot">
-            {/* VOICE `loose-foot` */}
-            <span className="bk-prog">{loose ? 'pulled out of its task' : p.progress}</span>
+            <span className="bk-who">
+              <span className="bk-proj">{p.folder.trim() || '_'}</span>
+              {/* VOICE `card-by` */}
+              {p.claude && <span className="bk-by">claude</span>}
+            </span>
             <span className="bk-marks">
               {clockOn && <ClockMark />}
               {p.urgent && <span className="bk-urgent">^</span>}
-              {p.claude && !chip?.late ? <span>← claude</span> : right}
+              {right}
             </span>
           </span>
         </>

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { stampOf } from '../model/brief'
+import { doneReceipt } from '../model/board'
+import { formatDuration, stampOf } from '../model/brief'
 import { thinBrief } from '../model/cowork'
 import { dueWord } from '../model/dates'
 import { byId, cardOf, linesOf, projectOf, trailOf } from '../model/doc'
@@ -7,6 +8,7 @@ import { MAX_PROMPT, type Node } from '../model/types'
 import { useClockOn } from './Clock'
 import type { Edit } from './state'
 import { typed } from './keys'
+import { boardTitle } from './title'
 import { useVault } from './useVault'
 import './drawer.css'
 
@@ -23,6 +25,14 @@ type FieldName = Extract<Edit, { kind: 'field' }>['field']
 
 const STATUS: Record<string, string> = { pending: 'pending', rnd: 'r&d', active: 'active', done: 'done', dusted: 'dusted' }
 const TRAIL = 8
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** `12 dec, 2d early` · `9 dec, 1d late` · `12 dec, on time` (VOICE `done-due`). */
+function dueSaid(due: { iso: string; early: number }): string {
+  const [, m, d] = due.iso.split('-').map(Number)
+  const how = due.early === 0 ? 'on time' : due.early > 0 ? `${due.early}d early` : `${-due.early}d late`
+  return `${d} ${MONTHS[m - 1]}, ${how}`
+}
 
 /** VOICE late-today / overdue, as the directory prints them (`dueWord`): `today` `tmrw` `fri` `12 dec` `2d late`. */
 function dayWord(iso: string, today: string): { text: string; late: boolean } {
@@ -135,6 +145,8 @@ function Sheet({ id }: { id: number }) {
   const lines = linesOf(doc, id)
   const trail = trailOf(doc, id).slice(0, TRAIL)
   const now = Date.now()
+  // A finished card opens on what was done (VOICE `done-receipt`).
+  const receipt = node.status === 'done' ? doneReceipt(doc, id) : null
 
   return (
     <aside ref={sheet} className="drawer dw" data-testid="drawer" role="dialog" aria-labelledby="dw-name" tabIndex={-1}>
@@ -161,6 +173,25 @@ function Sheet({ id }: { id: number }) {
       </header>
 
       <div className="dw-scroll">
+        {receipt && (
+          <section className="dw-receipt" data-testid="drawer-done" aria-label="What was done">
+            <dl className="dw-rc">
+              <dt>finished</dt>
+              <dd>{stampOf(receipt.at, now)}</dd>
+              <dt>due</dt>
+              <dd data-late={receipt.due && receipt.due.early < 0 ? '' : undefined}>{receipt.due ? dueSaid(receipt.due) : 'no date'}</dd>
+              <dt>clocked</dt>
+              <dd>{receipt.spent ? formatDuration(receipt.spent) : 'nothing'}</dd>
+              <dt>subtasks</dt>
+              <dd>{receipt.lines.total ? `${receipt.lines.done} of ${receipt.lines.total} ticked` : 'none'}</dd>
+            </dl>
+            <div className="dw-rcb">
+              <button type="button" className="dw-back" data-testid="drawer-undone" onClick={() => run('set-pending', { id })}>
+                send back to pending
+              </button>
+            </div>
+          </section>
+        )}
         <Part label="description" htmlFor="dw-body">
           <Long
             id="dw-body"
@@ -329,7 +360,7 @@ function Name({ node, back, onSave }: { node: Node; back: () => void; onSave: (t
             setDraft(node.title)
           }}
         >
-          {node.title.trim() || '_'}
+          {boardTitle(node.title)}
         </button>
       </h2>
     )

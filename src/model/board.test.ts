@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pullCard, sanitizeDoc, setStatus } from './doc'
-import { allLaneGroups, doneToday, lastLaneMoves, laneCount, laneGroups, pile, pulledFrom } from './board'
+import { allLaneGroups, doneReceipt, doneThisWeek, doneToday, lastLaneMoves, laneCount, laneGroups, pile, pulledFrom } from './board'
 import { seedDoc } from './seed'
 import { LANES, type Doc } from './types'
 
@@ -122,6 +122,83 @@ describe('done today', () => {
       ],
     })
     expect(doneToday(doc, now)).toBe(2)
+  })
+})
+
+describe('doneThisWeek', () => {
+  // Thursday 10 Dec 2026, 15:00. Monday is the 7th.
+  const now = new Date(2026, 11, 10, 15, 0, 0).getTime()
+  const at = (day: number, h: number) => new Date(2026, 11, day, h, 0, 0).getTime()
+  const doc = sanitizeDoc({
+    nodes: [
+      { id: 1, title: 'p', status: 'none', parent: null },
+      { id: 2, title: 'today, early', status: 'done', parent: 1 },
+      { id: 3, title: 'today, late', status: 'done', parent: 1 },
+      { id: 4, title: 'tuesday', status: 'done', parent: 1 },
+      { id: 5, title: 'monday at midnight', status: 'done', parent: 1, touched: new Date(2026, 11, 7, 0, 0, 0).getTime() },
+      { id: 6, title: 'last sunday', status: 'done', parent: 1, touched: new Date(2026, 11, 6, 23, 59, 59).getTime() },
+      { id: 7, title: 'not done', status: 'active', parent: 1, touched: now },
+      { id: 8, title: 'q', status: 'none', parent: null },
+      { id: 9, title: 'other folder, today', status: 'done', parent: 8, touched: at(10, 12) },
+      { id: 10, title: 'a subtask', status: 'done', parent: 9, touched: now },
+      { id: 11, title: 'done with no stamp', status: 'done', parent: 8 },
+    ],
+    notes: [],
+    events: [
+      { at: at(10, 9), kind: 'moved', node: 2, text: '→ DONE' },
+      { at: at(10, 14), kind: 'moved', node: 3, text: 'moved to DONE' },
+      { at: at(8, 23), kind: 'moved', node: 4, text: '→ DONE' },
+    ],
+  })
+  it('groups this week\'s done cards by day, today first, the newest first in each', () => {
+    const week = doneThisWeek(doc, now)
+    expect(week.map((g) => [g.ago, g.day, g.cards.map((c) => c.node.id)])).toEqual([
+      [0, 4, [3, 9, 2]],
+      [2, 2, [4]],
+      [3, 1, [5]],
+    ])
+    expect(week[0].cards[0].at).toBe(at(10, 14))
+  })
+  it('starts on Monday at local midnight: last Sunday is out, and so is a card with no stamp or a subtask', () => {
+    const ids = doneThisWeek(doc, now).flatMap((g) => g.cards.map((c) => c.node.id))
+    expect(ids).not.toContain(6)
+    expect(ids).not.toContain(10)
+    expect(ids).not.toContain(11)
+    expect(ids).not.toContain(7)
+  })
+  it('a folder narrows it, as it narrows the lanes; today agrees with doneToday', () => {
+    expect(doneThisWeek(doc, now, 8).map((g) => g.cards.map((c) => c.node.id))).toEqual([[9]])
+    expect(doneThisWeek(doc, now)[0].cards.length).toBe(doneToday(doc, now))
+    // On a Monday the week is only today.
+    expect(doneThisWeek(doc, new Date(2026, 11, 7, 12, 0, 0).getTime()).map((g) => g.ago)).toEqual([0])
+  })
+})
+
+describe('doneReceipt', () => {
+  const at = (day: number, h: number) => new Date(2026, 11, day, h, 0, 0).getTime()
+  const doc = sanitizeDoc({
+    nodes: [
+      { id: 1, title: 'p', status: 'none', parent: null },
+      { id: 2, title: 'early', status: 'done', parent: 1, due: '2026-12-12', spent: 9600 },
+      { id: 3, title: 'a line', status: 'done', parent: 2 },
+      { id: 4, title: 'another', status: 'pending', parent: 2 },
+      { id: 5, title: 'late, no clock', status: 'done', parent: 1, due: '2026-12-09', touched: at(10, 23) },
+      { id: 6, title: 'no due', status: 'done', parent: 1, touched: at(10, 9) },
+      { id: 7, title: 'open', status: 'active', parent: 1, touched: at(10, 9) },
+    ],
+    notes: [],
+    events: [{ at: at(10, 9), kind: 'moved', node: 2, text: '→ DONE' }],
+  })
+  it('says when it went, how that sat against its due date, the time clocked and its subtasks', () => {
+    expect(doneReceipt(doc, 2)).toEqual({ at: at(10, 9), due: { iso: '2026-12-12', early: 2 }, spent: 9600, lines: { done: 1, total: 2 } })
+    expect(doneReceipt(doc, 5)).toEqual({ at: at(10, 23), due: { iso: '2026-12-09', early: -1 }, spent: 0, lines: { done: 0, total: 0 } })
+    expect(doneReceipt(doc, 6)).toEqual({ at: at(10, 9), spent: 0, lines: { done: 0, total: 0 } })
+  })
+  it('is null for a card that is not done, a subtask, a folder or a row that is gone', () => {
+    expect(doneReceipt(doc, 7)).toBeNull()
+    expect(doneReceipt(doc, 3)).toBeNull()
+    expect(doneReceipt(doc, 1)).toBeNull()
+    expect(doneReceipt(doc, 99)).toBeNull()
   })
 })
 

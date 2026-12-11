@@ -1,4 +1,4 @@
-import { byId, childrenOf, isCard, isWaiting, laneOf, projectOf, projectsOf } from './doc'
+import { byId, childrenOf, isCard, isWaiting, laneOf, progressOf, projectOf, projectsOf } from './doc'
 import { LANES, LANE_LABEL } from './types'
 import type { Doc, Lane, Node } from './types'
 
@@ -103,13 +103,65 @@ export function lastLaneMoves(doc: Doc): Map<number, { at: number; lane: Lane }>
 export function doneToday(doc: Doc, now: number): number {
   const d = new Date(now)
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  return doneCards(doc).filter((c) => c.at >= midnight).length
+}
+
+/** Every done card with when it went to DONE (its last lane move when that was to DONE, else its `touched` stamp); none for a card with neither. */
+function doneCards(doc: Doc): Array<{ node: Node; at: number }> {
   const last = lastLaneMoves(doc)
-  return doc.nodes.filter((n) => {
-    if (!isCard(doc, n) || n.status !== 'done') return false
+  const out: Array<{ node: Node; at: number }> = []
+  for (const n of doc.nodes) {
+    if (!isCard(doc, n) || n.status !== 'done') continue
     const move = last.get(n.id)
     const at = move?.lane === 'done' ? move.at : n.touched
-    return at !== undefined && at >= midnight
-  }).length
+    if (at !== undefined) out.push({ node: n, at })
+  }
+  return out
+}
+
+/** What a finished card's task card says of it: when it went to DONE, how that sat against its due date, the time clocked, its subtasks. */
+export type DoneReceipt = { at: number; due?: { iso: string; early: number }; spent: number; lines: { done: number; total: number } }
+
+/**
+ * The receipt of a done card, or null for a row that is not one (or has no
+ * stamp to go by). `due.early` is whole local days: 2 finished two days
+ * early, 0 on the day, -1 a day late.
+ */
+export function doneReceipt(doc: Doc, id: number): DoneReceipt | null {
+  const card = doneCards(doc).find((c) => c.node.id === id)
+  if (!card) return null
+  const { node, at } = card
+  const day = new Date(at)
+  const [y, m, d] = (node.due ?? '').split('-').map(Number)
+  const early = node.due && d ? Math.round((new Date(y, m - 1, d).getTime() - new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) / 86_400_000) : null
+  return { at, ...(early == null ? {} : { due: { iso: node.due!, early } }), spent: node.spent ?? 0, lines: progressOf(doc, id) }
+}
+
+/** One day of the done stack: how many days ago (0 is today) and its cards, the newest first. */
+export type DoneDay = { ago: number; day: number; cards: Array<{ node: Node; at: number }> }
+
+/**
+ * The done stack: the cards that went to DONE this week (since Monday, local
+ * midnight), a group a day, today first, the newest card first in each. `cwd`
+ * narrows it to one folder, as it narrows the lanes. `day` is the weekday
+ * (0 Sunday … 6 Saturday).
+ */
+export function doneThisWeek(doc: Doc, now: number, cwd: number | null = null): DoneDay[] {
+  const d = new Date(now)
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime()
+  const days = new Map<number, DoneDay>()
+  for (const c of doneCards(doc)) {
+    if (c.at < monday) continue
+    if (cwd != null && projectOf(doc, c.node.id)?.id !== cwd) continue
+    const at = new Date(c.at)
+    // Whole local days back from today (a card stamped ahead of the clock sits with today).
+    const ago = Math.max(0, Math.round((midnight - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000))
+    const day = days.get(ago) ?? { ago, day: ago === 0 ? d.getDay() : at.getDay(), cards: [] }
+    day.cards.push(c)
+    days.set(ago, day)
+  }
+  return [...days.values()].sort((a, b) => a.ago - b.ago).map((g) => ({ ...g, cards: g.cards.sort((a, b) => b.at - a.at || b.node.id - a.node.id) }))
 }
 
 /** A tucked pile: the card to show on top (`lift` when it is in the pile, else the first) and how many lie under it. */
