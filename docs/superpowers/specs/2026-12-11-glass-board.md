@@ -24,7 +24,7 @@ Jake: "The directory should stay mono sans unix nest hell. The board is pure des
 
 Clear wash, a one-pixel rim bright at two corners (a ring only: a gradient under the glass greys the pane), a top highlight, the picture behind dimmed and barely blurred; the foot blurs it properly. In Chromium the pane's edge bends the picture and splits its colours a little (`src/home/lens.tsx`). The recipe and the bent edge follow crenspire/glass-ui (MIT); see `THIRD-PARTY.md`.
 
-**The speed budget still rules.** Past 60 cards on the board the glass goes plain (`data-glass="lite"`: no live blur, no bent edge, a steady wash), and the same for `prefers-reduced-transparency`. The lanes' layer is promised for transform only: promised for opacity it becomes its own backdrop and the cards lose the picture.
+**The speed budget still rules.** Past 90 cards in the lanes the glass goes plain (`data-glass="lite"`: no live blur, no bent edge, a steady wash), and the same for `prefers-reduced-transparency`. The lanes' layer is promised for transform only: promised for opacity it becomes its own backdrop and the cards lose the picture.
 
 ## Overturned at Jake's request (the board and task card only)
 

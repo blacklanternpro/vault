@@ -216,7 +216,7 @@ The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpower
 | Task card | 420 wide, 10px clear of every edge, radius 18; `rgba(10,16,14,.46)` over `blur(26px) saturate(150%) brightness(.58)` |
 | Late on glass | `#ffb9b1`; on the white cursor card the usual `late` |
 | Directory cursor | wash `#e8eaee`, a 2px ink rule under it, name 700 |
-| Glass budget | more than 60 cards, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
+| Glass budget | more than 90 cards in the lanes, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
 
 Measured on the built app over the picture's brightest parts (snow, sky): card name 11:1 or better, small print in the foot 6.5:1 or better, headings 7:1 or better.
 

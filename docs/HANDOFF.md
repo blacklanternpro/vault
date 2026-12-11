@@ -10,7 +10,7 @@ Jake approved the glass board on the design canvas (Round 9) and said build it a
 - **The done stack** replaces the chute: this week's finished cards as tiles named for their folder, a group a day, tucked. A done card's task card opens on what was done, with `send back to pending`.
 - **The task card** is dark frosted glass with a serif name. **The directory's cursor** is a wash with an ink rule.
 - **Two calls settled:** a key acts on the marked rows only when its own row is marked (a click that marks brings the cursor); with rows marked the delete confirm says `this deletes 8 rows. sure?`.
-- **The glass has a budget:** past 60 cards, or for `prefers-reduced-transparency`, it goes plain.
+- **The glass has a budget:** past 90 cards in the lanes, or for `prefers-reduced-transparency`, it goes plain.
 - **Still open:** the settings sheet is still paper and mono; one picture ships and there is no way to change it yet; dark mode is the next leg.
 
 ## Before that (11 Dec): Phase 2, slice 2 — built on `fix/sweep`

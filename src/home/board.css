@@ -24,7 +24,7 @@
 .brd :focus-visible { outline-color: #ffffff; }
 
 /* The picture: as wide as the board ever gets and pinned to its right edge, so the swap slides the pane over it and never rescales it. Dimmed a little, more at the top, so white type reads on snow and sky. */
-.bk-wall { position: absolute; top: 0; right: 0; bottom: 0; width: calc(100vw - var(--spine) - var(--dir-tucked)); min-width: 100%; pointer-events: none; background: linear-gradient(180deg, rgba(4, 10, 8, 0.5) 0%, rgba(4, 10, 8, 0.2) 26%, rgba(4, 10, 8, 0.14) 60%, rgba(4, 10, 8, 0.3) 100%), #1d2a22 url('./wall/alps.jpg') 50% 42% / cover no-repeat; }
+.bk-wall { position: absolute; top: 0; right: 0; bottom: 0; width: calc(100vw - var(--spine) - var(--dir-tucked)); min-width: 100%; pointer-events: none; will-change: transform; /* its own layer: painted once, the swap only moves the pane's edge over it */ background: linear-gradient(180deg, rgba(4, 10, 8, 0.5) 0%, rgba(4, 10, 8, 0.2) 26%, rgba(4, 10, 8, 0.14) 60%, rgba(4, 10, 8, 0.3) 100%), #1d2a22 url('./wall/alps.jpg') 50% 42% / cover no-repeat; }
 .bk-defs { position: absolute; }
 .bk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -166,6 +166,12 @@
 /* A big board (Board: more cards than the budget) or a reader who asked for less transparency: no live blur, a steady wash instead. The speed budget holds at 1,000 rows. */
 .brd[data-glass='lite'] .bk-pane, .brd[data-glass='lite'] .bk-frost, .brd[data-glass='lite'] .bk-tile, .brd[data-glass='lite'] .bk-dslot { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .brd[data-glass='lite'] .bk-card:not(.bk-dark) .bk-pane { background: rgba(16, 26, 22, 0.66); }
+/* Plain glass is cheap glass: a flat rim, no masked ring, short shadows, no soft type shadow. A thousand cards paint inside the frame. */
+.brd[data-glass='lite'] .bk-pane::before, .brd[data-glass='lite'] .bk-tile::before { display: none; }
+.brd[data-glass='lite'] .bk-pane { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26); }
+.brd[data-glass='lite'] .bk-card { text-shadow: none; }
+.brd[data-glass='lite'] .bk-full:not(.bk-hot):not(.bk-loose) { box-shadow: 0 0 0 1px var(--g-out); }
+.brd[data-glass='lite'] .bk-dark .bk-pane { box-shadow: none; }
 .brd[data-glass='lite'] .bk-tile:not([data-on]) { background: rgba(30, 42, 37, 0.82); }
 @media (prefers-reduced-transparency: reduce) {
   .bk-pane, .bk-frost, .home .bk-tile, .bk-dslot, .bk-field { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

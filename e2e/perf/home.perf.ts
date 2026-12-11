@@ -192,7 +192,8 @@ test('keypress-to-paint: J x200, then a batch on 200 rows (D, x, ^, m and ! answ
   const dust: number[] = []
   const undo: number[] = []
   for (let round = 0; round < 5; round++) {
-    if (round) await page.evaluate((ids) => window.__vault!.send({ type: 'marks', ids }), marked)
+    // A key acts on the marked rows only when the cursor's own row is marked: the cursor goes back on one.
+    if (round) await page.evaluate((ids) => (window.__vault!.send({ type: 'marks', ids }), window.__vault!.send({ type: 'cursor', id: ids[0], zone: 'tree' })), marked)
     await expect(page.getByTestId('marks')).toHaveText(`${marked.length} marked · esc clears`)
     await page.waitForTimeout(300)
     dust.push(await pressAndTime(page, 'Shift+D'))
@@ -211,7 +212,7 @@ test('keypress-to-paint: J x200, then a batch on 200 rows (D, x, ^, m and ! answ
   const kinds = await page.locator('[data-testid="dir"] [data-testid^="row-"]').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-testid')!.slice(4), e.getAttribute('data-kind')])))
   const rows = marked.filter((id) => kinds[id] !== 'folder')
   const remark = async () => {
-    await page.evaluate((ids) => window.__vault!.send({ type: 'marks', ids }), rows)
+    await page.evaluate((ids) => (window.__vault!.send({ type: 'marks', ids }), window.__vault!.send({ type: 'cursor', id: ids[0], zone: 'tree' })), rows)
     await expect(page.getByTestId('marks')).toHaveText(`${rows.length} marked · esc clears`)
     await page.waitForTimeout(300)
   }

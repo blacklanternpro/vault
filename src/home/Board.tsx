@@ -26,8 +26,8 @@ type ViewGroup = { project: number; name: string; cards: CardView[] }
 
 const HEAD: Record<BoardLane, string> = { pending: 'Pending', rnd: 'R&D', active: 'Active' }
 
-/** Past this many cards the glass goes plain (no live blur, no bent edge): the speed budget on a big board. */
-const GLASS_BUDGET = 60
+/** Past this many cards in the lanes the glass goes plain (no live blur, no bent edge): the speed budget on a big board. */
+const GLASS_BUDGET = 90
 
 /**
  * Where a loose card came from, lower-case as the mock draws it: `r1i/network map`;
@@ -311,7 +311,7 @@ export function Board() {
 
   const editing = ui.edit?.kind === 'new' && ui.edit.lane ? ui.edit.lane : null
   const tree = ui.face === 'tree'
-  const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0) + weekCount
+  const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0)
   return (
     <section className="brd" data-testid="board" aria-label="Board" data-glass={cards > GLASS_BUDGET ? 'lite' : 'full'}>
       <div className="bk-wall" aria-hidden="true" />

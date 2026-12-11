@@ -477,9 +477,9 @@ test.describe('the glass board', () => {
     await expect(page.getByTestId('tile-24')).toHaveCount(0)
   })
 
-  test('the glass budget: full glass on a small board, plain past 60 cards', async ({ context, page }) => {
+  test('the glass budget: full glass on a small board, plain past 90 cards', async ({ context, page }) => {
     const doc = sample()
-    for (let i = 0; i < 60; i++) doc.nodes.push({ id: 100 + i, title: `task ${i}`, status: 'pending', parent: 3 })
+    for (let i = 0; i < 90; i++) doc.nodes.push({ id: 100 + i, title: `task ${i}`, status: 'pending', parent: 3 })
     await plant(context, doc)
     await page.goto('/')
     await expect(page.getByTestId('board')).toHaveAttribute('data-glass', 'lite')
