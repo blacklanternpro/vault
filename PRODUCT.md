@@ -81,7 +81,7 @@ The category standard played straight — the craft of Linear, Things and Height
 **Vetoed (still stand):**
 - Assignees, avatars, teams, presence, mentions, "shared with".
 - Estimates, story points, velocity, burndown, KPI rows.
-- **Progress bars.** The one form of progress is the text `2/5` on a row's meta and a card's meta line. It is a count, not a bar, and it never grows a fill, a ring or a percentage.
+- **Progress bars**, with one exception Jake made on 11 Dec: the seam between a board card's pane and its foot is the subtasks' progress, a segment each. Everywhere else progress is the text `2/5` (a card says `2 of 5`): a count, never a fill, a ring or a percentage.
 - Dashboards. The pulse is one line of characters.
 - A settings app. Settings are commands: `theme`, `ulimit`, `wire`.
 - A calendar or month view; month-as-OS; DateBlocks.

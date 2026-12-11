@@ -25,7 +25,7 @@ If you need a string that isn't here, write it by these rules and add its row in
 | --- | --- | --- |
 | prompt line | at its right end: the last thing that happened; shell output; exit code; what Enter will do | mono, white on the line; exit code quiet |
 | row | inline marks and meta (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
-| lane head / rail slot | counts (`4 of 3`, `today 3`) | mono |
+| lane head / rail slot | counts (`4/3`, `today 3`) | the board's sans on the board; mono elsewhere |
 | notice | sticky, data-related, needs an answer (`not saved…`, `restore mine`) | sans, ink |
 | sheet | settings, snapshots, wire, time, review, report, and man | heading mono, body sans |
 | confirm | the one question (`rm -r`) | mono |
@@ -42,7 +42,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | empty | `_` | an empty lane, folder count, Tonight slot, search with nothing | lane, row, slot |
 | deleted | `gone. undo` | a task, subtask, empty folder, note, draft or batch is deleted | prompt line, after the echo |
 | overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | row meta, card meta |
-| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | prompt line |
+| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4/3` in red | prompt line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
 | rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes besides the marked top rows (one marked folder reads as the same delete unmarked) | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
@@ -72,12 +72,17 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
 | wire-switch-state | `on` · `off` | always | the settings sheet, beside wire; the wire sheet's switch, drawn | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
-| done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the done chute; the tucked board's done slot | `done today` (proto) |
+| done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the tucked board's done slot; on the open board the done stack shows it as its `Today` group, and says it for a screen reader | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
-| cap | `2 of 3` · `4 of 3` (red) | ACTIVE head and rail slot | lane head, rail | — |
-| free | `free` | an open ACTIVE slot (fewer than three) | ACTIVE head, under the cards | — |
+| cap | `2/3` · `4/3` (red) | ACTIVE head and rail slot | lane head, rail | `2 of 3` (until 11 Dec) |
+| free | `one slot free` · `2 slots free` · `3 slots free` (open board, one dashed slot) · `free` (tucked board, a slot each) | an open ACTIVE slot (fewer than three) | under ACTIVE's cards | `free` a slot (until 11 Dec) |
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
 | loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
+| card-progress | `2 of 5` · `no subtasks` | a card on the open board says its subtasks in words, bold, under its name; the seam under them draws the same thing, a segment a subtask | card | `2/5` in the card's foot (until 11 Dec; the tucked slim card still says `2/5`) |
+| card-by | `claude` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `← claude` in blue (until 11 Dec; the directory and the task card keep `← claude`) |
+| done-none | `nothing yet this week` | the done stack with no card finished since Monday | board, the done column | — |
+| done-receipt | `finished` `Fri 09:40` · `due` `12 dec, 2d early` (`on time`, `1d late` in red; `no date`) · `clocked` `2h 40m` (`nothing`) · `subtasks` `4 of 4 ticked` (`none`) · the button `send back to pending` | the task card of a done card opens on it | task card, top | — |
+| rm-rows | `this deletes 8 rows. sure?` | Delete with rows marked and a non-empty folder among them: 8 is every row that goes, the marked ones too (one marked folder alone asks as `rm-r` does) | the one confirm; answers `y` `n` | `this takes N things with it. sure?` for marked rows (until 11 Dec) |
 | inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
 | tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | prompt line, right edge, quiet *(call: G4)* | — |
@@ -364,13 +369,13 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Rename` · `New row` · `New folder name` | directory, typed in place |
-| lane heads | `pending` · `r&d` · `active` · `done` | — | board lane head, tucked pile head |
+| lane heads | `Pending` · `R&D` · `Active` · `Done` (title case: the board is set, not typed) | — | board lane head, tucked pile head |
 | lane foot | `_` | `New task in pending` · `New task in r&d` · `New task in active` (the field has the same name) | board, foot of a lane |
-| folder group | `r1i/` | — | board, above a folder's cards in a lane (not while focused on one folder) |
-| done chute | `done today 3` (`done-today`) | — | board, the chute |
-| done slot (tucked) | **`done`** `today 3` | — | tucked board, foot |
+| folder on a card | `r1i`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
+| done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`estate-os`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, estate-os, done today 9:40` | board, the done column |
+| done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |
 | loose card | `r1i/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
-| a free ACTIVE slot | `free` | — | board, active lane and the tucked pile |
+| a free ACTIVE slot | `one slot free` · `2 slots free` (open board) · `free` (tucked) | — | board, active lane and the tucked pile |
 | empty pile | `_` | — | tucked board |
 
 ### 4.3 The task card: drawn words and names

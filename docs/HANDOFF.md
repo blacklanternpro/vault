@@ -2,7 +2,18 @@
 
 Written 18 Nov 2026 at the end of the planning session; the current-phase section below was refreshed on 11 Dec. Read this, then the plan.
 
-## Right now (11 Dec): Phase 2, slice 2 — built on `fix/sweep`, waiting for Jake's feel check
+## Right now (11 Dec, evening): the glass board is built and merged; slice 2 went in with it
+
+Jake approved the glass board on the design canvas (Round 9) and said build it and merge it. It is built on `design/glass-board`, on top of slice 2 (`fix/sweep`), and both are merged into `main`. The design is [`docs/superpowers/specs/2026-12-11-glass-board.md`](superpowers/specs/2026-12-11-glass-board.md).
+
+- **The board** is glass on Jake's alpine picture: thin headings on dashed rules, cards with a clear pane and a frosted foot (folder underlined, due word), the seam between them the subtasks' progress; the cursor's card in white frost.
+- **The done stack** replaces the chute: this week's finished cards as tiles named for their folder, a group a day, tucked. A done card's task card opens on what was done, with `send back to pending`.
+- **The task card** is dark frosted glass with a serif name. **The directory's cursor** is a wash with an ink rule.
+- **Two calls settled:** a key acts on the marked rows only when its own row is marked (a click that marks brings the cursor); with rows marked the delete confirm says `this deletes 8 rows. sure?`.
+- **The glass has a budget:** past 60 cards, or for `prefers-reduced-transparency`, it goes plain.
+- **Still open:** the settings sheet is still paper and mono; one picture ships and there is no way to change it yet; dark mode is the next leg.
+
+## Before that (11 Dec): Phase 2, slice 2 — built on `fix/sweep`
 
 The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](superpowers/plans/2026-12-10-slice-2.md) (slice 2: its "Global Constraints" hold the calls made for Jake). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
 

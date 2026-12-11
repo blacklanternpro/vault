@@ -200,6 +200,26 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 - **Task card:** 420px, over the board. Plaque labels, sans body.
 - **Sheet:** 420px, in the task card's place and motion (§4). Mono title, mono rows; the timesheet is a real table; the report paste is a text area, a checklist and one `apply` button.
 
+## 7a. The glass board (11 Dec) — the board and the task card only
+
+The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpowers/specs/2026-12-11-glass-board.md); the values live in `src/home/board.css` and `src/home/drawer.css`. Sections 2 to 7 still hold for the directory, spine, prompt line and sheet.
+
+| Thing | Value |
+| --- | --- |
+| The picture | `src/home/wall/alps.jpg`, cover, under a dark veil: 50% at the top, 20% at a quarter, 14% at 60%, 30% at the foot |
+| Board type | Manrope Variable. Heading 200 / 24px / 2px tracking, on a 2px dashed white rule; card name 500 / 14px; card small print 600 / 11.5px; subtasks in words 700 / 12px |
+| Task card type | Name Fraunces Variable 600 / 30px (italic 500 when Claude wrote it); labels Fraunces italic 500 / 14.5px; the rest Manrope |
+| Card | 244 × 96, radius 14. Pane: wash `rgba(6,14,11,.14)`, backdrop `blur(2px) saturate(150%) brightness(.64)`. Foot: 32px, wash white 20%→12%, backdrop `blur(18px) saturate(160%) brightness(.88)`. Rim 1px, white 78% at two corners, 10% between. Shadow `0 20px 36px -20px rgba(0,0,0,.55)` |
+| Seam | 2px, a segment a subtask (2px gaps), lit `#ffffff`, unlit white 24% |
+| Cursor's card | pane `rgba(250,251,252,.84)` over `blur(10px)`, type `#12151a` |
+| Done tile | 124 × 24, radius 5, tucked 7px under the one above; wash white 14%, backdrop `blur(8px) brightness(.74)`; type 600 / 11px |
+| Task card | 420 wide, 10px clear of every edge, radius 18; `rgba(10,16,14,.46)` over `blur(26px) saturate(150%) brightness(.58)` |
+| Late on glass | `#ffb9b1`; on the white cursor card the usual `late` |
+| Directory cursor | wash `#e8eaee`, a 2px ink rule under it, name 700 |
+| Glass budget | more than 60 cards, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
+
+Measured on the built app over the picture's brightest parts (snow, sky): card name 11:1 or better, small print in the foot 6.5:1 or better, headings 7:1 or better.
+
 ## 8. Do / don't
 
 Do: put a word on a ground it clears (§2.1) · set the whole directory in mono · say who wrote it with blue · put status ink on the word only · keep soft depth for cards · hold the reduced-motion block for every new transition · measure before you set a value.

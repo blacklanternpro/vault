@@ -100,7 +100,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 2. **Hairlines separate.** 1px `edge` on a card; `line` for the directory's stems. Not a heavy border.
 3. **Only cards carry soft depth** *(this replaces "nothing at rest casts a shadow")*. A card has a small lift; a hovered card lifts more; the done chute and slot are sunken (inset). The spine, the directory and the prompt line are flat: no shadow, ever. A dragged row is still reverse video.
 4. **Dashes mean "not filed yet".** A draft in `inbox/`, a drop zone during a drag, the tucked board's free slot. The one other dash is a marked card's grey outline (slice 2's call 4). Nothing else is dashed.
-5. No gradients, glass, blur, grain, scan lines, texture, watermarks.
+5. No gradients, glass, blur, grain, scan lines, texture, watermarks. **Except the board and the task card**, which since 11 Dec are glass on a picture ([the glass board](superpowers/specs/2026-12-11-glass-board.md)); the directory, spine, prompt line and sheet stay flat.
 
 ---
 
@@ -131,7 +131,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 ### 5.3 The directory
 
 1. **All mono**, hard thin lines, branching sideways like a printed `tree`: `~/`, folders, tasks, subtasks, each level in its own column.
-2. The path from `~/` to the cursor is drawn heavier. The cursor is a plain reverse-video block ending in `_`.
+2. The path from `~/` to the cursor is drawn heavier. The cursor is a soft wash with an ink rule under it, the name heavier, ending in `_`.
 3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `← claude`. Marks: `^` urgent, `!` late.
 4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds drafts (a pasted tree, dashed until filed); captured lines and proposals come with the Wire in Phase 3.
 5. **`.dusted/`** is hidden until the spine's dusted button (`a`) shows it. DUSTED is not a lane.
@@ -152,7 +152,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 7. The task card (420px) slides in from the right **over the board**, from either side; the lanes never reshuffle.
 
 **The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`, a marked card's dashed grey ring, the running clock's dot and time.
-**The board may not show:** stems, `[ ]` ticks, DONE or DUSTED as lanes, status colour on a card, progress bars.
+**The board may not show:** stems, `[ ]` ticks, DUSTED as a lane, status colour on a card, a colour or symbol per project. *(11 Dec: a card's seam is a progress bar, a segment a subtask, and DONE is a column again as the week's stack of tiles.)*
 
 ### 5.5 Shared by both sides
 
@@ -199,7 +199,7 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 
 - **Plaque** — uppercase condensed caps on a name. Lane names, task names on cards, the task card's labels.
 - **Card** — a sheet with an edge and soft depth, the plaque name, a meta line. Not a deal card: no avatar, no assignee, no progress bar.
-- **Cursor** — reverse video (ink plate, surface text) with the `_` caret.
+- **Cursor** — in the directory a soft wash with an ink rule under it and a heavier name, with the `_` caret *(11 Dec: not a black block)*; on the board the cursor's card turns to white frost.
 - **Tick** — `[x]` is the whole signal. A done subtask in the tree is struck with a `line` rule and set in `quiet`; on the task card it keeps full-strength text, because greying the sentence there reads as cancelled.
 - **`_`** — every empty thing: an empty lane, an empty folder's count, the ghost row that writes.
 
@@ -308,7 +308,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 **Product**
 - Assignees, avatars, teams, mentions, presence, "shared with", client status pages
 - Estimates, story points, velocity, burndown, KPI rows, dashboards (the Phase 4 pulse sparkline is one line, not a dashboard; there is no top bar, so Phase 4 places it)
-- Progress bars. Progress is text (`2/5`, `2 of 3`), never a fill
+- Progress bars, **except the seam on a board card** (11 Dec: a segment a subtask). Everywhere else progress is text (`2/5`, `2 of 5`), never a fill
 - A settings app. Settings are commands (`theme`, `ulimit`, `wire`)
 - A calendar or month view; month-as-OS; DateBlocks
 - CRDT; a database (the Wire is one file)
@@ -321,7 +321,7 @@ Never. Not as a joke, not "just for desktop", not as a night variant.
 - Status colour on a plate; rainbow chips; a sixth colour (beyond blue, red, green, purple, yellow); harvest amber; cobalt; power red `#E10600`; live orange `#FF5C1A`; phosphor green
 - The tint carrying a word; any word under 4.5:1; any meaningful mark under 3:1
 - A shadow on anything but a card (the spine, directory, prompt line, menus are flat); shadows doing a border's job; card-in-card; a fourth radius beyond 12 / 10 / 6
-- Gradients, glass, blur, grain, scan lines, texture, watermarks
+- Gradients, glass, blur, grain, scan lines, texture, watermarks — outside the board and the task card (11 Dec: those are glass on a picture)
 - Drawn icons outside the spine, icon fonts, emoji, decorative Unicode (§6.3)
 - Billboards, kickers, eyebrows, letterspaced body; Oswald as work type; VT323, Orbitron, any "sci-fi" display face; green-on-black or amber terminals
 

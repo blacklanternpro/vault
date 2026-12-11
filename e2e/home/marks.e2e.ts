@@ -94,12 +94,13 @@ test('the marked look: a quiet grey bar and dotted ring on a row, a dashed ring 
       const n = getComputedStyle(name)
       return { bar: r.boxShadow, ring: `${n.outlineStyle} ${n.outlineWidth} ${n.outlineColor}`, fill: n.backgroundColor }
     })
-  // Once the hover wash has faded: no fill of its own.
+  // The click that marks brings the cursor to the row (a key is then aimed at it); the mark has no fill of its own, so step the cursor off to read it.
+  await expect(row(page, 10)).toHaveAttribute('data-cursor', '')
+  await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14 }))
+  await expect(row(page, 10)).not.toHaveAttribute('data-cursor')
   await expect.poll(async () => (await look()).fill).toBe('rgba(0, 0, 0, 0)')
   expect((await look()).bar).toContain(grey)
   expect((await look()).ring).toBe(`dotted 1px ${grey}`)
-  // Ctrl+click moved no cursor and focused no folder.
-  await expect(page.locator('[data-cursor]')).toHaveCount(0)
   await page.keyboard.press('v')
   await expect(home(page)).toHaveAttribute('data-face', 'board')
   await expect(card(page, 10)).toHaveAttribute('data-marked', '')
@@ -107,7 +108,8 @@ test('the marked look: a quiet grey bar and dotted ring on a row, a dashed ring 
     const s = getComputedStyle(el)
     return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`
   })
-  expect(ring).toBe(`dashed 2px ${grey}`)
+  // On the board's picture the ring is white.
+  expect(ring).toBe('dashed 2px rgb(255, 255, 255)')
 })
 
 test('Shift+click marks a range; the menu on a marked card acts on them all; a drag of a marked card takes them all', async ({ page }) => {
@@ -144,8 +146,8 @@ test('a folder and its own child marked: the one confirm asks once with the true
   for (const id of [2, 20, 31]) await rowName(page, id).click({ modifiers: ['ControlOrMeta'] })
   await expect(marks(page)).toHaveText('3 marked · esc clears')
   await page.keyboard.press('x')
-  // The rows that go with the marked ones: estate-os's five (PHONE APP has none), as the same delete unmarked would say for estate-os.
-  await expect(say(page)).toHaveText('this takes 5 things with it. sure?')
+  // With rows marked the confirm counts every row that goes: estate-os and its five, and PHONE APP.
+  await expect(say(page)).toHaveText('this deletes 7 rows. sure?')
   await page.keyboard.press('y')
   for (const id of [2, 20, 31]) await expect(row(page, id)).toHaveCount(0)
   await expect(say(page)).toHaveText('rm 2 rows · gone. undo')

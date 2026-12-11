@@ -44,7 +44,8 @@ test.describe('the frame', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Open the directory', exact: true }).click()
     await expect(face(page)).toHaveAttribute('data-face', 'tree')
-    await page.getByRole('button', { name: 'Open the board', exact: true }).click()
+    // At its corner: a tucked card may sit over the ground's middle, and it is live.
+    await page.getByRole('button', { name: 'Open the board', exact: true }).click({ position: { x: 8, y: 8 } })
     await expect(face(page)).toHaveAttribute('data-face', 'board')
   })
 

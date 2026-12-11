@@ -212,7 +212,7 @@ test('a due date opened by key and refused on blur keeps its line, and the keys 
   const due = page.getByTestId('drawer-due')
   await expect(due).toBeFocused()
   await due.fill('5/12')
-  await page.getByTestId('board').getByText('board', { exact: true }).click()
+  await page.getByTestId('board').locator('.bk-sh').click()
   await expect(page.getByTestId('drawer-due-error')).toHaveText(NOT_A_DATE)
   await expect(due).toHaveValue('5/12')
   await page.keyboard.press('j')
@@ -227,7 +227,7 @@ test('the head renames, and toggles urgent and tonight', async ({ page }) => {
   await name.fill('NETWORK MAPS')
   await name.press('Enter')
   await expect(page.getByRole('dialog', { name: 'NETWORK MAPS' })).toBeVisible()
-  await expect(card(page, 4)).toContainText('NETWORK MAPS')
+  await expect(card(page, 4)).toContainText('Network Maps')
 
   const urgent = page.getByRole('button', { name: 'Urgent' })
   await expect(urgent).toHaveAttribute('aria-pressed', 'false')

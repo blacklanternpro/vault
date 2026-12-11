@@ -234,7 +234,7 @@ test.describe('keyboard only', () => {
     for (const n of names) await expect(page.getByRole('navigation').getByRole(n === 'Open the old board' ? 'link' : 'button', { name: n, exact: true })).toHaveCount(1)
   })
 
-  test('a focused control shows the home ring: 2px #0b5fe0, offset 2px', async ({ page }) => {
+  test('a focused control shows the home ring: 2px #0b5fe0, offset 2px; on the board\'s picture it is white', async ({ page }) => {
     await ready(page)
     await page.getByRole('button', { name: 'Find', exact: true }).focus()
     await page.keyboard.press('Shift+Tab')
@@ -249,7 +249,7 @@ test.describe('keyboard only', () => {
         const s = getComputedStyle(document.activeElement!)
         return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`
       })
-      expect(ring, target).toBe('solid 2px rgb(11, 95, 224) 2px')
+      expect(ring, target).toBe(target === 'card' ? 'solid 2px rgb(255, 255, 255) 2px' : 'solid 2px rgb(11, 95, 224) 2px')
     }
   })
 
