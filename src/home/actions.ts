@@ -1145,13 +1145,15 @@ function mark(ctx: Ctx, t: Target): Outcome {
   }
   const id = rowOf(ctx, t)
   if (id == null || !byId(ctx.doc, id)) return NOTHING
+  // A click that marks (Ctrl/Cmd+click, Shift+click) brings the cursor to the row clicked, so the next key is aimed at it.
+  const there = (row: number): UiEvent[] => (row === ctx.ui.cursor ? [] : (cursorTo(ctx, row).ui ?? []))
   if (key === 'range') {
     const order = markOrder(ctx, false)
     const a = ctx.ui.cursor == null ? -1 : order.indexOf(ctx.ui.cursor)
     const b = order.indexOf(id)
-    return { ui: [add(a < 0 || b < 0 ? [id] : order.slice(Math.min(a, b), Math.max(a, b) + 1))] }
+    return { ui: [add(a < 0 || b < 0 ? [id] : order.slice(Math.min(a, b), Math.max(a, b) + 1)), ...there(id)] }
   }
-  return { ui: [has.has(id) ? { type: 'marks', ids: marks.filter((m) => m !== id) } : add([id])] }
+  return { ui: [has.has(id) ? { type: 'marks', ids: marks.filter((m) => m !== id) } : add([id]), ...there(id)] }
 }
 
 /* ------------------------------------------------------------------ batch */
@@ -1179,13 +1181,16 @@ export const BATCH: ReadonlySet<string> = new Set([
 const TAKES_TOP = new Set(['delete', 'rm-r-folder', 'move', 'yank'])
 
 /**
- * Does this run act on every marked row? While rows are marked: a BATCH action
- * from a key (no row named: `t.id` absent), or one aimed at a marked row (the
- * menu, a drag, a picker or field opened on one, a command that names one).
+ * Does this run act on every marked row? Only when the row it is aimed at is
+ * marked: the cursor's row for a key (no row named: `t.id` absent), else the
+ * row named (the menu, a drag, a picker or field opened on one, a command).
+ * Marks made earlier and left behind never ride along with a key pressed on
+ * another row (Jake, 11 Dec).
  */
 export function batches(id: string, ctx: Ctx, t: Target = {}): boolean {
   if (!BATCH.has(id) || !ctx.ui.marks.length) return false
-  return t.id === undefined || (t.id !== null && ctx.ui.marks.includes(t.id))
+  const aim = t.id === undefined ? ctx.ui.cursor : t.id
+  return aim != null && ctx.ui.marks.includes(aim)
 }
 
 /** The lane keys and their lanes; `shove` reads its way from `t.text`. */
@@ -1339,8 +1344,12 @@ export function performBatch(id: string, ctx: Ctx, t: Target = {}): Outcome {
   const rows = (TAKES_TOP.has(id) ? topRows(ctx.doc, all) : all).filter((row) => takes(def, ctx, row))
   if (id === 'delete') {
     const full = rows.find((r) => isFolder(byId(ctx.doc, r)) && childrenOf(ctx.doc, r).length > 0)
-    // As the unmarked confirm counts: the rows that go besides the marked top rows (`this takes N things with it`).
-    if (full !== undefined) return { ui: [{ type: 'confirm', confirm: { id: full, count: rows.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length - 1, 0) } }] }
+    // With rows marked the confirm counts every row that goes, the marked ones too (VOICE `rm-rows`: `this deletes 8 rows. sure?`).
+    if (full !== undefined) {
+      const going = rows.reduce((sum, r) => sum + subtreeIds(ctx.doc, r).length, 0)
+      // One marked folder reads exactly as the same delete unmarked (`this takes N things with it`).
+      return { ui: [{ type: 'confirm', confirm: rows.length === 1 ? { id: full, count: going - 1 } : { id: full, count: going, rows: true } }] }
+    }
     return removeMarked(ctx, rows)
   }
   if (id === 'rm-r-folder') {

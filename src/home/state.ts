@@ -41,7 +41,8 @@ export type Ui = {
   menu: { id: number | null; x: number; y: number; all?: boolean } | null
   /** The row being moved with `m`. */
   picker: number | null
-  confirm: { id: number; count: number } | null
+  /** `rows`: asked with rows marked, so `count` is every row that goes (VOICE `rm-rows`). */
+  confirm: { id: number; count: number; rows?: true } | null
   say: Say | null
   /** The slide-in sheet, where the task card slides in; never open with it. */
   sheet: SheetView | null

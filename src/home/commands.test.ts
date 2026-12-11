@@ -292,9 +292,12 @@ describe('a command that names a marked row acts on every marked row', () => {
     const both = call('rm nav', marked([8, 10]))
     expect(both.say).toEqual({ text: 'rm 2 rows · gone. undo', code: 0 })
   })
-  it('mark PATH marks or unmarks; it changes nothing but the marks, and never says `nothing changed.`', () => {
-    expect(call('mark nav', marked([]))).toEqual({ ui: [{ type: 'marks', ids: [8] }] })
-    expect(call('mark nav', marked([10, 8]))).toEqual({ ui: [{ type: 'marks', ids: [10] }] })
+  it('mark PATH marks or unmarks and brings the cursor to the row; it changes nothing else, and never says `nothing changed.`', () => {
+    const on = call('mark nav', marked([]))
+    expect(on.ui![0]).toEqual({ type: 'marks', ids: [8] })
+    expect(on.doc).toBeUndefined()
+    expect(on.say).toBeUndefined()
+    expect(call('mark nav', marked([10, 8])).ui![0]).toEqual({ type: 'marks', ids: [10] })
   })
   it('yank PATH on a marked row yanks every marked row', () => {
     expect(call('yank nav', marked([8, 13])).say).toEqual({ text: 'yanked 2 rows', code: 0 })

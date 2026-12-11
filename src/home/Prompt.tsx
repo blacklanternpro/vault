@@ -192,7 +192,7 @@ export function Prompt() {
           {hint.text}
         </span>
       ) : ui.confirm ? (
-        <Confirm count={ui.confirm.count} answer={(text) => run('rm-r-folder', { id: ui.confirm!.id, text })} />
+        <Confirm count={ui.confirm.count} rows={ui.confirm.rows} answer={(text) => run('rm-r-folder', { id: ui.confirm!.id, text })} />
       ) : (
         <Said say={ui.say} />
       )}
@@ -201,11 +201,11 @@ export function Prompt() {
 }
 
 /** The delete confirm, with its two bare answers. */
-function Confirm({ count, answer }: { count: number; answer: (text: 'y' | 'n') => void }) {
+function Confirm({ count, rows, answer }: { count: number; rows?: boolean; answer: (text: 'y' | 'n') => void }) {
   return (
     <>
       <span className="pr-say" data-testid="say" data-tone="wr" aria-live="assertive">
-        this takes {count} things with it. sure?
+        {rows ? `this deletes ${count} rows. sure?` : `this takes ${count} things with it. sure?`}
       </span>
       <button type="button" className="pr-act" aria-label="Yes, delete it" onClick={() => answer('y')}>
         y

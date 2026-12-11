@@ -697,10 +697,11 @@ describe('fix wave: reorder, dock, body on a subtask, the delete trail', () => {
 
 describe('marks', () => {
   const tree = (ui: Partial<Ui>, doc = seedDoc()) => ctx(doc, { zone: 'tree', face: 'tree', ...ui })
-  it('Space toggles the cursor row (or t.id); it changes nothing but the ui', () => {
+  it('Space toggles the cursor row (or t.id, and the cursor goes to the row named); it changes nothing but the ui', () => {
     expect(perform('mark', tree({ cursor: 8 }), { text: 'Space' }).ui).toEqual([{ type: 'marks', ids: [8] }])
     expect(perform('mark', tree({ cursor: 8, marks: [8] }), { text: 'Space' }).ui).toEqual([{ type: 'marks', ids: [] }])
-    expect(perform('mark', tree({ cursor: 8, marks: [10] }), { id: 2 })).toEqual({ ui: [{ type: 'marks', ids: [10, 2] }] })
+    expect(perform('mark', tree({ cursor: 8, marks: [10] }), { id: 2 })).toEqual({ ui: [{ type: 'marks', ids: [10, 2] }, { type: 'cursor', id: 2 }] })
+    expect(perform('mark', tree({ cursor: 8, marks: [10] }), { id: 8 })).toEqual({ ui: [{ type: 'marks', ids: [10, 8] }] })
     expect(perform('mark', tree({ cursor: null }), { text: 'Space' })).toEqual({})
   })
   it('J and Shift+↓ mark the cursor row and the one below and move there; K and Shift+↑ go up', () => {
@@ -715,8 +716,8 @@ describe('marks', () => {
     expect(perform('mark', tree({ cursor: 1 }), { text: 'K' }).ui).toEqual([{ type: 'marks', ids: [1] }])
   })
   it('range adds every shown row from the cursor to t.id; Ctrl+A marks every row shown, or clears when all are', () => {
-    expect(perform('mark', tree({ cursor: 8, marks: [8] }), { id: 10, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }])
-    expect(perform('mark', tree({ cursor: 10 }), { id: 8, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }])
+    expect(perform('mark', tree({ cursor: 8, marks: [8] }), { id: 10, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }, { type: 'cursor', id: 10 }])
+    expect(perform('mark', tree({ cursor: 10 }), { id: 8, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 9, 10] }, { type: 'cursor', id: 8 }])
     expect(perform('mark', tree({ folded: [1, 9, 12, 15, 20] }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [1, 9, 12, 15, 20] }])
     expect(perform('mark', tree({ folded: [1, 9, 12, 15, 20], marks: [20, 15, 12, 9, 1] }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [] }])
   })
@@ -724,7 +725,7 @@ describe('marks', () => {
     const board = ctx(seedDoc(), { zone: 'board', face: 'board', cursor: 8 })
     // pending 8 10, r&d 11 13 14, active 2 19
     expect(perform('mark', board, { text: 'J' }).ui).toEqual([{ type: 'marks', ids: [8, 10] }, { type: 'cursor', id: 10 }])
-    expect(perform('mark', board, { id: 13, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 10, 11, 13] }])
+    expect(perform('mark', board, { id: 13, text: 'range' }).ui).toEqual([{ type: 'marks', ids: [8, 10, 11, 13] }, { type: 'cursor', id: 13 }])
     expect(perform('mark', ctx(seedDoc(), { zone: 'board', face: 'board' }), { text: 'Ctrl+A' }).ui).toEqual([{ type: 'marks', ids: [8, 10, 11, 13, 14, 2, 19] }])
   })
   it('its keys: Space, J, K, Shift+↓, Shift+↑, Ctrl+A, with field focus', () => {
@@ -767,10 +768,13 @@ describe('batch: an action on a marked row acts on every marked row', () => {
     expect(actionForKey(key('d'), tree({ cursor: 1, marks: [5] }))?.id).toBe('tick')
     expect(actionForKey(key('d'), tree({ cursor: 1 }))).toBeUndefined()
   })
-  it('batches: a BATCH action from a key (no row named) or aimed at a marked row, while rows are marked', () => {
+  it('batches: a BATCH action aimed at a marked row (a key: the cursor\'s row), while rows are marked', () => {
     const c = tree({ cursor: 8, marks: [10, 11] })
-    expect(batches('set-rnd', c, {})).toBe(true)
-    expect(batches('set-rnd', c, { text: 'x' })).toBe(true)
+    // Marks left behind do not ride along: the cursor is on an unmarked row, so a key takes that row alone.
+    expect(batches('set-rnd', c, {})).toBe(false)
+    expect(batches('set-rnd', tree({ cursor: 10, marks: [10, 11] }), {})).toBe(true)
+    expect(batches('set-rnd', tree({ cursor: 10, marks: [10, 11] }), { text: 'x' })).toBe(true)
+    expect(batches('set-rnd', tree({ cursor: null, marks: [10, 11] }), {})).toBe(false)
     expect(batches('set-rnd', c, { id: 10 })).toBe(true)
     expect(batches('set-rnd', c, { id: 8 })).toBe(false) // the mouse on an unmarked row: that row alone
     expect(batches('rename', c, {})).toBe(false)
@@ -787,12 +791,12 @@ describe('batch: an action on a marked row acts on every marked row', () => {
   // Review Focus 2: homepage/ (1), SITE REDESIGN inside it (2), MARKET RESEARCH elsewhere (13)
   it('a folder and its own child: the child rides with the folder; the one confirm asks once with the true count', () => {
     const c = tree({ marks: [1, 2, 13] })
-    // What the unmarked confirm means: the rows that go besides the marked top rows (homepage's 7; MARKET RESEARCH has none).
-    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    // With rows marked the confirm counts every row that goes: homepage/ and its 7, and MARKET RESEARCH.
+    expect(performBatch('delete', c)).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 9, rows: true } }] })
     // One marked folder reads exactly as the same delete unmarked.
     expect(performBatch('delete', tree({ marks: [1] }))).toEqual(perform('delete', tree({}), { id: 1 }))
-    // A marked task's own subtasks count too, outside the marked folder: SITE REDESIGN's 5, brand's 2.
-    expect(performBatch('delete', tree({ marks: [9, 2] }))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 9, count: 7 } }] })
+    // A marked task's own subtasks count too, outside the marked folder: SITE REDESIGN and its 5, brand/ and its 2.
+    expect(performBatch('delete', tree({ marks: [9, 2] }))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 9, count: 9, rows: true } }] })
     const gone = performBatch('rm-r-folder', c, { id: 1, text: 'y' })
     expect(gone.doc!.nodes.map((n) => n.id)).toEqual(seedDoc().nodes.map((n) => n.id).filter((id) => id > 8 && id !== 13))
     expect(gone.say!.text).toBe('rm 2 rows · gone. undo')
@@ -918,7 +922,8 @@ describe('yank and put', () => {
   it('yank is a batch: on a marked row it yanks every marked row, the top rows only, and the marks go', () => {
     const out = performBatch('yank', tree({ marks: [5, 2, 13], cursor: 8 }))
     expect(out).toEqual({ copy: clipOf(seedDoc(), [2, 13]).text, say: { text: 'yanked 2 rows', code: 0 }, ui: [{ type: 'clip', clip: clipOf(seedDoc(), [2, 13]) }, { type: 'marks', ids: [] }] })
-    expect(batches('yank', tree({ marks: [5] }), {})).toBe(true)
+    expect(batches('yank', tree({ marks: [5], cursor: 5 }), {})).toBe(true)
+    expect(batches('yank', tree({ marks: [5], cursor: 8 }), {})).toBe(false)
     expect(batches('yank', tree({ marks: [5] }), { id: 8 })).toBe(false)
   })
   it('keys: y and Ctrl+C yank a row; p and P put while a clip is held; never in a text field', () => {
