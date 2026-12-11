@@ -21,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -110,7 +110,7 @@ export type ShellCall =
   | { verb: 'discard-draft'; draft: string }
   /** `export --tree [PATH]`: the row as tree text on the clipboard; null, the whole board. */
   | { verb: 'export-tree'; row: number | null }
-  | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
+  | { verb: 'rename' | 'due' | 'defer' | 'next' | 'leftoff' | 'note' | 'body' | 'prompt' | 'link' | 'unlink'; row: number; text: string }
   /** A line that names no row: the registry action to run, with its text when it takes one. */
   | { verb: 'do'; action: string; text?: string }
 
@@ -380,6 +380,7 @@ export const HOME_HELP = [
   'defer path DATE    hide it until DATE (defer path - to show it again)',
   'due path DATE      set the due date (due path - clears it)',
   'next path "TEXT"   the one next action · leftoff path "TEXT" where you got to',
+  'note path "TEXT"   a line on its trail, as typed (it stays in the board)',
   'link path URL [LABEL]  add a link · unlink path LINK takes one off (its url or label)',
   'tonight path       on or off tonight (three at most)',
   'brief path         copy the task as a brief',
@@ -472,7 +473,7 @@ function exec(line: string, ctx: ShellContext): Out {
   /** `PATH TEXT` where the last argument is the text. */
   const pathAndText = (usage: string): { ok: true; path: string; text: string } | { ok: false; error: string } =>
     args.length < 2 ? { ok: false, error: usage } : { ok: true, path: args.slice(0, -1).join(' '), text: args[args.length - 1] }
-  const setField = (verb: 'next' | 'leftoff' | 'body'): Out => {
+  const setField = (verb: 'next' | 'leftoff' | 'note' | 'body'): Out => {
     const t = pathAndText(`${word} path "TEXT"`)
     if (!t.ok) return fail(t.error)
     // A bare multi-word name with no quoted text must not write.
@@ -521,6 +522,7 @@ function exec(line: string, ctx: ShellContext): Out {
       return setDate(word)
     case 'next':
     case 'leftoff':
+    case 'note':
     case 'body':
       return setField(word)
     case 'link': {

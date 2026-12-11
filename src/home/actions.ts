@@ -588,6 +588,28 @@ function link(ctx: Ctx, t: Target): Outcome {
   return { doc: mine(next, node.id, ctx.now), say: ok(`${name(node)} linked ${label}`), ui: [{ type: 'edit', edit: null }] }
 }
 
+/** The longest note a trail line holds. */
+const MAX_NOTE = 500
+
+/**
+ * A note on a row: one line added to its card's trail, as typed (the task
+ * card's note line, `n`, `note PATH "TEXT"`); a note on a subtask names it.
+ * It is kept in the board and goes nowhere else: VAULT sends nothing. An
+ * empty note is no note. It is said about the row, not done to it, so the
+ * row itself is left as it was (still Claude's if it was, same `touched`).
+ */
+function note(ctx: Ctx, t: Target): Outcome {
+  const node = nodeOf(ctx, t)
+  if (!isRow(node)) return NOTHING
+  if (t.text === undefined) return { ui: [{ type: 'edit', edit: { kind: 'field', id: node.id, field: 'note' } }] }
+  const close: UiEvent[] = [{ type: 'edit', edit: null }]
+  const text = t.text.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE)
+  if (!text) return { ui: close }
+  const card = cardIdOf(ctx.doc, node.id)
+  const line = card === node.id ? text : `“${node.title.trim()}”: ${text}`
+  return { doc: logEvent(ctx.doc, 'note', line, byId(ctx.doc, card) ? card : node.id, ctx.now), say: ok(`${name(node)} noted`), ui: close }
+}
+
 /** Takes one link off a row: `t.text` is its url or label (a unique prefix will do). */
 function linkRemove(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
@@ -1499,6 +1521,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'set-next', keys: ['>'], focus: 'field', label: 'next', when: notFolder, run: setText('next') },
   { id: 'left-off', keys: ['<'], focus: 'field', label: 'left off', when: notFolder, run: setText('leftOff') },
   { id: 'link', keys: ['@'], focus: 'field', label: 'add a link', when: notFolder, run: link },
+  { id: 'note', keys: ['n'], focus: 'field', label: 'add a note', when: notFolder, run: note },
   // `x` reaches it only from a focused link line in the task card (Drawer), never from the row keys.
   { id: 'link-remove', keys: ['x'], focus: 'drawer', label: 'remove a link', when: () => false, run: linkRemove },
   { id: 'set-body', keys: [';'], focus: 'field', label: 'description', when: aCard, run: setText('body') },

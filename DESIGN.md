@@ -4,6 +4,7 @@ description: One person's ledger as a directory and a card board side by side on
 colors:
   ground: "#e7e9ed"
   sheet: "#fffffe"
+  paper: "#f3f4f6"
   ink: "#16181d"
   night: "#111318"
   line: "#7b808a"
@@ -91,7 +92,8 @@ Contrast is the WCAG 2.x ratio (relative luminance of the sRGB values, `(L1 + .0
 | Token | Value | Job |
 | --- | --- | --- |
 | ground | `#e7e9ed` | the field: the board, the tucked directory, the gaps |
-| sheet | `#fffffe` | the directory pane, cards, the task card |
+| sheet | `#fffffe` | popups (the prompt's menu) and the settings sheet |
+| paper | `#f3f4f6` | the directory pane: a cool off-white, set as the pane's own `--sheet` (12 Dec: the full white was a harsh expanse) |
 | ink | `#16181d` | primary text; the cursor plate and the cursor card (sheet text on it) |
 | night | `#111318` | the spine and the prompt line |
 | line | `#7b808a` | hairlines and the directory's drawn stems. **A mark, never a word** |
@@ -207,15 +209,19 @@ The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpower
 | Thing | Value |
 | --- | --- |
 | The picture | `src/home/wall/alps.jpg`, cover, under a dark veil: 50% at the top, 20% at a quarter, 14% at 60%, 30% at the foot |
-| Board type | Manrope Variable. Heading 200 / 24px / 2px tracking, on a 2px dashed white rule; card name 500 / 14px; card small print 600 / 11.5px; subtasks in words 700 / 12px |
-| Task card type | Name Fraunces Variable 600 / 30px (italic 500 when Claude wrote it); labels Fraunces italic 500 / 14.5px; the rest Manrope |
+| Board type | Manrope Variable. Heading 800 / 22px caps, a 500 / 10.5px figure before it (01 to 04), the count 300 / 17px after a dash, a 28px `+` at the far end; card name 500 / 14px; card small print 600 / 11.5px; subtasks in words 700 / 12px |
+| Column lines | one solid hairline (white 62%) under all four headings, first column to last; a 1px line (white 34% to 20%) in the middle of each gap, from under the rule to the foot of the board |
+| Task card type | No serif. Name Manrope 700 / 26px (blue when Claude wrote it); status words 500 / 13px, 700 and underlined when they hold; section labels JetBrains Mono 600 / 10.5px caps, 0.13em; metadata labels and the count mono 500 / 11.5px; body 14.5px Manrope; brief and prompt mono 12 to 12.5px |
+| Task card parts | a hairline (white 14%) between sections; tick box 16px, radius 4.5, white when ticked; progress bar 2px; buttons 30px high, radius 8, a 1px white 32% outline, all alike; the note line in a foot strip under a hairline |
 | Card | 244 × 96, radius 14. Pane: wash `rgba(6,14,11,.14)`, backdrop `blur(2px) saturate(150%) brightness(.64)`. Foot: 32px, wash white 20%→12%, backdrop `blur(18px) saturate(160%) brightness(.88)`. Rim 1px, white 78% at two corners, 10% between. Shadow `0 20px 36px -20px rgba(0,0,0,.55)` |
 | Seam | 2px, a segment a subtask (2px gaps), lit `#ffffff`, unlit white 24% |
 | Cursor's card | pane `rgba(250,251,252,.84)` over `blur(10px)`, type `#12151a` |
-| Done tile | 124 × 24, radius 5, tucked 7px under the one above; wash white 14%, backdrop `blur(8px) brightness(.74)`; type 600 / 11px |
+| Done tile | 132 × 24, radius 5, tucked 7px under the one above; wash white 14%, backdrop `blur(8px) brightness(.74)`; type 600 / 11px |
 | Task card | 420 wide, 10px clear of every edge, radius 18; `rgba(10,16,14,.46)` over `blur(26px) saturate(150%) brightness(.58)` |
 | Late on glass | `#ffb9b1`; on the white cursor card the usual `late` |
-| Directory cursor | wash `#e8eaee`, a 2px ink rule under it, name 700 |
+| Directory paper | `#f3f4f6`. On it: ink 16.14, quiet 6.19, claude 5.12, late 5.18, active 6.69, rnd 5.81; `line` (stems) 3.60 |
+| Directory cursor | wash `#e4e7ed` (claude 4.55 and late 4.60 on it), a 2px ink rule under it, name 700 |
+| Directory hover | wash `#dfe6f3`; a row Claude wrote takes `#e5ebf7` so its blue stays at 4.71; a field typed in place is `#ffffff` |
 | Glass budget | more than 90 cards in the lanes, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
 
 Measured on the built app over the picture's brightest parts (snow, sky): card name 11:1 or better, small print in the foot 6.5:1 or better, headings 7:1 or better.

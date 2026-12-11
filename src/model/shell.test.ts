@@ -379,6 +379,7 @@ describe('the home parses and resolves; the registry changes the board', () => {
       ['defer nav -', { verb: 'defer', row: 8, text: '-' }],
       ['next nav "call marty"', { verb: 'next', row: 8, text: 'call marty' }],
       ['leftoff nav ""', { verb: 'leftoff', row: 8, text: '' }],
+      ['note nav "marty rang"', { verb: 'note', row: 8, text: 'marty rang' }],
       ['body nav "a\nb"', { verb: 'body', row: 8, text: 'a\nb' }],
       ['prompt nav "do it"', { verb: 'prompt', row: 8, text: 'do it' }],
       ['link nav https://github.com/x/y repo', { verb: 'link', row: 8, text: 'https://github.com/x/y repo' }],

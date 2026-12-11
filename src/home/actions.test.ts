@@ -92,6 +92,21 @@ describe('a change is Jake’s, stamped now, with the trail line the classic wri
       else expect(out.doc!.events).toHaveLength(before.events.length)
     })
   }
+  it('a note is a line on the trail, as typed; the row itself is left as it was', () => {
+    const before = claudeDoc()
+    const out = perform('note', ctx(before), { id: 8, text: '  marty wants   the legend moved ' })
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'note', text: 'marty wants the legend moved', node: 8 })
+    expect(byId(out.doc!, 8)).toEqual(byId(before, 8)) // still Claude's, same touched: a note is said about a row, not done to it
+    expect(out.say).toEqual({ code: 0, text: 'NAV RESTRUCTURE noted' })
+    // On a subtask it goes on its card's trail and names the subtask.
+    expect(lastEvent(perform('note', ctx(), { id: 5, text: 'needs the new grid' }).doc!)).toEqual({ at: NOW, kind: 'note', text: '“Create wireframes”: needs the new grid', node: 2 })
+    // An empty note is no note; a long one is cut at 500; a folder takes none; no text opens the field.
+    expect(perform('note', ctx(), { id: 8, text: '   ' }).doc).toBeUndefined()
+    expect(lastEvent(perform('note', ctx(), { id: 8, text: 'x'.repeat(900) }).doc!).text).toHaveLength(500)
+    expect(perform('note', ctx(), { id: 1, text: 'hello' }).doc).toBeUndefined()
+    expect(perform('note', ctx(), { id: 8 }).ui).toEqual([{ type: 'edit', edit: { kind: 'field', id: 8, field: 'note' } }])
+    expect(actionForKey(key('n'), ctx(seedDoc(), { cursor: 8, zone: 'tree', face: 'tree' }))?.id).toBe('note')
+  })
   it('a new row is stamped created, or added on its card', () => {
     const task = perform('new-task', ctx(), { parent: 1, text: 'NETWORK MAP' })
     const id = task.ui!.find((e) => e.type === 'cursor')!

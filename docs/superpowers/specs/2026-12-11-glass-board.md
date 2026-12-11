@@ -16,7 +16,7 @@ Jake: "The directory should stay mono sans unix nest hell. The board is pure des
 - **The seam is the progress.** The line between pane and foot is a segment per subtask, the done ones lit. (Past twelve subtasks it is one bar in proportion.)
 - **The cursor's card turns to white frost**, its type to ink. A hovered card lifts with a white ring and a glint that follows the pointer. A marked card wears a dashed white ring. A loose card wears a solid one.
 - **The done stack.** The chute is gone. The done column holds this week's finished cards (since Monday) as small glass tiles named for their folder, a group a day, today first, each tucked a little under the one above. Hover slides a tile out and says the task and the time; a click opens its task card; a tile drags back out to a lane. The whole column takes a drop.
-- **The task card** is a sheet of dark frosted glass with a gap all round it, a serif name (Fraunces), the board's sans for the rest. A done card opens on what was done: finished, due (`12 dec, 2d early`), clocked, subtasks, and `send back to pending`.
+- **The task card** (superseded 12 Dec by [`2026-12-12-task-card.md`](2026-12-12-task-card.md): no serif, sections, a note line) was a sheet of dark frosted glass with a gap all round it, a serif name (Fraunces), the board's sans for the rest. A done card opens on what was done: finished, due (`12 dec, 2d early`), clocked, subtasks, and `send back to pending`.
 - **The directory's cursor** is a soft wash with an ink rule under it and a heavier name. Not a black block.
 - **No squish.** Nothing scales when pressed.
 

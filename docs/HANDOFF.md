@@ -2,7 +2,17 @@
 
 Written 18 Nov 2026 at the end of the planning session; the current-phase section below was refreshed on 11 Dec. Read this, then the plan.
 
-## Right now (11 Dec, evening): the glass board is built and merged; slice 2 went in with it
+## Right now (12 Dec): the task card round is built on `design/task-card`, waiting on Jake's yes to merge
+
+Jake mocked a new task card and ruled on the plan (no chips, no full-screen view). It is built on `design/task-card`, from `main`. The design is [`docs/superpowers/specs/2026-12-12-task-card.md`](superpowers/specs/2026-12-12-task-card.md). **It is not merged: nothing goes to `main` without Jake's yes.**
+
+- **The task card:** a mono path, a bold sans name (no serif), status as plain underlined words, sections under small caps labels, metadata lines, drawn tick boxes with a count and a bar, one family of outlined buttons, and a note line at the foot.
+- **A new action, `note`** (`n`, `note PATH "TEXT"`, the note line): one line on the task's trail. It sends nothing and changes no row.
+- **A done card** is the same card, opening on a `done` section.
+- **Headings:** `01 PENDING — 2` in bold caps with a `+` (the `_` at a lane's foot is gone); one rule under all four; a faint line between columns.
+- **The directory** sits on a cool off-white, `#f3f4f6`.
+
+## Before that (11 Dec, evening): the glass board is built and merged; slice 2 went in with it
 
 Jake approved the glass board on the design canvas (Round 9) and said build it and merge it. It is built on `design/glass-board`, on top of slice 2 (`fix/sweep`), and both are merged into `main`. The design is [`docs/superpowers/specs/2026-12-11-glass-board.md`](superpowers/specs/2026-12-11-glass-board.md).
 

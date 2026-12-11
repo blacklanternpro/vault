@@ -37,20 +37,32 @@
 .bk-scroll { position: relative; margin: 0 -8px; padding: 0 8px; height: calc(100% - var(--bk-sh)); overflow: hidden auto; transition: opacity 0.25s; }
 [data-face='board'] .bk-scroll { overflow-x: auto; }
 [data-face='tree'] .bk-scroll { opacity: 0; }
-.bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; margin: 0 -8px; padding: 14px 8px 32px; width: max-content; }
+.bk-lanes { position: relative; box-sizing: border-box; display: flex; gap: 24px; align-items: stretch; min-height: 100%; margin: 0 -8px; padding: 14px 8px 32px; width: max-content; }
+/* The one rule under the headings: a solid hairline from the first column to the last. */
+.bk-lanes::before { content: ''; position: absolute; left: 8px; right: 8px; top: 54px; height: 1px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.bk-scroll[data-room='1'] .bk-lanes::before { right: 420px; }
 /* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. Transform only: a layer promised for opacity would cut the cards' glass off from the picture behind it. */
 .bk-scroll, .bk-tuck { will-change: transform; }
 .bk-lanes { contain: layout paint; } /* paint stops at its padding: 8px each side and 32px below keep tray edges, rings and a lifted card's shadow inside */
 /* The task card is open over the lanes: room for it on the right, so every card can scroll clear (Board). */
 .bk-scroll[data-room='1'] .bk-lanes { padding-right: 420px; }
-.bk-lane { width: 244px; display: flex; flex-direction: column; gap: 14px; }
-.bk-lane.bk-done { width: 124px; align-self: stretch; }
-/* The heading claims the column: thin, wide-set, on a dashed rule the column's width. */
-.bk-lh, .bk-th { box-sizing: border-box; height: 40px; display: flex; align-items: baseline; justify-content: space-between; padding: 0 1px; border-bottom: 2px dashed #ffffff; font: 200 24px/30px var(--board); letter-spacing: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.4); }
-.bk-th { height: 31px; margin-bottom: 10px; border-bottom-width: 1.5px; font-weight: 300; font-size: 17px; line-height: 22px; letter-spacing: 1.5px; }
+.bk-lane { position: relative; width: 244px; display: flex; flex-direction: column; gap: 14px; }
+/* Between columns: a faint line from under the rule to the foot of the board, in the middle of the gap. */
+.bk-lane + .bk-lane::before { content: ''; position: absolute; left: -12.5px; top: 50px; bottom: -32px; width: 1px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.2)); pointer-events: none; }
+.bk-lane.bk-done { width: 132px; align-self: stretch; } /* narrow, and just wide enough for its heading with a two-figure count */
+/* The heading claims the column: its place in the run small and light, its name bold in caps, the count after a dash, a plus at the far end. One hairline runs under all four, and a faint line stands between columns (.bk-lanes, .bk-lane). */
+.bk-lh, .bk-th { box-sizing: border-box; height: 40px; display: flex; align-items: baseline; gap: 7px; padding: 0 1px; white-space: nowrap; font: 800 22px/34px var(--board); letter-spacing: -0.01em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.4); }
+.bk-lname { text-transform: uppercase; }
+.bk-ix { align-self: flex-start; margin-top: 5px; font: 500 10.5px/14px var(--board); letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.86); font-variant-numeric: tabular-nums lining-nums; }
+.bk-lh .bk-count, .bk-th .bk-count { font-weight: 300; font-size: 17px; letter-spacing: 0; color: rgba(255, 255, 255, 0.9); }
+.bk-lh .bk-count::before, .bk-th .bk-count::before { content: '\2014\00a0'; color: rgba(255, 255, 255, 0.7); }
+.home .bk-add { align-self: center; display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: 0 -6px 0 auto; padding: 0; border: 0; border-radius: 8px; background: none; color: #ffffff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.bk-add:hover { background: rgba(255, 255, 255, 0.16); }
+.bk-th { height: 30px; margin-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.6); font-size: 15px; line-height: 24px; }
+.bk-th .bk-count { font-size: 13.5px; }
 .bk-count { font-variant-numeric: tabular-nums lining-nums; }
 .bk-count[data-over='1'] { color: var(--g-late); font-weight: 400; }
-.bk-tray { min-height: 96px; margin: -8px -8px 0; padding: 6.5px; border: 1.5px dashed transparent; border-radius: 20px; display: flex; flex-direction: column; gap: 12px; }
+.bk-tray { flex: 1; min-height: 96px; margin: -8px -8px 0; padding: 6.5px; border: 1.5px dashed transparent; border-radius: 20px; display: flex; flex-direction: column; gap: 12px; }
 .bk-zone { transition: border-color 0.15s, background-color 0.15s; }
 .home[data-drag='1'] .bk-tray:not([data-over]), .home[data-drag='1'] .bk-dz:not([data-over]), .home[data-drag='1'] .bk-chute:not([data-over]) { border-color: rgba(255, 255, 255, 0.7); }
 .bk-zone[data-over='1'] { border-color: #ffffff; border-style: solid; background-color: rgba(255, 255, 255, 0.1); }
@@ -115,9 +127,8 @@
 .bk-dim { opacity: 0.25; }
 .bk-lifted { opacity: 0.35; }
 .bk-free, .bk-slot { box-sizing: border-box; height: 44px; border: 1px dashed rgba(255, 255, 255, 0.6); border-radius: 14px; display: flex; align-items: center; justify-content: center; font: 500 12px var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
-.home .bk-ghost, .bk-field { height: 30px; border: 0; border-radius: 8px; background: none; font: 500 13px var(--board); color: #ffffff; text-align: left; padding: 0 10px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
-.bk-ghost:hover { background: rgba(255, 255, 255, 0.12); }
-.bk-field { background: rgba(8, 14, 12, 0.5); outline: 1.5px solid #ffffff; text-shadow: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.bk-field { flex: none; height: 34px; border: 0; border-radius: 10px; padding: 0 12px; font: 500 13.5px var(--board); color: #ffffff; text-align: left; background: rgba(8, 14, 12, 0.5); outline: 1.5px solid #ffffff; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.bk-field::placeholder { color: rgba(255, 255, 255, 0.6); }
 
 /* ------------------------------------------------------------ done stack */
 /* This week's finished cards: a group a day, each tile tucked a little under the one above; the newest on top. The whole column takes a drop. */

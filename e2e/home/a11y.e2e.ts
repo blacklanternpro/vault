@@ -263,7 +263,9 @@ test.describe('keyboard only', () => {
     await expect(page.getByTestId('row-8').getByRole('checkbox', { name: 'motion pass', exact: true })).toHaveAttribute('aria-checked', 'false')
     await page.evaluate(() => window.__vault!.send({ type: 'open', id: 4 }))
     await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'motion pass', exact: true })).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'wireframes', exact: true })).toHaveText('[x]')
+    // In the card the tick is a drawn box: no glyph to read out, the state is all in aria-checked.
+    await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'wireframes', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('drawer').getByRole('checkbox', { name: 'wireframes', exact: true })).toHaveText('')
   })
 })
 

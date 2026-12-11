@@ -105,10 +105,10 @@ type RowProps = {
   edit: string
 }
 
-const FIELD_RUN: Record<string, string> = { due: 'set-due', start: 'set-start', next: 'set-next', leftOff: 'left-off', link: 'link' }
+const FIELD_RUN: Record<string, string> = { due: 'set-due', start: 'set-start', next: 'set-next', leftOff: 'left-off', link: 'link', note: 'note' }
 /** An accessible name is a sentence (VOICE 4.1): the drawn word with a capital. */
 const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
-const FIELD_WORD: Record<string, string> = { due: 'due', start: 'start', next: 'next', leftOff: 'left off', link: 'link' }
+const FIELD_WORD: Record<string, string> = { due: 'due', start: 'start', next: 'next', leftOff: 'left off', link: 'link', note: 'note' }
 
 /** Where a drop on this line lands: inside it, or above or below it among its siblings. */
 function dropZone(e: DragEvent<HTMLElement>, kind: RowKind, dragged: number, acts: Acts): 'in' | 'above' | 'below' {

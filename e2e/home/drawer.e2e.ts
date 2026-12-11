@@ -103,7 +103,9 @@ test('ticking and adding a subtask in the card shows at once in the directory', 
   await expect(row(page, 8)).toContainText('[ ]')
   await page.getByTestId('drawer-tick-8').click()
   await expect(row(page, 8)).toContainText('[x]')
-  await expect(page.getByTestId('drawer-tick-8')).toHaveText('[x]')
+  // In the card a tick is a drawn box, not a glyph; its state is `aria-checked`.
+  await expect(page.getByTestId('drawer-tick-8')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('drawer-tick-8')).toHaveText('')
 
   await page.getByTestId('drawer-add-sub').click()
   const field = page.getByTestId('drawer-sub-field')
@@ -348,3 +350,85 @@ test('d on a focused subtask line ticks that line, never the open task', async (
   const status = await page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; status: string }>).find((n) => n.id === 4)!.status)
   expect(status).toBe('active')
 })
+
+test('the card as set on 12 Dec: a path, plain underlined words (no chips), sections, metadata lines, the count and its bar', async ({ page }) => {
+  await page.goto('/')
+  await card(page, 4).click()
+  const d = drawer(page)
+  await expect(d.locator('.dw-crumb')).toHaveText('r1i / active')
+  // What it is, in words: the lane, tonight (on), urgent (off), the folder. Underlined when it holds; nothing has a fill.
+  const lane = d.locator('.dw-lane')
+  await expect(lane).toHaveText('Active')
+  await expect(d.locator('.dw-proj')).toHaveText('r1i')
+  const look = (sel: string) => d.locator(sel).evaluate((el) => ({ line: getComputedStyle(el).textDecorationLine, fill: getComputedStyle(el).backgroundColor }))
+  expect(await look('.dw-lane')).toEqual({ line: 'underline', fill: 'rgba(0, 0, 0, 0)' })
+  expect(await look('.dw-proj')).toEqual({ line: 'underline', fill: 'rgba(0, 0, 0, 0)' })
+  expect(await look('.dw-flag[aria-label="On tonight"]')).toEqual({ line: 'underline', fill: 'rgba(0, 0, 0, 0)' })
+  expect(await look('.dw-flag[aria-label="Urgent"]')).toEqual({ line: 'none', fill: 'rgba(0, 0, 0, 0)' })
+  // The name is the board's sans, not a serif.
+  expect(await d.locator('.dw-name').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Manrope')
+  // Sections, in order; there is no way to open the card full screen.
+  await expect(d.locator('.dw-label')).toHaveText(['description', 'metadata', 'subtasks', 'links', 'handoff', 'prompt', 'trail'])
+  await expect(d.getByRole('button', { name: /expand|full/i })).toHaveCount(0)
+  // Metadata: a label and its field on one line; next and left off run the width.
+  await expect(d.locator('.dw-meta label')).toHaveText(['due', 'starts', 'next', 'left off'])
+  const box = async (id: string) => (await page.locator(id).boundingBox())!
+  expect(Math.abs((await box('#dw-due')).y - (await box('#dw-start')).y)).toBeLessThan(2)
+  expect((await box('#dw-next')).width).toBeGreaterThan((await box('#dw-due')).width * 1.8)
+  // Subtasks: 2 of 4 ticked, said as a count with a bar; ticking one moves both.
+  await expect(page.getByTestId('drawer-count')).toHaveText('2 / 4 · 50%')
+  const bar = () => d.locator('.dw-bar i').evaluate((el) => Math.round((el.getBoundingClientRect().width / el.parentElement!.getBoundingClientRect().width) * 100))
+  await d.locator('.dw-tick[aria-checked="false"]').first().click()
+  await expect(page.getByTestId('drawer-count')).toHaveText('3 / 4 · 75%')
+  await expect.poll(bar).toBe(75)
+  // The handoff buttons are one family: the same height and outline.
+  const acts = d.locator('.dw-acts .dw-btn')
+  await expect(acts).toHaveText(['open in cowork', 'copy as brief', 'start clock', 'paste report'])
+  const drawn = await acts.evaluateAll((els) => els.map((el) => `${getComputedStyle(el).height} ${getComputedStyle(el).boxShadow} ${getComputedStyle(el).backgroundColor}`))
+  expect(new Set(drawn).size).toBe(1)
+})
+
+test('a note typed at the foot of the card lands on its trail and goes nowhere; n on a row does the same', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (!r.url().startsWith('http://localhost') && !r.url().startsWith('http://127.0.0.1') && !r.url().startsWith('data:')) asked.push(r.url())
+  })
+  await page.goto('/')
+  await card(page, 4).click()
+  const note = page.getByTestId('drawer-note')
+  const add = page.getByTestId('drawer-note-add')
+  await expect(note).toHaveAttribute('placeholder', 'add a note…')
+  await expect(add).toHaveText('add')
+  await expect(add).toBeDisabled()
+  await note.fill('marty wants the legend moved left')
+  await note.press('Enter')
+  await expect(page.getByTestId('say')).toHaveText('NETWORK MAP noted')
+  await expect(note).toHaveValue('')
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('marty wants the legend moved left')
+  // The button does what Enter does.
+  await note.fill('second thought')
+  await add.click()
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('second thought')
+  await expect(note).toBeFocused()
+  // Esc leaves the line; one Ctrl+Z takes the last note back.
+  await page.keyboard.press('Escape')
+  expect(await focusInDrawer(page)).toBe(true)
+  await page.keyboard.press('Control+z')
+  await expect(drawer(page).locator('.dw-trail')).not.toContainText('second thought')
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('marty wants the legend moved left')
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+
+  // From the directory: n, type, Enter. From the prompt line: note PATH "TEXT".
+  await openDirectory(page)
+  await rowName(page, 14).click()
+  await page.keyboard.press('n')
+  const field = row(page, 14).getByRole('textbox', { name: 'Note' })
+  await field.fill('ask about the footer links')
+  await field.press('Enter')
+  await expect(page.getByTestId('say')).toHaveText('NAV RESTRUCTURE noted')
+  await page.keyboard.press('Enter')
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('ask about the footer links')
+  expect(asked).toEqual([])
+})
+

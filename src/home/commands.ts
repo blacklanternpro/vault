@@ -35,6 +35,7 @@ const TEXT_ACTION = {
   prompt: 'set-prompt',
   link: 'link',
   unlink: 'link-remove',
+  note: 'note',
 } as const
 
 /**
