@@ -212,16 +212,23 @@
 .dr-fb,
 .dr-row[data-kind='folder'] .dr-name { font-weight: 700; }
 
+/* The cursor: a soft wash with an ink rule under it, the name heavier. Not a black block (Jake, 11 Dec: glaring). */
 .dr-name.dr-cur {
-  background: var(--night);
-  color: #ffffff;
+  background: #e8eaee;
+  box-shadow: inset 0 -2px 0 var(--ink);
+  border-radius: 3px 3px 0 0;
+  font-weight: 700;
   padding: 0 6px;
 }
 
 /* The block reaches 6px left of the column, as in the mock. */
 .dr-row[data-cursor] { margin-left: -6px; }
 
-.dr-cc { color: #6ea4ff; }
+.dr-cc { color: var(--claude); }
+
+/* A marked line: a quiet bar at its left edge and a dotted ring on its name; never blue, yellow or a fill (call 4). */
+.dr-row[data-marked] { box-shadow: -4px 0 0 -1px var(--line); }
+.dr-row[data-marked] .dr-name:not(:focus-visible) { outline: 1px dotted var(--line); outline-offset: 1px; }
 
 .dr-row[data-hot] .dr-name:not(.dr-cur) {
   background: #dfe6f3;
@@ -244,6 +251,8 @@
 .dr-rnd { color: var(--rnd); }
 .dr-active { color: var(--active); }
 [data-face='board'] .dr-meta { display: none; }
+/* Tucked, the running clock stays (it is not a meta): its line gives the name less room, so the time is never cut off at the pane's edge. */
+[data-face='board'] .dr-row[data-clock] { max-width: 118px; }
 
 .dr-quiet,
 .dr-ghost { color: var(--quiet); }
@@ -308,11 +317,23 @@
 
 [data-face='board'] .dr-foot { padding-left: 20px; }
 
+/* A draft in inbox/: its head is a line (the x shows on hover or focus); its first lines sit quietly under it, on the stems, dashed until filed. */
+.dr-dh .dr-handles { opacity: 0; }
+.dr-dh:hover .dr-handles,
+.dr-dh:focus-within .dr-handles { opacity: 1; }
+.dr-pv { padding-left: 1ch; color: var(--quiet); }
+.dr-pc::before { border-top-style: dashed; }
+.dr-pc::after { border-left-style: dashed; }
+.dr-pl { overflow: hidden; text-overflow: ellipsis; }
+.dr-pm { padding-left: 20px; }
+[data-face='board'] .dr-pv { display: none; }
+
 /* ----------------------------------------------------- drag and drop */
 
 .dr-row[draggable='true'] { cursor: grab; }
 .dr-row[data-dragging] { opacity: 0.35; }
 .dr-row[data-over='in'],
-.dr-hd[data-over='in'] { outline: 1.5px solid var(--claude); outline-offset: 1px; background: rgba(11, 95, 224, 0.07); }
+.dr-hd[data-over='in'],
+.dr-ghost[data-over='in'] { outline: 1.5px solid var(--claude); outline-offset: 1px; background: rgba(11, 95, 224, 0.07); }
 .dr-row[data-over='above'] { box-shadow: inset 0 2px 0 var(--claude); }
 .dr-row[data-over='below'] { box-shadow: inset 0 -2px 0 var(--claude); }

@@ -57,12 +57,13 @@ test.describe('the board, open', () => {
     expect(await groupIds(lane(page, 'pending'))).toEqual(['group-pending-1', 'group-pending-2', 'group-pending-3'])
     expect(await groupIds(lane(page, 'rnd'))).toEqual(['group-rnd-1', 'group-rnd-3'])
     expect(await groupIds(lane(page, 'active'))).toEqual(['group-active-1', 'group-active-2'])
-    await expect(page.getByTestId('group-pending-1')).toContainText('r1i/')
+    // The folder's name is on each card's foot, not a label above the group.
+    await expect(page.getByTestId('group-pending-1').getByTestId('card-14').locator('.bk-proj')).toHaveText('r1i')
     await expect(page.getByTestId('group-pending-1').getByTestId('card-14')).toBeVisible()
     await expect(page.getByTestId('group-pending-2').getByTestId('card-24')).toBeVisible()
     await expect(page.getByTestId('count-pending')).toHaveText('4')
-    await expect(page.getByTestId('count-active')).toHaveText('2 of 3')
-    await expect(lane(page, 'active').getByText('free', { exact: true })).toHaveCount(1)
+    await expect(page.getByTestId('count-active')).toHaveText('2/3')
+    await expect(lane(page, 'active').getByText('one slot free', { exact: true })).toHaveCount(1)
   })
 
   test('cd r1i shows only r1i and no group names; cd ~ brings everything back', async ({ page }) => {
@@ -93,23 +94,23 @@ test.describe('the board, open', () => {
     await expect(card(page, 20)).not.toHaveAttribute('data-dim', '1')
   })
 
-  test('drag to active: 3 of 3, then a fourth reads 4 of 3 in red and says so; Ctrl+Z takes it back', async ({ page }) => {
+  test('drag to active: 3/3, then a fourth reads 4/3 in red and says so; Ctrl+Z takes it back', async ({ page }) => {
     await page.goto('/')
     await drag(page, card(page, 24), page.getByTestId('tray-active'))
     await expect(lane(page, 'active').getByTestId('card-24')).toBeVisible()
-    await expect(page.getByTestId('count-active')).toHaveText('3 of 3')
+    await expect(page.getByTestId('count-active')).toHaveText('3/3')
     await expect(page.getByTestId('count-active')).not.toHaveAttribute('data-over', '1')
-    await expect(lane(page, 'active').getByText('free', { exact: true })).toHaveCount(0)
+    await expect(lane(page, 'active').locator('.bk-free')).toHaveCount(0)
 
     await drag(page, card(page, 14), page.getByTestId('tray-active'))
     await expect(lane(page, 'active').getByTestId('card-14')).toBeVisible()
-    await expect(page.getByTestId('count-active')).toHaveText('4 of 3')
+    await expect(page.getByTestId('count-active')).toHaveText('4/3')
     await expect(page.getByTestId('count-active')).toHaveAttribute('data-over', '1')
     await expect(page.getByTestId('say')).toHaveText('no. finish something.')
 
     await page.keyboard.press('Control+z')
     await expect(lane(page, 'pending').getByTestId('card-14')).toBeVisible()
-    await expect(page.getByTestId('count-active')).toHaveText('3 of 3')
+    await expect(page.getByTestId('count-active')).toHaveText('3/3')
   })
 
   test('dropped between cards, a card lands above the one under the pointer', async ({ page }) => {
@@ -163,7 +164,7 @@ test.describe('the board, open', () => {
     await page.getByTestId('ghost-rnd').click()
     await page.getByTestId('lane-field').fill('BRAND KIT')
     await page.getByTestId('lane-field').press('Enter')
-    await expect(lane(page, 'rnd')).toContainText('BRAND KIT')
+    await expect(lane(page, 'rnd')).toContainText('Brand Kit')
   })
 
   test('the connector: one line from the cursor card to its loose subtask, none elsewhere', async ({ page }) => {
@@ -180,7 +181,7 @@ test.describe('the board, fix wave', () => {
     await plant(context, sample())
   })
 
-  test('a loose card reads as the mock: ink outline, its path above, the name as typed, pulled out of its task', async ({ page }) => {
+  test('a loose card: a bright ring, its path above, the name as typed, pulled out of its task', async ({ page }) => {
     await page.goto('/')
     const loose = card(page, 7)
     await expect(loose).toHaveAttribute('data-card', '7')
@@ -190,10 +191,10 @@ test.describe('the board, fix wave', () => {
     const look = await loose.evaluate((el) => {
       const s = getComputedStyle(el)
       const name = getComputedStyle(el.querySelector('.bk-name')!)
-      return { color: s.borderTopColor, ring: s.boxShadow.startsWith('rgb(22, 24, 29) 0px 0px 0px 1px'), transform: name.textTransform }
+      return { ring: s.boxShadow.startsWith('rgb(255, 255, 255) 0px 0px 0px 1.5px'), transform: name.textTransform }
     })
-    // The mock's outline: a 1px ink border with a 1px ink ring round it.
-    expect(look).toEqual({ color: 'rgb(22, 24, 29)', ring: true, transform: 'none' })
+    // On the glass board a loose card wears a white ring.
+    expect(look).toEqual({ ring: true, transform: 'none' })
   })
 
   test('the connector stays on the card edges while a card is lifted, and two level cards get an S-curve', async ({ page }) => {
@@ -229,7 +230,7 @@ test.describe('the board, fix wave', () => {
     await page.getByTestId('lane-field').fill('BRAND KIT')
     await page.getByTestId('board').locator('.bk-sh').click()
     await expect(page.getByTestId('lane-field')).toHaveCount(0)
-    await expect(lane(page, 'rnd')).toContainText('BRAND KIT')
+    await expect(lane(page, 'rnd')).toContainText('Brand Kit')
 
     await page.getByTestId('ghost-pending').click()
     await expect(page.getByTestId('lane-field')).toBeVisible()
@@ -334,12 +335,12 @@ test('a task that starts today has its card', async ({ context, page }) => {
   await expect(card(page, 31)).toBeVisible()
 })
 
-test('Review Focus 2: a 90-character name keeps the card 88px tall and carries the full name in title', async ({ context, page }) => {
+test('Review Focus 2: a 90-character name keeps the card 96px tall and carries the full name in title', async ({ context, page }) => {
   const long = 'X'.repeat(90)
   await plant(context, withNode(31, { title: long }))
   await page.goto('/')
   await expect(card(page, 31)).toHaveAttribute('title', long)
-  expect((await card(page, 31).boundingBox())!.height).toBeCloseTo(88, 0)
+  expect((await card(page, 31).boundingBox())!.height).toBeCloseTo(96, 0)
   // Never wider than its neighbours.
   expect((await card(page, 31).boundingBox())!.width).toBeCloseTo((await card(page, 24).boundingBox())!.width, 0)
 })
@@ -398,5 +399,93 @@ test.describe('nothing on the open board is clipped by the lanes', () => {
       // below, the lifted shadow needs 26px as well
       expect(m.bottom).toBeGreaterThanOrEqual(26)
     }
+  })
+})
+
+/* The glass board (docs/superpowers/specs/2026-12-11-glass-board.md): the card's foot and seam, the done stack, the done card's receipt, the glass budget. */
+test.describe('the glass board', () => {
+  test('a card: its folder underlined in the foot, its subtasks in words, the seam a segment each', async ({ context, page }) => {
+    await plant(context, sample())
+    await page.goto('/')
+    // NETWORK MAP: four lines left in it (one was pulled loose), two ticked.
+    const c = card(page, 4)
+    await expect(c.locator('.bk-name')).toHaveText('Network Map')
+    await expect(c.locator('.bk-prog')).toHaveText('2 of 4')
+    await expect(c.locator('.bk-seam i')).toHaveCount(4)
+    await expect(c.locator('.bk-seam i[data-on]')).toHaveCount(2)
+    await expect(c.locator('.bk-proj')).toHaveText('r1i')
+    expect(await c.locator('.bk-proj').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline')
+    // No subtasks: said so, and no seam. Claude's card names Claude in the foot; nothing on a card is a pill.
+    await expect(card(page, 24).locator('.bk-prog')).toHaveText('no subtasks')
+    await expect(card(page, 24).locator('.bk-seam')).toHaveCount(0)
+    await expect(card(page, 10).locator('.bk-by')).toHaveText('claude')
+    await expect(card(page, 14).locator('.bk-chip')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    // Nothing scales when pressed.
+    await card(page, 24).hover()
+    await page.mouse.down()
+    expect(await card(page, 24).evaluate((el) => getComputedStyle(el).scale)).toBe('none')
+    await page.mouse.up()
+  })
+
+  test('the done stack: a finished card is a tile named for its folder; its task card says what was done and sends it back', async ({ context, page }) => {
+    await plant(context, sample())
+    await page.goto('/')
+    await expect(page.getByTestId('count-done')).toHaveText('0')
+    await expect(page.getByTestId('chute')).toContainText('nothing yet this week')
+    await drag(page, card(page, 20), page.getByTestId('chute'))
+    await drag(page, card(page, 24), page.getByTestId('chute'))
+    await expect(page.getByTestId('count-done')).toHaveText('2')
+    const today = page.getByTestId('done-day-0')
+    await expect(today).toContainText('Today')
+    // The newest on top; each tile says its folder, and its name to a screen reader.
+    await expect(today.locator('.bk-tile')).toHaveText(['estate-os', 'estate-os'])
+    expect(await today.locator('.bk-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-tile')))).toEqual(['24', '20'])
+    await expect(page.getByTestId('tile-20')).toHaveAttribute('aria-label', /^Tenant Portal, estate-os, done today \d+:\d\d$/)
+    // Tucked: the second tile sits a little under the first.
+    const [a, b] = await today.locator('.bk-tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
+    expect(b - a).toBeLessThan(24)
+
+    await page.getByTestId('tile-20').click()
+    const done = page.getByTestId('drawer-done')
+    await expect(done).toBeVisible()
+    await expect(done).toContainText('finished')
+    await expect(done).toContainText('1 of 3 ticked')
+    await expect(done.locator('dd').nth(1)).toHaveText(/^\d+ [a-z]{3}, 9d early$/)
+    await expect(page.getByTestId('tile-20')).toHaveAttribute('data-on', '')
+    await page.getByTestId('drawer-undone').click()
+    await expect(page.getByTestId('tile-20')).toHaveCount(0)
+    await expect(lane(page, 'pending').getByTestId('card-20')).toBeVisible()
+    await expect(page.getByTestId('drawer-done')).toHaveCount(0)
+    await expect(page.getByTestId('count-done')).toHaveText('1')
+    // One Ctrl+Z puts it back in the stack.
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+z')
+    await expect(page.getByTestId('tile-20')).toBeVisible()
+  })
+
+  test('a tile drags back out to a lane; a card done before this week is not in the stack', async ({ context, page }) => {
+    const doc = sample()
+    const lastWeek = Date.now() - 8 * 86_400_000
+    Object.assign(doc.nodes.find((n) => n.id === 31)!, { status: 'done', touched: lastWeek })
+    Object.assign(doc.nodes.find((n) => n.id === 24)!, { status: 'done', touched: Date.now() })
+    await plant(context, doc)
+    await page.goto('/')
+    await expect(page.getByTestId('tile-24')).toBeVisible()
+    await expect(page.getByTestId('tile-31')).toHaveCount(0)
+    await drag(page, page.getByTestId('tile-24'), page.getByTestId('tray-rnd'))
+    await expect(lane(page, 'rnd').getByTestId('card-24')).toBeVisible()
+    await expect(page.getByTestId('tile-24')).toHaveCount(0)
+  })
+
+  test('the glass budget: full glass on a small board, plain past 90 cards', async ({ context, page }) => {
+    const doc = sample()
+    for (let i = 0; i < 90; i++) doc.nodes.push({ id: 100 + i, title: `task ${i}`, status: 'pending', parent: 3 })
+    await plant(context, doc)
+    await page.goto('/')
+    await expect(page.getByTestId('board')).toHaveAttribute('data-glass', 'lite')
+    expect(await card(page, 100).locator('.bk-pane').evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none')
+    await hook(page, (v) => v.exec('cd r1i'))
+    await expect(page.getByTestId('board')).toHaveAttribute('data-glass', 'full')
+    expect(await card(page, 14).locator('.bk-pane').evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur(2px)')
   })
 })

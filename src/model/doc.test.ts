@@ -36,8 +36,14 @@ import {
   sanitizeDoc,
   searchPaths,
   setNoteText,
+  setStatus,
   shiftNode,
   toggleDone,
+  topRows,
+  addTrees,
+  reparentNode,
+  editRows,
+  removeRows,
   updateNode,
 } from './doc'
 import { seedDoc } from './seed'
@@ -359,5 +365,164 @@ describe('start, prompt and by', () => {
     expect(bad.nodes[0]).not.toHaveProperty('start')
     expect(bad.nodes[0]).not.toHaveProperty('prompt')
     expect(bad.nodes[0]).not.toHaveProperty('by')
+  })
+})
+
+describe('topRows', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, MARKET RESEARCH 13.
+  it('keeps the ids that still exist and have no ancestor among them, in doc order', () => {
+    expect(topRows(seedDoc(), [5, 2, 1, 13, 99])).toEqual([1, 13]) // 2 and 5 sit inside 1; 99 is gone
+    expect(topRows(seedDoc(), [5, 8, 2])).toEqual([2, 8]) // 5 rides with 2
+    expect(topRows(seedDoc(), [])).toEqual([])
+  })
+})
+
+describe('addTrees', () => {
+  // Seed ids: brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11.
+  it('makes whole subtrees with new ids, the top rows under the parent just before `before`', () => {
+    const made = addTrees(seedDoc(), [{ title: 'A', status: 'active', kids: [{ title: 'a1', status: 'done' }] }, { title: 'B' }], 9, 10)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['A', 'B', 'UPDATE BRANDING', 'DESIGN EXPLORATION'])
+    expect(childrenOf(made.doc, made.ids[0]).map((n) => [n.title, n.status])).toEqual([['a1', 'done']])
+    expect([made.ids.length, addTrees(seedDoc(), [{ title: 'x' }], 999).ids.length]).toEqual([3, 0])
+  })
+  it('ids are every row made, top down, all new; null or missing `before` is last; a gone parent changes nothing', () => {
+    const doc = seedDoc()
+    const made = addTrees(doc, [{ title: 'A', kids: [{ title: 'a1', kids: [{ title: 'a11' }] }, { title: 'a2' }] }], 9)
+    expect(made.ids.map((id) => byId(made.doc, id)!.title)).toEqual(['A', 'a1', 'a11', 'a2'])
+    expect(made.ids.every((id) => byId(doc, id) === undefined)).toBe(true)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    expect(childrenOf(addTrees(doc, [{ title: 'A' }], 9, null).doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    const gone = addTrees(doc, [{ title: 'x' }], 999)
+    expect(gone.doc).toBe(doc)
+    expect(doc.nodes).toHaveLength(seedDoc().nodes.length) // the doc it was given is untouched
+  })
+  it('a `before` that is not under the parent puts them last; a null parent makes folders', () => {
+    const made = addTrees(seedDoc(), [{ title: 'A' }], 9, 2)
+    expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
+    const top = addTrees(seedDoc(), [{ title: 'clients', status: 'none', kids: [{ title: 'R1I' }] }], null, 9)
+    expect(childrenOf(top.doc, null).map((n) => n.title)).toEqual(['homepage', 'clients', 'brand', 'research', 'vault-worldwide', 'archive'])
+    expect(byId(top.doc, top.ids[1])).toMatchObject({ title: 'R1I', status: 'pending', parent: top.ids[0] })
+  })
+  it('carries the fields a seed gives, kept as updateNode keeps them; normalizes once (a folder made a task gets a lane)', () => {
+    const made = addTrees(
+      seedDoc(),
+      [{ title: 'old folder', status: 'none', body: 'b', urgent: true, due: '2026-12-11', start: 'nope', next: 'n', leftOff: 'l', prompt: 'p', links: [{ label: '', url: 'https://x.dev/a' }, { label: 'bad', url: 'javascript:1' }] }],
+      2,
+    )
+    expect(byId(made.doc, made.ids[0])).toEqual({ id: made.ids[0], title: 'old folder', status: 'pending', parent: 2, body: 'b', urgent: true, due: '2026-12-11', next: 'n', leftOff: 'l', prompt: 'p', links: [{ label: 'x.dev', url: 'https://x.dev/a' }] })
+  })
+  it('makes nothing deeper than MAX_DEPTH', () => {
+    const nodes = Array.from({ length: MAX_DEPTH + 1 }, (_, i) => ({ id: i + 1, title: `d${i}`, status: i ? 'pending' : 'none', parent: i ? i : null }))
+    const deep = sanitizeDoc({ nodes, notes: [] })
+    expect(depthOf(deep, MAX_DEPTH + 1)).toBe(MAX_DEPTH)
+    expect(addTrees(deep, [{ title: 'x' }], MAX_DEPTH + 1).ids).toEqual([])
+    const one = addTrees(deep, [{ title: 'x', kids: [{ title: 'too deep' }] }], MAX_DEPTH)
+    expect(one.ids.map((id) => byId(one.doc, id)!.title)).toEqual(['x'])
+  })
+})
+
+describe('editRows', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, UPDATE BRANDING 10.
+  const AT = 1_765_000_000_000
+  it('applies every edit to one copy, trail lines in order: what one edit at a time gives', () => {
+    const doc = sanitizeDoc({ ...seedDoc(), nodes: seedDoc().nodes.map((n) => (n.id === 8 ? { ...n, by: 'claude' as const } : n)) })
+    const out = editRows(
+      doc,
+      [
+        { id: 8, status: 'dusted', claim: true, touch: [8], event: { kind: 'moved', text: '→ DUSTED', node: 8 } },
+        { id: 5, status: 'rnd', loose: true, touch: [5], event: { kind: 'moved', text: 'pulled → R&D', node: 5 } },
+        { id: 6, status: 'done', touch: [6, 2], event: { kind: 'ticked', text: 'ticked “Design high-fidelity mockups”', node: 2 } },
+      ],
+      AT,
+    )
+    let one = updateNode(setStatus(doc, 8, 'dusted'), 8, { touched: AT })
+    one = claim(one, 8)
+    one = logEvent(one, 'moved', '→ DUSTED', 8, AT)
+    one = updateNode(pullCard(one, 5, 'rnd'), 5, { touched: AT })
+    one = logEvent(one, 'moved', 'pulled → R&D', 5, AT)
+    one = updateNode(updateNode(setStatus(one, 6, 'done'), 6, { touched: AT }), 2, { touched: AT })
+    one = logEvent(one, 'ticked', 'ticked “Design high-fidelity mockups”', 2, AT)
+    expect(out).toEqual(one)
+    expect(doc).toEqual(sanitizeDoc({ ...seedDoc(), nodes: seedDoc().nodes.map((n) => (n.id === 8 ? { ...n, by: 'claude' as const } : n)) }))
+  })
+  it('skips a row that is gone, never gives a folder a lane, and keeps the trail under its cap', () => {
+    const out = editRows(seedDoc(), [{ id: 99, status: 'rnd', touch: [99] }, { id: 1, status: 'rnd' }], AT)
+    expect(out.nodes).toEqual(seedDoc().nodes)
+    const full = { ...seedDoc(), events: Array.from({ length: MAX_EVENTS }, (_, i) => ({ at: i, kind: 'note' as const, text: `e${i}` })) }
+    const capped = editRows(full, [{ id: 8, status: 'rnd', event: { kind: 'moved', text: '→ R&D', node: 8 } }], AT)
+    expect(capped.events).toHaveLength(MAX_EVENTS)
+    expect(capped.events.at(-1)).toEqual({ at: AT, kind: 'moved', text: '→ R&D', node: 8 })
+  })
+  it('no edits: the same doc', () => {
+    const doc = seedDoc()
+    expect(editRows(doc, [], AT)).toBe(doc)
+  })
+})
+
+describe('editRows: fields, moves and places, on one copy', () => {
+  // Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8, brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11, research 12.
+  const AT = 1_765_000_000_000
+  /** Shifted among its siblings until it sits just above `before`: what the registry's placeAbove does. */
+  const above = (doc: Doc, id: number, before: number): Doc => {
+    for (let d = doc; ; ) {
+      const sibs = childrenOf(d, byId(d, id)!.parent).map((n) => n.id)
+      const a = sibs.indexOf(id)
+      const b = sibs.indexOf(before)
+      if (b === a + 1) return d
+      d = shiftNode(d, id, b > a ? 1 : -1)
+    }
+  }
+  it('a patch sets and clears fields as updateNode does', () => {
+    const doc = updateNode(updateNode(seedDoc(), 10, { tonight: true, start: '2026-12-01' }), 8, { urgent: true })
+    const out = editRows(
+      doc,
+      [
+        { id: 8, patch: { urgent: false, due: '2026-12-11' }, touch: [8] },
+        { id: 10, patch: { tonight: false, start: '' } },
+        { id: 11, patch: { urgent: true, tonight: true, due: 'soon' } },
+      ],
+      AT,
+    )
+    const one = updateNode(updateNode(updateNode(doc, 8, { urgent: false, due: '2026-12-11', touched: AT }), 10, { tonight: false, start: '' }), 11, { urgent: true, tonight: true, due: 'soon' })
+    expect(out).toEqual(one)
+  })
+  it('reparent moves the row and what is under it as reparentNode does, then places it as placeAbove does; dock as dockCard does', () => {
+    const doc = pullCard(seedDoc(), 5, 'rnd') // 5 is loose
+    const out = editRows(
+      doc,
+      [
+        { id: 2, reparent: 9, before: 10, claim: true, touch: [2] },
+        { id: 13, reparent: 9 },
+        { id: 8, reparent: null },
+      ],
+      AT,
+    )
+    let one = above(reparentNode(doc, 2, 9), 2, 10)
+    one = updateNode(one, 2, { touched: AT })
+    one = reparentNode(reparentNode(one, 13, 9), 8, null)
+    expect(out).toEqual(one)
+    expect(editRows(doc, [{ id: 5, dock: 8 }], AT)).toEqual(dockCard(doc, 5, 8))
+  })
+  it('a lane with a place, as moveCard places a card', () => {
+    const out = editRows(seedDoc(), [{ id: 14, status: 'pending', before: 8 }, { id: 13, status: 'pending', before: 8 }], AT)
+    expect(out).toEqual(moveCard(moveCard(seedDoc(), 14, 'pending', 8), 13, 'pending', 8))
+  })
+})
+
+describe('removeRows', () => {
+  const AT = 1_765_000_000_000
+  const line = (n: { title: string }) => `deleted “${n.title}”`
+  it('takes rows and everything under them on one copy, a trail line each: what one at a time gives', () => {
+    const doc = addNote(seedDoc(), 'pinned').doc
+    const pinned = hitchNote(doc, doc.notes.at(-1)!.id, 5)
+    const out = removeRows(pinned, [13, 2, 5], AT, line) // 5 rides with 2
+    let one = logEvent(removeNode(pinned, 2), 'deleted', 'deleted “SITE REDESIGN”', undefined, AT)
+    one = logEvent(removeNode(one, 13), 'deleted', 'deleted “MARKET RESEARCH”', undefined, AT)
+    expect(out).toEqual(one)
+    expect(out.notes.at(-1)!.node).toBeUndefined()
+  })
+  it('nothing there: the same doc', () => {
+    const doc = seedDoc()
+    expect(removeRows(doc, [99], AT, line)).toBe(doc)
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Reading } from '../model/prompt'
 import { completePath, pathOf } from '../model/shell'
+import { matches } from './keys'
 import { useVault } from './useVault'
 import type { Say } from './state'
 import './prompt.css'
@@ -10,6 +11,9 @@ import './prompt.css'
  * filters both sides (the directory and the board read `ui.line` themselves);
  * a command runs on Enter. The right end says what Enter will do before you
  * press it, and once the line is empty again, what happened, with its undo.
+ * Left of that, marks no message replaces: a held save, the bridge's offer
+ * (`restore mine`, `redo`), which stays until answered or the board changes,
+ * and how many rows are marked, while any are.
  */
 
 /** The lines run this session, oldest first (never saved). */
@@ -107,10 +111,10 @@ export function Prompt() {
     if (e.nativeEvent.isComposing) return
     const { confirm } = ctx().ui
     if (confirm) {
-      // The one question takes y or n; Enter and Esc keep. Nothing is typed.
+      // The one question takes a bare y or n (Ctrl+Y is redo, never yes); Enter and Esc keep. Nothing is typed.
       if (e.key === 'Tab') return
       e.preventDefault()
-      const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' || e.key === 'Enter' ? 'n' : null
+      const answer = matches('y', e) ? 'y' : matches('n', e) || e.key === 'Escape' || e.key === 'Enter' ? 'n' : null
       if (answer) run('rm-r-folder', { id: confirm.id, text: answer })
       return
     }
@@ -167,12 +171,28 @@ export function Prompt() {
           </button>
         </span>
       )}
+      {ui.offer && (
+        <span className="pr-held pr-offer" data-testid="offer" role="status" title={ui.offer.text}>
+          <span className="pr-held-text">{ui.offer.text}</span>
+          {ui.offer.act && (
+            <button type="button" className="pr-act" onClick={ui.offer.act.run}>
+              {ui.offer.act.label}
+            </button>
+          )}
+        </span>
+      )}
+      {ui.marks.length > 0 && (
+        // VOICE `marked`.
+        <span className="pr-held pr-marks" data-testid="marks" role="status">
+          {ui.marks.length} marked · esc clears
+        </span>
+      )}
       {hint ? (
         <span className="pr-hint" data-testid="prompt-hint" data-tone={hint.tone} aria-live="polite">
           {hint.text}
         </span>
       ) : ui.confirm ? (
-        <Confirm count={ui.confirm.count} answer={(text) => run('rm-r-folder', { id: ui.confirm!.id, text })} />
+        <Confirm count={ui.confirm.count} rows={ui.confirm.rows} answer={(text) => run('rm-r-folder', { id: ui.confirm!.id, text })} />
       ) : (
         <Said say={ui.say} />
       )}
@@ -181,11 +201,11 @@ export function Prompt() {
 }
 
 /** The delete confirm, with its two bare answers. */
-function Confirm({ count, answer }: { count: number; answer: (text: 'y' | 'n') => void }) {
+function Confirm({ count, rows, answer }: { count: number; rows?: boolean; answer: (text: 'y' | 'n') => void }) {
   return (
     <>
       <span className="pr-say" data-testid="say" data-tone="wr" aria-live="assertive">
-        this takes {count} things with it. sure?
+        {rows ? `this deletes ${count} rows. sure?` : `this takes ${count} things with it. sure?`}
       </span>
       <button type="button" className="pr-act" aria-label="Yes, delete it" onClick={() => answer('y')}>
         y

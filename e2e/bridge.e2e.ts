@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { DOC_SCHEMA } from '../src/model/doc'
 
 /*
  * The local agent bridge, with `vault-agent serve` stood in for by routes
@@ -37,7 +38,7 @@ async function fakeBridge(page: Page, serverDoc: Env, inbox: Item[] = [], token 
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body), headers: CORS })
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...CORS, 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-allow-methods': 'GET, PUT, POST, DELETE' } })
     const authed = req.headers()['authorization'] === `Bearer ${token}`
-    if (url.pathname === '/health') return json(200, authed ? { app: 'vault-agent', version: 1, authorized: true, rev: state.env.rev } : { app: 'vault-agent', version: 1, authorized: false })
+    if (url.pathname === '/health') return json(200, authed ? { app: 'vault-agent', version: 1, schema: DOC_SCHEMA, authorized: true, rev: state.env.rev } : { app: 'vault-agent', version: 1, schema: DOC_SCHEMA, authorized: false })
     if (!authed) return json(401, { error: 'token missing or wrong; run vault-agent token' })
     if (url.pathname === '/doc' && req.method() === 'GET') return json(200, state.env)
     if (url.pathname === '/doc' && req.method() === 'PUT') {

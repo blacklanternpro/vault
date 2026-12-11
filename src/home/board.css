@@ -1,92 +1,180 @@
 /*
- * The board: lanes, cards, the chute, the tucked stack and the connector.
- * Values from docs/superpowers/specs/mocks/round3-live.dc.html (.lanes .ln
- * .lh .tray .cd .dk .cl .free .chute .tk .sc .ed .slot .dslot .dz) and
- * round3-board-open.dc.html (.wire). Tokens come from home.css. One rule a
- * line, as the mock writes them.
+ * The board: a picture, with the work resting on it in glass (Jake, 11 Dec;
+ * the look is docs/superpowers/specs/2026-12-11-glass-board.md). Lanes, cards,
+ * the done stack, the tucked stack and the connector. The directory beside it
+ * stays raw paper and mono; nothing here reaches it. One rule a line.
+ *
+ * The glass recipe (a clear wash, a hairline rim that catches light at two
+ * corners, a top highlight, an edge that bends what is behind it) follows
+ * crenspire/glass-ui (MIT): THIRD-PARTY.md.
  */
 
-.bk-sh { height: 28px; display: flex; align-items: center; justify-content: space-between; font: 700 12.5px var(--mono); }
-.bk-ex { display: none; color: var(--quiet); }
+.brd {
+  --board: 'Manrope Variable', system-ui, sans-serif;
+  --g-soft: rgba(255, 255, 255, 0.8);
+  --g-late: #ffb9b1;
+  --g-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.1) 32%, rgba(255, 255, 255, 0.1) 68%, rgba(255, 255, 255, 0.78));
+  --g-out: rgba(0, 0, 0, 0.3);
+  --g-hl: rgba(255, 255, 255, 0.36);
+  --bk-sh: 28px;
+  color: #ffffff;
+  font-family: var(--board);
+}
+[data-face='board'] .brd { --bk-sh: 10px; }
+.brd :focus-visible { outline-color: #ffffff; }
+
+/* The picture: as wide as the board ever gets and pinned to its right edge, so the swap slides the pane over it and never rescales it. Dimmed a little, more at the top, so white type reads on snow and sky. */
+.bk-wall { position: absolute; top: 0; right: 0; bottom: 0; width: calc(100vw - var(--spine) - var(--dir-tucked)); min-width: 100%; pointer-events: none; will-change: transform; /* its own layer: painted once, the swap only moves the pane's edge over it */ background: linear-gradient(180deg, rgba(4, 10, 8, 0.5) 0%, rgba(4, 10, 8, 0.2) 26%, rgba(4, 10, 8, 0.14) 60%, rgba(4, 10, 8, 0.3) 100%), #1d2a22 url('./wall/alps.jpg') 50% 42% / cover no-repeat; }
+.bk-defs { position: absolute; }
+.bk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.bk-sh { position: relative; height: var(--bk-sh); display: flex; align-items: center; justify-content: space-between; font: 300 15px var(--board); letter-spacing: 1.5px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+[data-face='board'] .bk-sh > * { visibility: hidden; }
+.bk-ex { display: none; }
 [data-face='tree'] .bk-ex { display: block; }
 
 /* ------------------------------------------------------------ open lanes */
-.bk-scroll { margin: 0 -8px; padding: 0 8px; height: calc(100% - 28px); overflow: hidden auto; transition: opacity 0.25s; }
+.bk-scroll { position: relative; margin: 0 -8px; padding: 0 8px; height: calc(100% - var(--bk-sh)); overflow: hidden auto; transition: opacity 0.25s; }
 [data-face='board'] .bk-scroll { overflow-x: auto; }
 [data-face='tree'] .bk-scroll { opacity: 0; }
-.bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; margin: 0 -8px; padding: 30px 8px 32px; width: max-content; }
-/* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. */
-.bk-scroll, .bk-tuck { will-change: opacity, transform; }
+.bk-lanes { position: relative; display: flex; gap: 24px; align-items: flex-start; margin: 0 -8px; padding: 14px 8px 32px; width: max-content; }
+/* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. Transform only: a layer promised for opacity would cut the cards' glass off from the picture behind it. */
+.bk-scroll, .bk-tuck { will-change: transform; }
 .bk-lanes { contain: layout paint; } /* paint stops at its padding: 8px each side and 32px below keep tray edges, rings and a lifted card's shadow inside */
 /* The task card is open over the lanes: room for it on the right, so every card can scroll clear (Board). */
 .bk-scroll[data-room='1'] .bk-lanes { padding-right: 420px; }
-.bk-lane { width: 244px; display: flex; flex-direction: column; gap: 10px; }
-.bk-lane.bk-done, .bk-done .bk-lh { width: 72px; }
-.bk-lane.bk-done { align-self: stretch; }
-.bk-lh, .bk-th { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 2px; font: 700 13px var(--mono); }
-.bk-th { height: 26px; margin-bottom: 4px; }
-.bk-c-rnd { color: var(--rnd); }
-.bk-c-active { color: var(--active); }
-.bk-done .bk-lname { color: var(--quiet); }
-.bk-count, .bk-chip { font: 400 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; background: #d9dce3; }
-.bk-count[data-over='1'], .bk-chip.bk-late { background: #fdecea; color: var(--late); font-weight: 700; }
-.bk-tray { min-height: 88px; margin: -8px -8px 0; padding: 6.5px; border: 1.5px dashed #c3c8d2; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; }
+.bk-lane { width: 244px; display: flex; flex-direction: column; gap: 14px; }
+.bk-lane.bk-done { width: 124px; align-self: stretch; }
+/* The heading claims the column: thin, wide-set, on a dashed rule the column's width. */
+.bk-lh, .bk-th { box-sizing: border-box; height: 40px; display: flex; align-items: baseline; justify-content: space-between; padding: 0 1px; border-bottom: 2px dashed #ffffff; font: 200 24px/30px var(--board); letter-spacing: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.4); }
+.bk-th { height: 31px; margin-bottom: 10px; border-bottom-width: 1.5px; font-weight: 300; font-size: 17px; line-height: 22px; letter-spacing: 1.5px; }
+.bk-count { font-variant-numeric: tabular-nums lining-nums; }
+.bk-count[data-over='1'] { color: var(--g-late); font-weight: 400; }
+.bk-tray { min-height: 96px; margin: -8px -8px 0; padding: 6.5px; border: 1.5px dashed transparent; border-radius: 20px; display: flex; flex-direction: column; gap: 12px; }
 .bk-zone { transition: border-color 0.15s, background-color 0.15s; }
-.home[data-drag='1'] .bk-dz:not([data-over]), .home[data-drag='1'] .bk-chute:not([data-over]) { border-color: #b9bfca; }
-.bk-zone[data-over='1'] { border-color: var(--claude); border-style: solid; background-color: rgba(11, 95, 224, 0.07); }
+.home[data-drag='1'] .bk-tray:not([data-over]), .home[data-drag='1'] .bk-dz:not([data-over]), .home[data-drag='1'] .bk-chute:not([data-over]) { border-color: rgba(255, 255, 255, 0.7); }
+.bk-zone[data-over='1'] { border-color: #ffffff; border-style: solid; background-color: rgba(255, 255, 255, 0.1); }
 /* Speed gate (1,000 rows): a folder's group off screen is neither laid out nor painted, as the directory's branches. */
 /* The group paints only inside its own box, so that box reaches past its cards: 6px each side and 4px above for a ring, 28px below for a lifted card's shadow. Padding and margin cancel, so nothing moves. */
-.bk-group { display: flex; flex-direction: column; gap: 8px; margin: -4px -6px -28px; padding: 4px 6px 28px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.bk-group { display: flex; flex-direction: column; gap: 10px; margin: -4px -6px -28px; padding: 4px 6px 28px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
 .bk-group + .bk-group { margin-top: 2px; }
-.bk-folder { padding: 2px 4px 0; font: 700 12px var(--mono); }
 
 /* ----------------------------------------------------------------- cards */
 /* Dimming snaps: a filter letter fades no card (a hundred fades repaint the lanes for 0.2 s). */
-.bk-card { box-sizing: border-box; width: 100%; min-width: 0; background: var(--sheet); border: 1px solid var(--edge); text-align: left; transition: transform 0.18s, box-shadow 0.18s; }
-.bk-full { height: 88px; padding: 11px 13px; border-radius: 12px; box-shadow: 0 6px 12px -10px rgba(17, 19, 24, 0.4); display: flex; flex-direction: column; justify-content: space-between; }
+.bk-card { --g: 0; position: relative; display: block; box-sizing: border-box; width: 100%; min-width: 0; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; color: #ffffff; font-family: var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.42); transition: transform 0.18s, box-shadow 0.18s; }
+.bk-full { height: 96px; border-radius: 14px; box-shadow: 0 0 0 1px var(--g-out), 0 1px 2px rgba(0, 0, 0, 0.3), 0 20px 36px -20px rgba(0, 0, 0, 0.55); }
 .bk-card[draggable='true'] { cursor: grab; }
-.bk-top, .bk-top > span { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.bk-name { font: 700 16.5px/1.1 var(--plaque); letter-spacing: 0.02em; text-transform: uppercase; }
-.bk-from, .bk-foot { font: 400 11.5px var(--mono); color: var(--quiet); }
-.bk-next { margin-top: 2px; font-size: 12.5px; color: var(--quiet); }
-.bk-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: inherit; }
-.bk-marks { display: flex; gap: 6px; align-items: center; }
-.bk-chip { background: #eef0f4; }
-.bk-urgent { color: var(--late); font-weight: 700; }
-.bk-caret { color: #6ea4ff; }
-.bk-full.bk-loose { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), 0 6px 12px -10px rgba(17, 19, 24, 0.4); }
-.bk-loose .bk-name { font: 400 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
-.bk-card.bk-claude { border-color: #a8c7fb; color: var(--claude); }
-.bk-claude .bk-name { font: 400 14px var(--mono); letter-spacing: 0; text-transform: lowercase; }
-.bk-claude .bk-from, .bk-claude .bk-next { color: var(--claude); }
-.bk-card.bk-dark { background: #17191e; border-color: #17191e; color: #fefefe; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 22px 30px -20px rgba(17, 19, 24, 0.85); }
-.bk-dark .bk-from, .bk-dark .bk-next { color: #c3c7cf; }
-.bk-dark .bk-chip:not(.bk-late) { background: #2a2d34; color: #c3c7cf; }
-.bk-full.bk-hot { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--ink), 0 18px 24px -16px rgba(17, 19, 24, 0.6); }
-.bk-dark.bk-hot { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 22px 30px -20px rgba(17, 19, 24, 0.85); }
+/* The pane: clear glass. A glint that follows the pointer, a faint sheen at two corners, a thin dark wash; behind it the picture, dimmed and barely blurred. */
+.bk-pane { position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(150px circle at var(--mx, 50%) var(--my, -20%), rgba(255, 255, 255, var(--g)), transparent 72%), linear-gradient(118deg, rgba(255, 255, 255, 0.1) 0%, transparent 22%, transparent 80%, rgba(255, 255, 255, 0.04) 100%), rgba(6, 14, 11, 0.14); box-shadow: inset 0 1px 0 var(--g-hl), inset 0 -1px 0 rgba(255, 255, 255, 0.1), inset 0 0 14px rgba(255, 255, 255, 0.05); -webkit-backdrop-filter: blur(2px) saturate(150%) brightness(0.64); backdrop-filter: blur(2px) saturate(150%) brightness(0.64); }
+/* The rim: one pixel, bright at the top-left and bottom-right corners. A ring only: a gradient laid under the glass would grey the whole pane. */
+.bk-pane::before, .bk-tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--g-rim); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+/* The foot: frost, for the small print. It blurs what the pane already bent. */
+.bk-frost { position: absolute; left: 1px; right: 1px; bottom: 1px; height: 32px; border-radius: 0 0 13px 13px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); -webkit-backdrop-filter: blur(18px) saturate(160%) brightness(0.88); backdrop-filter: blur(18px) saturate(160%) brightness(0.88); }
+/* The bent edge (Chromium; lens.tsx). Under the budget only. */
+.brd[data-glass='full'] .bk-full:not(.bk-dark) .bk-pane { backdrop-filter: blur(2px) saturate(150%) brightness(0.64) url(#vault-lens); }
+.bk-top { position: absolute; left: 15px; right: 15px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.bk-top > span { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bk-name { font: 500 14px/17px var(--board); }
+.bk-from { font: 400 11px/11px var(--board); color: var(--g-soft); }
+.bk-sub { font: 400 12px/14px var(--board); color: var(--g-soft); }
+.bk-prog { font-weight: 700; color: #ffffff; font-variant-numeric: tabular-nums; }
+.bk-next { margin-left: 8px; }
+.bk-loose .bk-top { top: 8px; gap: 3px; }
+/* The seam between pane and foot is the subtasks' progress: a segment each, the done ones lit. */
+.bk-seam { position: absolute; left: 1px; right: 1px; bottom: 32px; height: 2px; display: flex; gap: 2px; }
+.bk-seam i { flex: 1 1 0; background: rgba(255, 255, 255, 0.24); }
+.bk-seam i[data-on] { background: #ffffff; }
+.bk-foot { position: absolute; left: 15px; right: 14px; bottom: 1px; height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 600 11.5px var(--board); letter-spacing: 0.015em; }
+.bk-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bk-proj { min-width: 0; padding-bottom: 4px; margin-bottom: -4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.bk-by { flex: none; font: italic 500 13px var(--board); letter-spacing: 0; }
+.bk-by::before { content: ''; display: inline-block; width: 1px; height: 10px; margin-right: 8px; background: rgba(255, 255, 255, 0.45); vertical-align: -1px; }
+.bk-marks { flex: none; display: flex; gap: 8px; align-items: center; }
+.bk-chip { font-weight: 500; font-variant-numeric: tabular-nums; }
+.bk-chip.bk-late, .bk-urgent { color: var(--g-late); font-weight: 700; }
+.bk-card .clock { color: #9be8c0; }
+.bk-card .clock-dot { background: #6fdca6; }
+/* A loose card (a subtask pulled out of its task): a bright ring. */
+.bk-full.bk-loose { box-shadow: 0 0 0 1.5px #ffffff, 0 20px 36px -20px rgba(0, 0, 0, 0.55); }
+/* The card under the cursor: the pane turns to white frost, the type to ink. */
+.bk-card.bk-dark { color: #12151a; text-shadow: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.3), 0 24px 40px -20px rgba(0, 0, 0, 0.7); }
+.bk-dark .bk-pane { --g-rim: linear-gradient(135deg, #ffffff, rgba(255, 255, 255, 0.55)); background: rgba(250, 251, 252, 0.84); -webkit-backdrop-filter: blur(10px) saturate(150%); backdrop-filter: blur(10px) saturate(150%); }
+.bk-dark .bk-frost { background: rgba(18, 24, 30, 0.055); box-shadow: inset 0 1px 0 rgba(18, 24, 30, 0.08); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.bk-dark .bk-prog { color: inherit; }
+.bk-dark .bk-sub, .bk-dark .bk-from { color: #3a3f49; }
+.bk-dark .bk-by::before { background: rgba(18, 24, 30, 0.3); }
+.bk-dark .bk-seam i { background: rgba(18, 24, 30, 0.16); }
+.bk-dark .bk-seam i[data-on] { background: #12151a; }
+.bk-dark .bk-late, .bk-dark .bk-urgent { color: var(--late); }
+.bk-dark .clock { color: var(--active); }
+.bk-dark .clock-dot { background: var(--active); }
+.bk-full.bk-hot { --g: 0.2; transform: translateY(-2px); box-shadow: 0 0 0 1.5px #ffffff, 0 24px 38px -18px rgba(0, 0, 0, 0.7); }
+.bk-dark.bk-hot { --g: 0; box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px rgba(0, 0, 0, 0.45), 0 24px 40px -20px rgba(0, 0, 0, 0.7); }
+/* A marked card: a dashed ring, quiet; never a fill (call 4). */
+.bk-card[data-marked]:not(:focus-visible) { outline: 2px dashed #ffffff; outline-offset: 2px; }
 .bk-dim { opacity: 0.25; }
 .bk-lifted { opacity: 0.35; }
-.bk-free, .bk-slot { height: 88px; border-radius: 12px; background: #dcdfe5; display: flex; align-items: center; justify-content: center; font: 12px var(--mono); color: var(--quiet); }
-.home .bk-ghost, .bk-field { height: 30px; border: 0; border-radius: 8px; background: none; font: 13px var(--mono); color: var(--quiet); text-align: left; padding: 0 10px; }
-.bk-ghost:hover { background: rgba(17, 19, 24, 0.05); }
-.bk-field { background: var(--sheet); color: var(--ink); outline: 1.5px solid var(--claude); }
-.bk-chute { flex: 1; margin-top: -8px; min-height: 396px; box-sizing: border-box; padding: 18px 8px; border: 1.5px dashed transparent; border-radius: 16px; background: #d6d9e0; box-shadow: inset 0 10px 16px -10px rgba(17, 19, 24, 0.45); display: flex; flex-direction: column; align-items: center; justify-content: space-between; font: 12px var(--mono); color: #4a4f59; text-align: center; }
+.bk-free, .bk-slot { box-sizing: border-box; height: 44px; border: 1px dashed rgba(255, 255, 255, 0.6); border-radius: 14px; display: flex; align-items: center; justify-content: center; font: 500 12px var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.home .bk-ghost, .bk-field { height: 30px; border: 0; border-radius: 8px; background: none; font: 500 13px var(--board); color: #ffffff; text-align: left; padding: 0 10px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.bk-ghost:hover { background: rgba(255, 255, 255, 0.12); }
+.bk-field { background: rgba(8, 14, 12, 0.5); outline: 1.5px solid #ffffff; text-shadow: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* ------------------------------------------------------------ done stack */
+/* This week's finished cards: a group a day, each tile tucked a little under the one above; the newest on top. The whole column takes a drop. */
+.bk-chute { position: relative; flex: 1; margin: -8px -8px 0; min-height: 396px; box-sizing: border-box; padding: 6.5px; border: 1.5px dashed transparent; border-radius: 16px; display: flex; flex-direction: column; gap: 16px; }
+.bk-day { display: flex; flex-direction: column; }
+.bk-dh { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; padding: 0 1px; font: 600 12px var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
+.bk-dh span + span { font-weight: 300; font-variant-numeric: tabular-nums; }
+.bk-tw { position: relative; }
+.bk-tw + .bk-tw { margin-top: -7px; }
+.bk-tw:hover, .bk-tw:focus-within { z-index: 40 !important; }
+.home .bk-tile { position: relative; display: flex; align-items: flex-end; box-sizing: border-box; width: 100%; height: 24px; padding: 0 8px 3px 9px; border: 0; border-radius: 5px; background: rgba(255, 255, 255, 0.14); color: #ffffff; font: 600 11px/13px var(--board); letter-spacing: 0.02em; text-align: left; white-space: nowrap; overflow: hidden; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); box-shadow: inset 0 1px 0 var(--g-hl), 0 0 0 1px var(--g-out), 0 5px 8px -5px rgba(0, 0, 0, 0.55); -webkit-backdrop-filter: blur(8px) saturate(150%) brightness(0.74); backdrop-filter: blur(8px) saturate(150%) brightness(0.74); transition: transform 0.2s; }
+.bk-tile[draggable='true'] { cursor: grab; }
+.bk-tile:hover { transform: translateX(-8px); background: rgba(255, 255, 255, 0.22); }
+.home .bk-tile[data-on] { --g-rim: linear-gradient(135deg, #ffffff, rgba(255, 255, 255, 0.55)); background: rgba(250, 251, 252, 0.9); color: #12151a; text-shadow: none; }
+.bk-tip { display: none; position: absolute; right: calc(100% + 14px); top: 50%; z-index: 50; transform: translateY(-50%); padding: 5px 11px; border-radius: 8px; background: rgba(12, 16, 15, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 10px 24px -10px rgba(0, 0, 0, 0.6); font: 500 12px/18px var(--board); white-space: nowrap; pointer-events: none; }
+.bk-tip b { margin-left: 8px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.bk-tw:hover .bk-tip, .bk-tw:focus-within .bk-tip { display: block; }
+.bk-none { margin: 0; font: 400 12px/1.4 var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
 
 /* ------------------------------------------------------------- connector */
-.bk-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(17, 19, 24, 0.22)); transition: opacity 0.3s; }
-.bk-wires path { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linecap: round; }
-.bk-wires .bk-start { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
-.bk-wires .bk-end { fill: var(--ink); stroke: var(--sheet); stroke-width: 1.5; }
+.bk-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); transition: opacity 0.3s; }
+.bk-wires path { fill: none; stroke: #ffffff; stroke-width: 1.25; stroke-linecap: round; }
+.bk-wires .bk-start { fill: #12151a; stroke: #ffffff; stroke-width: 1.5; }
+.bk-wires .bk-end { fill: #ffffff; stroke: #12151a; stroke-width: 1.5; }
 
 /* ---------------------------------------------------------------- tucked */
-.bk-tuck { position: absolute; left: 20px; top: 56px; z-index: 6; width: 252px; display: flex; flex-direction: column; gap: 18px; pointer-events: none; opacity: 0; transform: translateX(28px); transition: opacity 0.3s, transform var(--t); }
+.bk-tuck { position: absolute; left: 20px; top: 56px; z-index: 6; width: 252px; display: flex; flex-direction: column; gap: 22px; pointer-events: none; opacity: 0; transform: translateX(28px); transition: opacity 0.3s, transform var(--t); }
 .bk-tuck.bk-shown { opacity: 1; transform: none; transition-delay: 0.12s; }
 .bk-shown .live, .home[data-drag='1'] .bk-shown .bk-dz { pointer-events: auto; }
 .bk-dz { margin: -7px; padding: 6px; border: 1.5px dashed transparent; border-radius: 14px; }
 .bk-slims { display: flex; flex-direction: column; gap: 8px; }
-.bk-card.bk-slim { height: 40px; padding: 0 12px; border-radius: 10px; box-shadow: 0 6px 10px -9px rgba(17, 19, 24, 0.45); display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 12px var(--mono); }
-.bk-slim .bk-name { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.bk-slim.bk-hot { transform: translateX(-5px); box-shadow: 0 0 0 2px var(--ink), 0 12px 16px -12px rgba(17, 19, 24, 0.6); }
+.bk-card.bk-slim { height: 40px; padding: 0 12px; border-radius: 10px; box-shadow: 0 0 0 1px var(--g-out), 0 12px 18px -12px rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 11.5px var(--board); }
+.bk-slim > span { position: relative; }
+.bk-slim .bk-pane { -webkit-backdrop-filter: blur(6px) saturate(150%) brightness(0.66); backdrop-filter: blur(6px) saturate(150%) brightness(0.66); }
+.bk-slim .bk-name { font-size: 13.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bk-slim .bk-prog { flex: none; font-weight: 500; color: var(--g-soft); }
+.bk-slim.bk-dark .bk-prog { color: #3a3f49; }
+.bk-slim .clock { margin-left: auto; }
+.bk-slim.bk-hot { transform: translateX(-5px); box-shadow: 0 0 0 1.5px #ffffff, 0 12px 18px -12px rgba(0, 0, 0, 0.7); }
 .bk-slot { height: 40px; border-radius: 10px; }
-.bk-edge { height: 6px; border: 1px solid var(--edge); border-top: 0; border-radius: 0 0 8px 8px; background: var(--sheet); }
-.bk-dslot { height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; background: #d6d9e0; box-shadow: inset 0 8px 12px -9px rgba(17, 19, 24, 0.45); display: flex; align-items: center; justify-content: space-between; font: 12px var(--mono); color: #4a4f59; }
+.bk-edge { height: 6px; border: 1px solid rgba(255, 255, 255, 0.4); border-top: 0; border-radius: 0 0 8px 8px; background: rgba(255, 255, 255, 0.12); }
+.bk-dslot { height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; background: rgba(8, 14, 12, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); display: flex; align-items: center; justify-content: space-between; font: 500 12px var(--board); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); -webkit-backdrop-filter: blur(10px) brightness(0.8); backdrop-filter: blur(10px) brightness(0.8); }
+.bk-dslot b { font-weight: 700; }
+
+/* ------------------------------------------------- plain glass (the budget) */
+/* A big board (Board: more cards than the budget) or a reader who asked for less transparency: no live blur, a steady wash instead. The speed budget holds at 1,000 rows. */
+.brd[data-glass='lite'] .bk-pane, .brd[data-glass='lite'] .bk-frost, .brd[data-glass='lite'] .bk-tile, .brd[data-glass='lite'] .bk-dslot { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.brd[data-glass='lite'] .bk-card:not(.bk-dark) .bk-pane { background: rgba(16, 26, 22, 0.66); }
+/* Plain glass is cheap glass: a flat rim, no masked ring, short shadows, no soft type shadow. A thousand cards paint inside the frame. */
+.brd[data-glass='lite'] .bk-pane::before, .brd[data-glass='lite'] .bk-tile::before { display: none; }
+.brd[data-glass='lite'] .bk-pane { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26); }
+.brd[data-glass='lite'] .bk-card { text-shadow: none; }
+.brd[data-glass='lite'] .bk-full:not(.bk-hot):not(.bk-loose) { box-shadow: 0 0 0 1px var(--g-out); }
+.brd[data-glass='lite'] .bk-dark .bk-pane { box-shadow: none; }
+.brd[data-glass='lite'] .bk-tile:not([data-on]) { background: rgba(30, 42, 37, 0.82); }
+@media (prefers-reduced-transparency: reduce) {
+  .bk-pane, .bk-frost, .home .bk-tile, .bk-dslot, .bk-field { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .bk-card:not(.bk-dark) .bk-pane { background: rgba(16, 26, 22, 0.86); }
+  .home .bk-tile:not([data-on]) { background: rgba(30, 42, 37, 0.92); }
+}

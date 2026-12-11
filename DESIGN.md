@@ -64,7 +64,7 @@ components:
 
 # Design System: VAULT (spine, directory, board)
 
-The rules are in [`docs/LANGUAGE.md`](docs/LANGUAGE.md); the design they follow is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md) ("Call 1", approved 10 Dec). This file is the values. Exact CSS for the layout is the reference mock, [`round3-live.dc.html`](docs/superpowers/specs/mocks/round3-live.dc.html); the build is `src/home/*.css` (1,200 lines at most). Strings: [`docs/VOICE.md`](docs/VOICE.md). Actions: [`docs/ACTIONS.md`](docs/ACTIONS.md).
+The rules are in [`docs/LANGUAGE.md`](docs/LANGUAGE.md); the design they follow is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md) ("Call 1", approved 10 Dec). This file is the values. Exact CSS for the layout is the reference mock, [`round3-live.dc.html`](docs/superpowers/specs/mocks/round3-live.dc.html); the build is `src/home/*.css` (1,600 lines at most). Strings: [`docs/VOICE.md`](docs/VOICE.md). Actions: [`docs/ACTIONS.md`](docs/ACTIONS.md).
 
 Two builds live in this repo during Phase 2:
 
@@ -127,7 +127,7 @@ The cursor plate: sheet on ink 17.75, ground on ink 14.61.
 | icon `#aeb3bc` | 8.83 | 7.01 | spine icons at rest, prompt hints |
 | caret `#5b9bff` | 6.70 | 5.32 | caret, focus rule, the spine's `_` |
 
-**Marks (3:1):** `line` on ground 3.26, on sheet 3.96. These are the stems; the 2px path to the cursor is drawn in `night`.
+**Marks (3:1):** `line` on ground 3.26, on sheet 3.96. These are the stems; the 2px path to the cursor is drawn in `night`. The marked look (§5) is drawn in `line` too: on the sheet (the open directory) 3.96, on the ground (the tucked directory, the ring around a card) 3.26, on the hover wash `#dfe6f3` 3.16.
 
 **Not allowed, because they fail:** `quiet` on `night` (2.73), `late` on `night` (3.26) and `claude` on `night` (3.30). On the dark strips use `#ffffff`, `icon` or `caret`. A word set in `claude` on a hover wash `#dfe6f3` is 4.49, a hair under: on a hovered row keep the word in `ink`, or hold the wash lighter than `#dfe6f3`.
 
@@ -147,7 +147,7 @@ Faces (self-hosted through Fontsource, variable weights): **JetBrains Mono Varia
 
 | Role | Face | Size / line | Notes |
 | --- | --- | --- | --- |
-| directory (all of it) | mono | 13 / 26 | names weight 500, folders 700; stems 1.25px `line` |
+| directory (all of it) | mono | 13 / 26 | names weight 500, folders 700; stems 1.25px `line` (a draft's lines in `inbox/`: the same stems, dashed, until filed) |
 | prompt line, hints, counts | mono | 12.5 / 12 | |
 | card name (Jake) | plaque | 16.5 / 1.1 | caps, .02em |
 | card name (Claude) | mono | 14 | lower-case, in `claude` |
@@ -161,12 +161,13 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 
 ## 4. Layout (desktop, ~1440)
 
-- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet and the link to `/classic/` sit at the foot.
+- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet, the settings cog and the link to `/classic/` sit at the foot.
 - **Directory:** tucked 300px, open `100% − 292px`. Columns open 52 / 132 / 318px, tucked 0 / 96 / 150px. Subtasks fold away tucked.
 - **Board:** open `100% − 300px`, tucked 292px. Card 88px tall, slim card 40px, free slot 88px, done slot 44px. Tucked: ACTIVE as slim cards plus the free slot, R&D and pending as piles (the top card, then edges of the rest at 7px steps), done as a slot.
 - **The swap:** `0.6s cubic-bezier(.22,.8,.2,1)` on width, with subtasks unfolding as the directory widens. The tucked side's ground is a click target; it is off while a drag is on, and anything live on the tucked side sits above it.
 - **Prompt line:** 38px, `night`, padding `0 8px 0 16px`, gap 10px. Focus draws a 2px `caret` rule along its top edge.
-- **Task card:** 420px wide, over the board from the right.
+- **Task card:** 420px wide, over the board from the right; it slides in over 0.25s `cubic-bezier(.22,.8,.2,1)` (`dw-in`).
+- **The sheet:** the same 420px frame and the same slide, where the task card comes in. Settings, snapshots, wire, time, review and the report paste open in it; one sheet or the task card at a time, never both. A mono title (13px, 700) over a list of 30px rows that the keys walk; a row under the keys or the pointer reads in reverse (`ink` plate, white text), as the menu's does.
 - Below 900px, the new home does not restack in slice 1 (the phone is its own build).
 
 ## 5. Shapes and surface
@@ -176,6 +177,8 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 - **Sunken things:** the done chute and the done slot (`#d6d9e0`, inset shadow); the free slot `#dcdfe5`.
 - **Spine, directory, prompt line:** flat. No shadow.
 - **Drop targets** outline in `claude` with a faint blue wash while a drag is on.
+- **Marked rows and cards** (slice 2, call 4) have a quiet look of their own, all in `line` `#7b808a`: a row gets a 3px bar at its left edge (`box-shadow: -4px 0 0 -1px`) and a 1px dotted ring on its name (offset 1px); a card a 2px dashed ring (offset 2px). Never `claude` blue, never the search yellow, never ink-filled (that is the cursor), never a fill. The prompt line says how many: `3 marked · esc clears`, in `icon` on `night` (8.83).
+- **The running clock:** a 6px dot in `active` and the time (`0:42:10`) in mono `active` after the name, on the running task's row and card. `active` on the sheet 7.35, on the ground 6.05. On the cursor's ink card the time turns white and the dot stays green: 2.39 on `#17191e`, under the 3:1 mark floor (the white time carries the clock there; for Jake's feel check). The spine's `_` tile carries the same dot while a clock runs, ringed 1.5px in `icon` (8.83 on `night`, 7.01 on `raised`) so it reads on the dark strip.
 - **Hover** lifts a card 3px with a 2px ink ring; the matching directory row takes a `#dfe6f3` plate.
 
 ## 6. Motion
@@ -190,11 +193,32 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 
 ## 7. Components
 
-- **Spine:** `_` tile (top of the vault), find, inbox (a dot when something waits), tonight, dusted; at the foot the keys sheet and the old board. Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
+- **Spine:** `_` tile (top of the vault; the clock's dot while one runs), find, inbox (a dot when a draft waits), tonight, dusted; at the foot the keys sheet, the settings cog (icon only; white while the settings sheet is open) and the old board. Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
 - **Directory:** see §3–4. `tonight/` and `inbox/` first. A Claude row ends in `← claude` in `claude`.
 - **Board:** lanes grouped by project, the folder name once above its group; the ACTIVE head `2 of 3`, red `4 of 3`; the done chute with today's count.
-- **Prompt line:** `~/r1i $` (path), the one input, the say at the right end with its `undo`. While the confirm is up it reads `this takes 14 things with it. sure?`.
+- **Prompt line:** `~/r1i $` (path), the one input, the say at the right end with its `undo`. Left of the hint, a held offer (`restore mine`, `redo`) and the marked count keep their own quiet marks, which the next message does not replace. While the confirm is up it reads `this takes 14 things with it. sure?`.
 - **Task card:** 420px, over the board. Plaque labels, sans body.
+- **Sheet:** 420px, in the task card's place and motion (§4). Mono title, mono rows; the timesheet is a real table; the report paste is a text area, a checklist and one `apply` button.
+
+## 7a. The glass board (11 Dec) — the board and the task card only
+
+The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpowers/specs/2026-12-11-glass-board.md); the values live in `src/home/board.css` and `src/home/drawer.css`. Sections 2 to 7 still hold for the directory, spine, prompt line and sheet.
+
+| Thing | Value |
+| --- | --- |
+| The picture | `src/home/wall/alps.jpg`, cover, under a dark veil: 50% at the top, 20% at a quarter, 14% at 60%, 30% at the foot |
+| Board type | Manrope Variable. Heading 200 / 24px / 2px tracking, on a 2px dashed white rule; card name 500 / 14px; card small print 600 / 11.5px; subtasks in words 700 / 12px |
+| Task card type | Name Fraunces Variable 600 / 30px (italic 500 when Claude wrote it); labels Fraunces italic 500 / 14.5px; the rest Manrope |
+| Card | 244 × 96, radius 14. Pane: wash `rgba(6,14,11,.14)`, backdrop `blur(2px) saturate(150%) brightness(.64)`. Foot: 32px, wash white 20%→12%, backdrop `blur(18px) saturate(160%) brightness(.88)`. Rim 1px, white 78% at two corners, 10% between. Shadow `0 20px 36px -20px rgba(0,0,0,.55)` |
+| Seam | 2px, a segment a subtask (2px gaps), lit `#ffffff`, unlit white 24% |
+| Cursor's card | pane `rgba(250,251,252,.84)` over `blur(10px)`, type `#12151a` |
+| Done tile | 124 × 24, radius 5, tucked 7px under the one above; wash white 14%, backdrop `blur(8px) brightness(.74)`; type 600 / 11px |
+| Task card | 420 wide, 10px clear of every edge, radius 18; `rgba(10,16,14,.46)` over `blur(26px) saturate(150%) brightness(.58)` |
+| Late on glass | `#ffb9b1`; on the white cursor card the usual `late` |
+| Directory cursor | wash `#e8eaee`, a 2px ink rule under it, name 700 |
+| Glass budget | more than 90 cards in the lanes, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
+
+Measured on the built app over the picture's brightest parts (snow, sky): card name 11:1 or better, small print in the foot 6.5:1 or better, headings 7:1 or better.
 
 ## 8. Do / don't
 

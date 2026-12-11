@@ -1,3 +1,4 @@
+import type { Clip } from '../model/clip'
 import { byId } from '../model/doc'
 import type { Doc, Lane } from '../model/types'
 
@@ -20,6 +21,9 @@ export type Edit =
 
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 
+/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card. */
+export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number }
+
 export type Ui = {
   face: Face
   zone: Zone
@@ -37,8 +41,25 @@ export type Ui = {
   menu: { id: number | null; x: number; y: number; all?: boolean } | null
   /** The row being moved with `m`. */
   picker: number | null
-  confirm: { id: number; count: number } | null
+  /** `rows`: asked with rows marked, so `count` is every row that goes (VOICE `rm-rows`). */
+  confirm: { id: number; count: number; rows?: true } | null
   say: Say | null
+  /** The slide-in sheet, where the task card slides in; never open with it. */
+  sheet: SheetView | null
+  /**
+   * An offer that must not be lost (the bridge's `restore mine`, its `redo`):
+   * its own mark on the prompt line. A `say` never touches it; it stays until
+   * it is answered or the board changes.
+   */
+  offer: Say | null
+  /** The marked rows: an action aimed at one of them acts on them all (actions.ts `performBatch`). */
+  marks: readonly number[]
+  /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
+  clip: Clip | null
+  /** The draft in inbox/ the keys are on (its note id): never with a cursor row; `x` drops it, `m` files it. */
+  draft: string | null
+  /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
+  filing: string | null
 }
 
 export const INITIAL_UI: Ui = {
@@ -55,6 +76,12 @@ export const INITIAL_UI: Ui = {
   picker: null,
   confirm: null,
   say: null,
+  sheet: null,
+  offer: null,
+  marks: [],
+  clip: null,
+  draft: null,
+  filing: null,
 }
 
 export type UiEvent =
@@ -72,9 +99,30 @@ export type UiEvent =
   | { type: 'picker'; id: number | null }
   | { type: 'confirm'; confirm: Ui['confirm'] }
   | { type: 'say'; say: Say | null }
+  /** Puts up the standing offer, or (null) takes it down. */
+  | { type: 'offer'; say: Say | null }
+  /** Sets the marked rows; empty clears them. */
+  | { type: 'marks'; ids: readonly number[] }
+  /** Holds what was yanked (a newer yank replaces it), or (null) lets it go. */
+  | { type: 'clip'; clip: Clip | null }
+  /** The keys go to a draft (closing the task card, the cursor off its row), or (null) leave it. */
+  | { type: 'draft'; id: string | null }
+  /** The filing picker opens on a draft, or (null) closes. */
+  | { type: 'filing'; id: string | null }
+  /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
+  | { type: 'sheet'; sheet: SheetView | null }
+  /**
+   * The board was replaced (an import, a snapshot restore): whatever pointed
+   * into the old one goes (cursor, task card, folder, field, picker, confirm,
+   * menu, sheet, the offer made on it, the marks, the draft the keys were on and
+   * the filing picker) and the keys go back to the open side.
+   * What was yanked stays: it holds copies, never ids, so it can be put on the new board.
+   * Later tasks add what else it drops.
+   */
+  | { type: 'reset' }
   /** The doc changed (any writer): drop whatever points at a row that is gone. */
   | { type: 'settle'; doc: Doc }
-  /** Back out one level: confirm or menu → edit → picker → drawer → line → cwd. */
+  /** Back out one level: confirm or menu → edit → picker (or filing) → task card or sheet → marks → line → cwd. */
   | { type: 'escape' }
 
 const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
@@ -82,7 +130,7 @@ const isFolder = (doc: Doc, id: number) => byId(doc, id)?.parent === null
 export function reduce(ui: Ui, e: UiEvent): Ui {
   switch (e.type) {
     case 'cursor':
-      return { ...ui, cursor: e.id, zone: e.zone ?? ui.zone }
+      return { ...ui, cursor: e.id, zone: e.zone ?? ui.zone, draft: null }
     case 'face':
       return { ...ui, face: e.face, zone: e.face }
     case 'zone':
@@ -91,7 +139,7 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
       return { ...ui, cwd: e.id }
     case 'open':
-      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer' }
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
     case 'fold': {
       const has = ui.folded.includes(e.id)
       if (has === e.folded) return ui
@@ -111,6 +159,22 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       return { ...ui, confirm: e.confirm }
     case 'say':
       return { ...ui, say: e.say }
+    case 'offer':
+      return { ...ui, offer: e.say }
+    case 'marks':
+      return !e.ids.length && !ui.marks.length ? ui : { ...ui, marks: e.ids }
+    case 'clip':
+      return { ...ui, clip: e.clip }
+    case 'draft':
+      // The keys leave the task card with it; the prompt line keeps them (a command named the draft).
+      return e.id == null ? { ...ui, draft: null } : { ...ui, draft: e.id, cursor: null, open: null, zone: ui.zone === 'drawer' ? ui.face : ui.zone }
+    case 'filing':
+      return { ...ui, filing: e.id }
+    case 'sheet':
+      // Nothing stays open beneath it with its keys blocked.
+      return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, filing: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
+    case 'reset':
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], draft: null, filing: null, zone: ui.face }
     case 'settle':
       return settle(ui, e.doc)
     case 'escape':
@@ -121,15 +185,16 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
 function escape(ui: Ui): Ui {
   if (ui.confirm || ui.menu) return { ...ui, confirm: null, menu: null }
   if (ui.edit) return { ...ui, edit: null }
-  if (ui.picker != null) return { ...ui, picker: null }
-  if (ui.open != null) return { ...ui, open: null, zone: ui.face }
+  if (ui.picker != null || ui.filing != null) return { ...ui, picker: null, filing: null }
+  if (ui.open != null || ui.sheet) return { ...ui, open: null, sheet: null, zone: ui.face }
+  if (ui.marks.length) return { ...ui, marks: [] }
   if (ui.line) return { ...ui, line: '' }
   if (ui.cwd != null) return { ...ui, cwd: null }
   return ui
 }
 
 /** The rows an edit hangs on; the edit goes when any of them does. */
-function editRows(edit: Edit): number[] {
+function editAnchors(edit: Edit): number[] {
   if (edit.kind !== 'new') return [edit.id]
   return [edit.parent, edit.before].filter((id): id is number => id != null)
 }
@@ -147,12 +212,18 @@ function settle(ui: Ui, doc: Doc): Ui {
     drop('open', null)
     if (ui.zone === 'drawer') drop('zone', ui.face)
   }
-  if (ui.edit && !editRows(ui.edit).every(has)) drop('edit', null)
+  if (ui.edit && !editAnchors(ui.edit).every(has)) drop('edit', null)
   if (ui.cwd != null && !(has(ui.cwd) && isFolder(doc, ui.cwd))) drop('cwd', null)
   if (ui.picker != null && !has(ui.picker)) drop('picker', null)
   if (ui.confirm && !has(ui.confirm.id)) drop('confirm', null)
   if (ui.menu && ui.menu.id != null && !has(ui.menu.id)) drop('menu', null)
+  if (ui.sheet?.kind === 'report' && !has(ui.sheet.id)) drop('sheet', null)
   const folded = ui.folded.filter(has)
   if (folded.length !== ui.folded.length) drop('folded', folded)
+  const marks = ui.marks.filter(has)
+  if (marks.length !== ui.marks.length) drop('marks', marks)
+  const note = (id: string) => doc.notes.some((n) => n.id === id)
+  if (ui.draft != null && !note(ui.draft)) drop('draft', null)
+  if (ui.filing != null && !note(ui.filing)) drop('filing', null)
   return changed ? next : ui
 }

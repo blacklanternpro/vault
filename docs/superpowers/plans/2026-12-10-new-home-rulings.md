@@ -41,8 +41,6 @@ Branch `phase2/home` · preview `vault-git-phase2-home-jake1987king-1642s-projec
 
 ## Left open, on purpose
 
-- **Before merging: restart `vault-agent` and reload every open VAULT tab** (in `docs/HANDOFF.md`'s merge steps). A helper or tab still running the old code would strip the new start date, saved prompt and "Claude wrote it" mark. The helper now reports a schema number; making the browser refuse an older helper needs a small change in the old board's sync file (`src/shell/useBridge.ts`), which this build was not allowed to touch. Jake's call whether to allow it.
-- **"Done today" can miss a task Claude finishes through the PC helper** if that task had been done once before and reopened (the helper words its trail line differently). Small; next pass.
-- **A "copied." message can arrive late** and replace a newer message if you act within the same instant. Small; next pass.
+- **Closed on `fix/sweep` (10 Dec):** the browser now refuses a helper on an older board format and says to restart it; "done today" counts a task the helper finishes, however it was finished before; a late "copied." no longer replaces a newer message. Still true: a browser tab left open on old code is not caught, so reload tabs after an update.
 - **`e2e/vault.e2e.ts` "a hostile import loads safely" and the old board's own speed test** fail on the build machine on every branch, `main` included. Not caused by this work; worth a look on Jake's PC or in GitHub's CI.
 - **Still to prove by hand:** press `open in cowork` on a task from the Windows PC. If the link does nothing, the text is already on the clipboard.

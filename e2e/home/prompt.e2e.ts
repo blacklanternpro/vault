@@ -309,6 +309,10 @@ test.describe('the prompt line', () => {
     await page.keyboard.press('x')
     await expect(say(page)).toContainText('sure?')
     await input(page).click()
+    // Ctrl+Y is redo, not yes; only a bare y answers.
+    await page.keyboard.press('Control+y')
+    await expect(say(page)).toContainText('sure?')
+    expect(await nodeOf(page, 3)).toBeTruthy()
     await page.keyboard.press('y')
     await expect.poll(() => nodeOf(page, 3)).toBeUndefined()
   })
@@ -497,6 +501,23 @@ test.describe('closing a floating list gives focus back', () => {
     await expect(picker(page)).toHaveCount(0)
     await expect(opener).toBeFocused()
   })
+})
+
+test('a slow clipboard does not talk over a newer message', async ({ context, page }) => {
+  await plant(context, sample())
+  await context.addInitScript(() => {
+    const w = window as unknown as { __clipDone?: () => void }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => new Promise<void>((done) => (w.__clipDone = done)) } })
+  })
+  await open(page)
+  await type(page, 'brief nav')
+  await page.keyboard.press('Enter')
+  // Something else speaks while the browser is still deciding about the clipboard.
+  await page.evaluate(() => window.__vault!.send({ type: 'say', say: { text: 'newer.', code: 0 } }))
+  await expect(say(page)).toHaveText('newer.')
+  await page.evaluate(() => (window as unknown as { __clipDone: () => void }).__clipDone())
+  await page.waitForTimeout(150)
+  await expect(say(page)).toHaveText('newer.')
 })
 
 test('copied. only when the clipboard took it; a refused clipboard says so and Cowork still opens', async ({ context, page }) => {

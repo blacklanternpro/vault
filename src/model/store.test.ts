@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, byId, setNoteText, addNote } from './doc'
 import { parseLegacy } from './legacy'
-import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, snapshot } from './store'
+import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapStamp, snapshot } from './store'
 import { seedDoc } from './seed'
 
 const TRICKY = [
@@ -108,6 +108,21 @@ describe('import', () => {
   })
 })
 
+describe('sizeLabel', () => {
+  it('KB rounded up, from 0; MB to one place from 1 MiB', () => {
+    expect([0, 1023, 188_416, 5 * 1024 * 1024].map(sizeLabel)).toEqual(['0 KB', '1 KB', '184 KB', '5.0 MB'])
+    expect([1, 1024, 1025, 1024 * 1024 - 1, 1024 * 1024].map(sizeLabel)).toEqual(['1 KB', '1 KB', '2 KB', '1024 KB', '1.0 MB'])
+  })
+})
+
+describe('snapStamp', () => {
+  it('24-hour local time, the day and the month spelled out here, not read from the browser', () => {
+    expect(snapStamp(new Date(2026, 10, 14, 21, 4).getTime())).toBe('21:04 14 Nov')
+    expect(snapStamp(new Date(2026, 0, 1, 0, 5).getTime())).toBe('00:05 1 Jan')
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((m) => snapStamp(new Date(2026, m, 9, 9, 9).getTime()).split(' ')[2])).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
+  })
+})
+
 describe('when storage is full', () => {
   let quota = Infinity
   beforeEach(() => {
@@ -139,6 +154,27 @@ describe('when storage is full', () => {
     expect(save(big)).toBe(true)
     expect(load().doc).toEqual(big)
     expect(listBackups().length).toBeLessThan(8)
+  })
+
+  it('a save with room to spare never reads the snapshots; only one that must make room does', () => {
+    let doc = seedDoc()
+    for (let i = 0; i < 4; i++) {
+      doc = addNode(doc, { parent: 1, title: `t${i}`, body: 'x'.repeat(2000) }).doc
+      snapshot(doc, true)
+    }
+    // What costs is parsing the snapshots (the quota stand-in above reads every key just to measure).
+    const raw = localStorage.getItem(BACKUP_KEY)!
+    const parses = vi.spyOn(JSON, 'parse')
+    const snapshotReads = () => parses.mock.calls.filter(([text]) => text === raw).length
+    expect(save(addNode(doc, { parent: 1, title: 'roomy' }).doc)).toBe(true)
+    expect(snapshotReads()).toBe(0)
+    // Out of room: now it reads them, drops the older half, and the board is saved.
+    quota = JSON.stringify(localStorage).length + 2000
+    const big = addNode(doc, { parent: 1, title: 'big', body: 'y'.repeat(6000) }).doc
+    expect(save(big)).toBe(true)
+    expect(snapshotReads()).toBeGreaterThan(0)
+    expect(load().doc).toEqual(big)
+    expect(listBackups().length).toBeLessThan(4)
   })
 
   it('never saves over an unreadable board it could not set aside', () => {

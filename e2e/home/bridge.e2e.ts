@@ -7,7 +7,10 @@ import type { Doc } from '../../src/model/types'
  * The PC helper's bridge under the new home: a REAL vault-agent on a free
  * port (e2e/helpers/agent.ts), the page at `/` with the bridge on. A helper
  * write lands as one undo step, and the home's own fields (`start`, `prompt`,
- * `by`) survive the round trip both ways. Ids: e2e/helpers/home.ts.
+ * `by`) survive the round trip both ways. The wire sheet's switch turns the
+ * bridge on; an outside copy's `restore mine` stays on the prompt line, its
+ * own mark, until it is answered; your own snapshot restore is no outside
+ * copy. Ids: e2e/helpers/home.ts. The token is the helper's, made at run time.
  */
 
 test.setTimeout(90_000)
@@ -72,4 +75,132 @@ test('a helper write lands at / as one undo step, and start, prompt and by survi
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(false)
   expect(kept(await pageNodes(page))).toEqual(KEPT)
+})
+
+/** The first test's init script: the board saved here as on the helper, the bridge as `bridge` says, and any snapshots. */
+async function init(page: Page, env: unknown, bridge: { enabled: boolean }, backups?: unknown) {
+  await page.addInitScript(
+    ({ url, token, local, enabled, snaps }) => {
+      if (sessionStorage.getItem('e2e:bridge-init')) return
+      sessionStorage.setItem('e2e:bridge-init', '1')
+      localStorage.clear()
+      localStorage.setItem('vault:doc', local)
+      localStorage.setItem('vault:test', '1')
+      localStorage.setItem('vault:bridge', JSON.stringify({ enabled, url, token }))
+      if (snaps) localStorage.setItem('vault:backups', snaps)
+    },
+    { url: agent.url, token: agent.token, local: JSON.stringify(env), enabled: bridge.enabled, snaps: backups === undefined ? null : JSON.stringify(backups) },
+  )
+}
+
+test('the switch in the wire sheet turns sync on; restore mine stays on the line until answered', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await init(page, env, { enabled: false })
+  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await expect.poll(() => page.evaluate(() => !!window.__vault)).toBe(true)
+
+  // w opens the sheet: the bridge is off, a token is saved, and the token itself is never shown.
+  const sheet = page.getByTestId('sheet')
+  await page.keyboard.press('w')
+  await expect(sheet).toHaveAttribute('data-sheet', 'wire')
+  await expect(sheet).toContainText('bridge off · local only')
+  await expect(sheet).toContainText('token saved')
+  await expect(sheet).not.toContainText(agent.token)
+  expect(await page.evaluate(() => document.body.innerText)).not.toContain(agent.token)
+  const toggle = page.getByRole('switch', { name: 'Sync with the PC helper' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect(toggle).toHaveText('off')
+
+  // The switch turns it on; the sheet follows the bridge to online.
+  await toggle.click()
+  await expect(sheet).toContainText(`bridge on · 127.0.0.1:${agent.port}`, { timeout: 20_000 })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(toggle).toHaveText('on')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  // The helper writes; its copy is taken, with restore mine on the line as its own mark.
+  const r = await agent.cli(['report', '4'], '## Report\n- [ ] agent line\n')
+  expect(r.code, r.stderr).toBe(0)
+  const offer = page.getByTestId('offer')
+  await expect(offer).toContainText(/took vault-agent's copy \(rev \d+\)/, { timeout: 20_000 })
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(true)
+
+  // The next message does not replace it.
+  await page.evaluate(() => window.__vault!.exec('pwd'))
+  await expect(page.getByTestId('say')).toHaveText('~')
+  await expect(offer.getByRole('button', { name: 'restore mine' })).toBeVisible()
+
+  // M answers it: yours is back, theirs is in snapshots, and the offer is gone.
+  await page.keyboard.press('Shift+M')
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line'), { timeout: 20_000 }).toBe(false)
+  await expect(page.getByTestId('say')).toHaveText(/^restored yours \(\d\d:\d\d\)\. theirs is in snapshots$/)
+  await expect(offer).toHaveCount(0)
+
+  // Off, then on again: the line never goes on saying the bridge is off while it syncs.
+  await page.evaluate(() => window.__vault!.exec('wire off'))
+  await expect(page.getByTestId('say')).toHaveText('bridge off · local only')
+  await page.evaluate(() => window.__vault!.exec('wire on'))
+  await expect(page.getByTestId('say')).not.toHaveText('bridge off · local only')
+  await expect(page.getByTestId('say')).toHaveText(`bridge on · 127.0.0.1:${agent.port}`, { timeout: 20_000 })
+})
+
+test('undoing the helper’s change offers redo on the line until answered; redo leaves no stale words', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await init(page, env, { enabled: true })
+  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await expect(page.getByTestId('say')).toContainText('bridge on', { timeout: 20_000 })
+  const r = await agent.cli(['report', '4'], '## Report\n- [ ] agent line\n')
+  expect(r.code, r.stderr).toBe(0)
+  const offer = page.getByTestId('offer')
+  await expect(offer.getByRole('button', { name: 'restore mine' })).toBeVisible({ timeout: 20_000 })
+
+  // Ctrl+Z steps back over the helper's change: the offer is now its redo.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(offer).toContainText("undid vault-agent's change")
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(false)
+
+  // The next message does not replace it.
+  await page.evaluate(() => window.__vault!.exec('pwd'))
+  await expect(page.getByTestId('say')).toHaveText('~')
+  const redo = offer.getByRole('button', { name: 'redo' })
+  await expect(redo).toBeVisible()
+
+  await redo.click()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(true)
+  await expect(offer).toHaveCount(0)
+
+  // Again, answered with nothing said since: the change is back, the offer gone, and its words not left behind.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(offer.getByRole('button', { name: 'redo' })).toBeVisible()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(false)
+  await offer.getByRole('button', { name: 'redo' }).click()
+  await expect.poll(async () => (await pageNodes(page)).some((n) => n.title === 'agent line')).toBe(true)
+  await expect(offer).toHaveCount(0)
+  await page.waitForTimeout(1500) // a contact after the redo must not bring them back either
+  await expect(page.getByTestId('say')).not.toContainText('undid')
+  await expect(offer).toHaveCount(0)
+})
+
+test('a snapshot restored while the helper syncs reaches it as one change; Ctrl+Z takes it back on both (Review Focus 5)', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  // An hour-old snapshot without PHONE APP (31); loading snapshots the board as it is, so that one is restore 2.
+  const old = board()
+  old.nodes = old.nodes.filter((n) => n.id !== 31)
+  await init(page, env, { enabled: true }, [{ at: Date.now() - 3_600_000, doc: old }])
+  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await expect(page.getByTestId('say')).toContainText('bridge on', { timeout: 20_000 })
+  await page.evaluate(() => window.__vault!.exec('restore 2'))
+  await expect.poll(() => fileNodes().some((n) => n.id === 31), { timeout: 20_000 }).toBe(false)
+  await expect(page.getByTestId('offer')).toHaveCount(0) // your own restore is not an outside copy
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => fileNodes().some((n) => n.id === 31), { timeout: 20_000 }).toBe(true)
+  expect((await pageNodes(page)).some((n) => n.id === 31)).toBe(true)
+  await expect(page.getByTestId('offer')).toHaveCount(0)
 })

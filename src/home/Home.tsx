@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { actionForKey, perform } from './actions'
-import { typed } from './keys'
+import { isClipText } from '../model/clip'
+import { actionForKey, fits, perform } from './actions'
+import { matches, typed } from './keys'
 import { Board } from './Board'
 import { Directory } from './Directory'
 import { Drawer } from './Drawer'
@@ -8,17 +9,18 @@ import { setHover } from './hover'
 import { Menu } from './Menu'
 import { Picker } from './Picker'
 import { Prompt } from './Prompt'
+import { SideSheet, sheetKey } from './Sheet'
 import { Spine } from './Spine'
 import { useVault, useVaultSession, VaultContext } from './useVault'
 
 /*
  * The frame: spine | directory | board, the prompt line across the foot, the
- * drawer over the right edge. Which side is open is `ui.face`; the swap is
- * CSS (home.css) on data-face.
+ * drawer (or the sheet, never both) over the right edge. Which side is open
+ * is `ui.face`; the swap is CSS (home.css) on data-face.
  */
 
-/** Actions whose direction comes from the key that was pressed. */
-const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove'])
+/** Actions whose direction comes from the key that was pressed (`put`: `p` after the row, `P` inside it). */
+const BY_KEY = new Set(['cursor-move', 'cursor-lane', 'reorder', 'shove', 'mark', 'put'])
 
 declare global {
   interface Window {
@@ -33,13 +35,20 @@ const typing = (el: EventTarget | null) =>
 /**
  * A focused link or button that is not a directory row's name or a board card:
  * Enter and Space are its own (follow the link, press the button), never the
- * cursor's.
+ * cursor's. A draft's name in inbox/ is no row: Enter and Space press it, as a
+ * click does, and the keys go to the draft, never to the cursor row.
  */
 const ownControl = (el: EventTarget | null) => {
   if (!(el instanceof Element)) return false
   const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
-  return control !== null && !control.matches('[data-part="name"], [data-card]')
+  return control !== null && (!control.matches('[data-part="name"], [data-card]') || control.closest('[data-testid^="draft-"]') !== null)
 }
+
+/** Text selected on the page (a description, the trail): Ctrl+C copies it, as the browser does, and never yanks over it. */
+const selecting = () => (window.getSelection()?.toString() ?? '') !== ''
+
+/** Focus is on the page itself (<body>, or the frame after a click on its ground), in no control. */
+const onPage = (el: EventTarget | null) => el === document.body || (el instanceof Element && el.matches('[data-testid="home"]'))
 
 /** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
 const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
@@ -62,15 +71,18 @@ function Frame() {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return
       const ctx = latest()
-      const palette = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
-      if (typing(e.target) && !palette) return
+      const def = actionForKey(e, ctx)
+      // A text field keeps its keys, all but the ones that work everywhere (focus `all`: Ctrl+K, Ctrl+S, Ctrl+O).
+      // A tick box (the report plan's) is no text field: Esc on it backs out like anywhere else; its other keys stay its own.
+      const tick = e.key === 'Escape' && e.target instanceof HTMLInputElement && e.target.type === 'checkbox'
+      if (typing(e.target) && def?.focus !== 'all' && !tick) return
       if (ctx.ui.confirm) {
-        // The one confirm: y deletes, n or Esc keeps; nothing else answers it.
-        const answer = e.key === 'y' ? 'y' : e.key === 'n' || e.key === 'Escape' ? 'n' : null
+        // The one confirm: a bare y deletes, a bare n or Esc keeps; nothing else answers it (Ctrl+Y is redo, never yes).
+        const answer = matches('y', e) ? 'y' : matches('n', e) || e.key === 'Escape' ? 'n' : null
         if (answer) {
           e.preventDefault()
           run('rm-r-folder', { id: ctx.ui.confirm.id, text: answer })
-        }
+        } else if (def?.focus === 'all') e.preventDefault() // it waits, and the browser's own (save, open) does not stand in for it
         return
       }
       if (e.key === 'Escape') {
@@ -78,14 +90,24 @@ function Frame() {
         send({ type: 'escape' })
         return
       }
+      // A sheet open and focus gone from it to the page: its list keys still walk it (and `x` closes it), never the board under it.
+      const box = ctx.ui.sheet && onPage(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey ? document.querySelector<HTMLElement>('[data-testid="sheet"]') : null
+      if (box && sheetKey(box, typed(e), () => send({ type: 'sheet', sheet: null }))) {
+        e.preventDefault()
+        return
+      }
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
-      const def = actionForKey(e, ctx)
       if (!def) return
+      // Ctrl+V is the browser's to do: the paste event it sends carries the text (below).
+      if (def.id === 'paste-tree') return
+      if (def.id === 'yank' && (e.ctrlKey || e.metaKey) && selecting()) return
       // A Tab that cannot indent (or outdent) here moves focus as usual, so the keys never trap it.
       if (e.key === 'Tab' && !perform(def.id, ctx).doc) return
       e.preventDefault()
-      if (BY_KEY.has(def.id)) run(def.id, { text: typed(e) })
+      // mark reads its key as ACTIONS.md writes it: `Shift+↓` and `Ctrl+A` are not their letter or arrow alone.
+      if (def.id === 'mark') run(def.id, { text: def.keys.find((k) => matches(k, e)) })
+      else if (BY_KEY.has(def.id)) run(def.id, { text: typed(e) })
       else run(def.id)
       // A row that moved in the directory takes focus with it; the browser drops focus from a moved element.
       if (inDirectory(e.target)) {
@@ -99,20 +121,51 @@ function Frame() {
     return () => window.removeEventListener('keydown', onKey)
   }, [latest, run, send])
 
-  // With the task card open, a press on a row or card outside it closes the card first, then does what it does: the keys follow the click.
+  /*
+   * Ctrl+V, wherever Ctrl+V's key works (never in a text field): your own yank
+   * back from the clipboard (as Windows gives it, `\r\n` and all) is a put
+   * after the cursor row, as `p`; any other
+   * text is read as a tree into inbox/. The text is only ever read into names.
+   */
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing(e.target) || typing(document.activeElement)) return
+      const ctx = latest()
+      if (!fits('any', ctx.ui)) return
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      e.preventDefault()
+      if (isClipText(ctx.ui.clip, text)) run('put', { text: 'p' })
+      else run('paste-tree', { text })
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [latest, run])
+
+  // With the task card or the sheet open, a press on a row or card outside it closes it first, then does what it does: the keys follow the click.
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const at = e.target instanceof Element ? e.target : null
-      if (latest().ui.open == null || !at || at.closest('[data-testid="drawer"]')) return
+      const { open, sheet } = latest().ui
+      if ((open == null && sheet == null) || !at || at.closest('[data-testid="drawer"], [data-testid="sheet"]')) return
       if (!at.closest('[data-testid^="row-"], [data-card]')) return
       // Blur first, so a field in the card saves what was typed as it would on any other click (a refused one writes nothing and frees the keys).
       const field = document.activeElement
-      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"]')) field.blur()
-      send({ type: 'open', id: null })
+      if (field instanceof HTMLElement && field.closest('[data-testid="drawer"], [data-testid="sheet"]')) field.blur()
+      send(open != null ? { type: 'open', id: null } : { type: 'sheet', sheet: null })
     }
     document.addEventListener('pointerdown', onDown, true)
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [latest, send])
+
+  /** The file `import` asked for: read as text and run through the registry; cleared, so the same file can be picked again. */
+  const onFile = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
+    if (!file) return
+    // A file the browser cannot read is refused like any other that is not a board.
+    const text = await file.text().catch(() => '')
+    input.value = ''
+    run('import-file', { text, name: file.name })
+  }
 
   useEffect(() => {
     try {
@@ -137,8 +190,10 @@ function Frame() {
         <Prompt />
       </div>
       <Drawer />
+      <SideSheet />
       <Menu />
       <Picker />
+      <input type="file" hidden data-testid="import-file" accept=".json,application/json,text/plain" onChange={(e) => void onFile(e.currentTarget)} />
     </div>
   )
 }

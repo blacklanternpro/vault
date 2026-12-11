@@ -24,14 +24,14 @@ If you need a string that isn't here, write it by these rules and add its row in
 | Place | What goes there | Face |
 | --- | --- | --- |
 | prompt line | at its right end: the last thing that happened; shell output; exit code; what Enter will do | mono, white on the line; exit code quiet |
-| row | inline marks and columns (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
-| lane head / rail slot | counts (`4 of 3`, `today 3`) | mono |
+| row | inline marks and meta (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
+| lane head / rail slot | counts (`4/3`, `today 3`) | the board's sans on the board; mono elsewhere |
 | notice | sticky, data-related, needs an answer (`not saved…`, `restore mine`) | sans, ink |
-| sheet | `?`, `man`, weekly review, snapshots | heading mono, body sans |
+| sheet | settings, snapshots, wire, time, review, report, and man | heading mono, body sans |
 | confirm | the one question (`rm -r`) | mono |
-| menu | `vault.json · 184 KB`, labels | sans; values mono |
+| menu | labels, each with its first key | mono |
 
-The prompt line keeps one message at a time; a newer one replaces it. A message carrying `undo` stays until the next action or 8 s, whichever is later *(call: G4)*. A notice about data stays until answered.
+The prompt line keeps one message at a time; a newer one replaces it. A message carrying `undo` stays until the next action or 8 s, whichever is later *(call: G4)*. A notice about data stays until answered; at the home it is the offer mark on the prompt line.
 
 ---
 
@@ -41,11 +41,16 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- |
 | empty | `_` | an empty lane, folder count, Tonight slot, search with nothing | lane, row, slot |
 | deleted | `gone. undo` | a task, subtask, empty folder, note, draft or batch is deleted | prompt line, after the echo |
-| overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | `ls -l` due column, card meta |
-| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4 of 3` in red | prompt line |
+| overdue | `3d late` | due date passed, not done (`1d late`, `12d late`) | row meta, card meta |
+| active-full | `no. finish something.` | a card goes into ACTIVE past the cap; the head shows `4/3` in red | prompt line |
 | unknown-command | `not a thing.` | the shell or palette gets a verb it doesn't know | prompt line, prompt output |
-| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside) | the one confirm; answers `y` `n` |
+| rm-r | `this takes 14 things with it. sure?` | `rm -r` / Delete on a folder with things in it (14 = every row inside); with rows marked and a non-empty folder among them, every row that goes besides the marked top rows (one marked folder reads as the same delete unmarked) | the one confirm; answers `y` `n` |
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
+| report-head | `report · NETWORK MAP` | the report sheet's title: the task it is for | sheet heading |
+| report-rows | `tick wireframes` · `add QA pass` · `add QA pass, done` · `left off: nav labels half done` | the plan, one row per change, every row ticked to start | report sheet checklist |
+| report-asides | `already there: a · b` · `not applied: a · b` | report lines the task already has; every other line of the text, which is never run | report sheet, quiet |
+| report-apply | `apply 3` (`apply` when none is ticked) | the count of ticked rows; one undo step | report sheet button |
+| report-placeholder | `## Report` / `- [x] subtask you finished` / `- [ ] something new` / `Left off: where you got to` | the empty report field | report sheet field |
 | rot | `left to rot since 2 Oct` | a row untouched for four weeks | row, card meta, review |
 
 `not a thing.` is only for an unknown verb. It is never used for a bad file, a bad paste or anything about data.
@@ -60,17 +65,24 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| saved | `saved 21:14` | after every save to this browser | at /classic/ until slice 2; then the prompt line's right end | `saved · 2s ago` (`Saved.tsx`) |
-| saving | `saving` | a write is in flight longer than 300 ms | at /classic/ until slice 2; then the prompt line's right end | — |
+| saved | `saved 21:14` | after every save to this browser | the prompt line's right end (not built yet) | `saved · 2s ago` (`Saved.tsx`) |
+| saving | `saving` | a write is in flight longer than 300 ms | the prompt line's right end (not built yet) | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
-| size | `vault.json · 184 KB` | always | at /classic/ until slice 2 (its ⋯ menu) | — |
+| size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
+| snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
+| wire-switch-state | `on` · `off` | always | the settings sheet, beside wire; the wire sheet's switch, drawn | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
-| done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the done chute; the tucked board's done slot | `done today` (proto) |
+| done-today | `done today 3` | always (`_` at zero is wrong here: show `0`) | the tucked board's done slot; on the open board the done stack shows it as its `Today` group, and says it for a screen reader | `done today` (proto) |
 | done-all | `112 all time` | board arrangement | under the chute | `N all time` (proto) |
-| cap | `2 of 3` · `4 of 3` (red) | ACTIVE head and rail slot | lane head, rail | — |
-| free | `free` | an open ACTIVE slot (fewer than three) | ACTIVE head, under the cards | — |
+| cap | `2/3` · `4/3` (red) | ACTIVE head and rail slot | lane head, rail | `2 of 3` (until 11 Dec) |
+| free | `one slot free` · `2 slots free` · `3 slots free` (open board, one dashed slot) · `free` (tucked board, a slot each) | an open ACTIVE slot (fewer than three) | under ACTIVE's cards | `free` a slot (until 11 Dec) |
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
 | loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
+| card-progress | `2 of 5` · `no subtasks` | a card on the open board says its subtasks in words, bold, under its name; the seam under them draws the same thing, a segment a subtask | card | `2/5` in the card's foot (until 11 Dec; the tucked slim card still says `2/5`) |
+| card-by | `claude` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `← claude` in blue (until 11 Dec; the directory and the task card keep `← claude`) |
+| done-none | `nothing yet this week` | the done stack with no card finished since Monday | board, the done column | — |
+| done-receipt | `finished` `Fri 09:40` · `due` `12 dec, 2d early` (`on time`, `1d late` in red; `no date`) · `clocked` `2h 40m` (`nothing`) · `subtasks` `4 of 4 ticked` (`none`) · the button `send back to pending` | the task card of a done card opens on it | task card, top | — |
+| rm-rows | `this deletes 8 rows. sure?` | Delete with rows marked and a non-empty folder among them: 8 is every row that goes, the marked ones too (one marked folder alone asks as `rm-r` does) | the one confirm; answers `y` `n` | `this takes N things with it. sure?` for marked rows (until 11 Dec) |
 | inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
 | tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | prompt line, right edge, quiet *(call: G4)* | — |
@@ -82,7 +94,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- | --- |
 | delete | `rm SITE REDESIGN · gone. undo` | delete one row | prompt line | `Deleted “SITE REDESIGN” and 4 inside` + Undo |
 | delete-inside | `rm -r SITE REDESIGN (+4) · gone. undo` | a task with subtasks | prompt line | same |
-| delete-batch | `rm 6 rows · gone. undo` | marked rows or a pipe | prompt line | — |
+| delete-batch | `rm 6 rows · gone. undo` | marked rows | prompt line | — |
+| delete-clock | `rm SITE REDESIGN · clock off · gone. undo` (`rm -r SITE REDESIGN (+4) · …`, `rm 6 rows · …` the same way) | a delete that takes the running clock's task, or its folder: the time is booked to the task first and the clock stops; undo brings the task back with its time | prompt line | — |
 | note-delete | `rm note · gone. undo` | a line in `inbox/` | prompt line | `Note removed` + Undo |
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
@@ -112,9 +125,10 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | tonight | `→ tonight 2/3` · `off tonight 1/3` | put on / taken off Tonight | prompt line | — |
 | tonight-full | `tonight holds three. drop one first.` | a fourth onto Tonight (a hard limit, unlike ACTIVE) | prompt line | `Tonight holds three. Finish or drop one first.` |
 | filter-cleared | `cleared p:homepage to show it` | a new row would be hidden by a filter | prompt line | `Cleared the project filter so you can see the new task` |
-| batch | `grep hero | done · 4 rows · undo` | a pipe or batch ran | prompt line | — |
-| yank | `yanked 5 rows` | `y` | prompt line | — |
-| put | `put 5 rows → r1i/` | `p` / `P` | prompt line | — |
+| batch | `r&d · 4 rows · undo` | an action ran on marked rows (one row changed: that row's own words) | prompt line | — |
+| yank | `yanked 1 row` · `yanked 5 rows` | `y` / `Ctrl+C` / right-click → copy / `yank PATH` (on a marked row: the marked rows, a row inside a marked one counted once) | prompt line | — |
+| put | `put 1 row → r1i/` · `put 5 rows → r1i/` | `p` / `P` / right-click → paste here / `put DEST/`: the top rows put, and the folder or row they went into (`~` for the top) | prompt line | — |
+| nothing-yanked | `nothing yanked.` | `put DEST/` before anything was yanked (`p` and paste here wait for a yank) | prompt line, prompt line hint | — |
 | ulimit | `ulimit active 3` · `ulimit active 0 · no cap` | `ulimit` | prompt line | — |
 | theme | `night.` · `day.` · `theme follows the system` | `I` / `theme` | prompt line | — |
 
@@ -125,8 +139,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | unknown | `frob: not a thing.` | unknown verb | prompt output | `unknown command "frob"; try help` |
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
-| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` | a loose name (`mv na a`) matches several cards | prompt output | — |
-| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing) | prompt line | — |
+| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several drafts' names | prompt output | — |
+| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
 | no-link | `figma: no such link` · `rep: which one? repo, report` | `unlink` with a word that matches no link, or several | prompt line, prompt output | — |
@@ -137,8 +151,11 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | not-a-row | `homepage/ is a project; due takes a task or subtask` · `wireframes is a line inside a task; tonight takes a task` | a verb given the wrong kind of row (`cowork` too) | prompt output | — |
 | not-siblings | `NAV LABELS cannot go above itself` · `NAV LABELS and HERO are not siblings. mv it there first` · `NAV LABELS is already above HERO` | `mv --above` that can't or needn't | prompt output | — |
 | lane-end | `nothing after DONE` · `nothing before PENDING` · `OLD PAGE is dusted; give st a lane` | `st PATH next` / `prev` past the ends | prompt output | — |
-| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` | a home verb with missing arguments | prompt output | — |
+| top | `that is the top; give a row to mark` · `that is the top; give a row to yank` · `that is the top; give a folder or row to put into` · `that is the top; give something to move` · `that is the top; give a task or subtask` | a path that names the top (`~`, `/`) where a verb wants a row (`mark`, `yank`, `put`, `mv`, `done`, `rm`, `rename`, `open`…) | prompt output | — |
+| usage-home | `due path DATE — or due path - to clear` · `link path URL [LABEL]` · `prompt path "TEXT" — or prompt path to copy it` · `restore N — or restore mine` · `mark path` · `yank path` · `put dest/` · `clock path — or clock stop` | a home verb with missing arguments (`put` with more than one destination too) | prompt output | — |
+| no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` · `paste takes no words` | a home verb that takes nothing (`export` but `export --tree PATH`, `import`, `settings`, `snapshots`, `paste`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
+| marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
 | preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
@@ -153,7 +170,6 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | bad-lane | `which lane? pending, rnd, active, done, dusted` · `which lane? done, dusted` | `st` with no or bad lane; `mv PATH d` (a prefix of two lanes that names no row) | prompt output | same |
 | create-row | `+ touch r1i/NETWORK MAP` | palette words match nothing | palette's only row | — |
 | search-count | `4 rows` | palette words match | palette, right | `N tasks` |
-| pipe-empty | `grep zz | done · 0 rows. nothing changed` | a pipe source matched nothing | prompt line | — |
 | man | see §5 | `man VERB`, `?` | sheet | `Keyboard shortcuts` sheet |
 
 ### 3.4 Arrivals: pushes, drafts, inbox, receipts
@@ -168,12 +184,16 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
 | drop-proposal | `dropped. undo` | `n` on a proposal | prompt line |
 | take-all | `took 5 proposals` | `take all` | prompt line |
-| pasted | `pasted a tree → inbox/ · 9 lines` | Ctrl+V of a tree, or the paste panel | prompt line |
+| pasted | `pasted a tree → inbox/ · 9 lines` · `pasted a tree → inbox/ · 1 line` | Ctrl+V of a tree (not your own yank, which is a put), `paste` on the prompt line, right-click → paste a tree: the lines the draft holds | prompt line |
+| pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
+| no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
 | draft-pushed | `← claude pushed a draft → inbox/ · 9 lines` | `vault_push` to an unknown place, or a paste from a chat | prompt line |
-| filed | `filed 9 rows → r1i/ · undo` | a draft dragged or `m`'d onto a folder | prompt line |
-| draft-dropped | `draft dropped. undo` | `x` / discard on a draft | prompt line |
+| filed | `filed 9 rows → r1i/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
+| draft-dropped | `draft dropped. undo` | `x` / discard on a draft, `rm inbox/NAME` | prompt line |
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
-| draft-meta | `3 tasks · 9 lines · drag onto a folder` | a draft's head row | `inbox/` |
+| draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
+| draft-more | `… 492 more` | under a draft's head, after its first eight lines | `inbox/` |
+| untitled | `untitled` | the name of a pasted tree with no one top line `name/` holding the rest: its head `untitled/`, the filing picker's `+ new folder untitled/`, and the folder it becomes there | `inbox/`, the filing picker, the directory |
 | report-applied | `report: 2 ticked, 1 added · undo` | a report applied | prompt line (keeps `report.ts` summary) |
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
 
@@ -183,18 +203,25 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line | `Agent bridge connected` |
-| bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line | `Agent bridge isn't answering; working locally` |
+| bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line; the wire sheet's state line | `Agent bridge connected` |
+| bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line; the wire sheet's state line | `Agent bridge isn't answering; working locally` |
+| bridge-off | `bridge off · local only` | the bridge is switched off (`wire off`, the switch) | prompt line; the wire sheet's state line | — |
+| bridge-connecting | `bridge connecting · localhost:7331` | switched on, not answered yet | the prompt line (`wire on`, the switch; brought up to date once the bridge answers or doesn't); the wire sheet's state line; `wire status` | — |
+| token-state | `token saved` · `no token. run vault-agent token (or serve) for the link` | whether a token is saved, never the token | the wire sheet, under the state line; `wire status` | — |
+| wire-status | `bridge on · localhost:7331 · token saved` (the state line, then the token line) | `wire status` | prompt line | — |
+| usage-wire | `wire on — or wire off, wire status` | `wire` with words it does not take | prompt output | — |
+| nothing-to-restore | `nothing to restore.` | `restore mine` or `M` with no `restore mine` standing on the prompt line | prompt line | — |
 | token-saved | `bridge token saved` · `bridge token saved. turn the bridge on in the menu to connect` | the app read `#bridge-token=` from the link | prompt line | — |
 | token-missing | `bridge refused: no token. run vault-agent token (or serve) for the link` | 401 with no stored token | notice | — |
 | token-wrong | `bridge refused: wrong token. run vault-agent token (or serve) for the link` | 401 with a stored token | notice | — |
+| agent-old | `bridge refused: vault-agent is older than this page. restart it from the latest code` | `/health` names an older board format, or none | notice | — |
 | token-server | `missing or wrong bridge token. Run vault-agent token on this PC and open the link it prints …` | the helper's own 401 body (for scripts and curl, not the app) | HTTP response | — |
-| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice | `An agent changed the board first; took their version` |
-| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice | — |
-| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice | — |
-| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice | — |
+| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
+| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
 | restored-mine | `restored yours (21:12). theirs is in snapshots` | `restore mine` | prompt line | — |
-| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice | — |
+| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
 | stale-refused | `write refused: rev 41 is newer. merging` | a 409 from a versioned write | prompt line, transient | — |
 
 The app strings say `token (or serve)` because both `vault-agent token` and `vault-agent serve` print the link that hands the app its token. *(The app's current text names only `serve`; G1/G3 should align it to the strings above.)*
@@ -217,22 +244,26 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | save-failed | `not saved: this browser refused the write. export now` | `localStorage` write failed | notice, sticky | `VAULT couldn't save your last change to this browser.` |
 | unreadable | `the saved board couldn't be read. set aside as vault:unreadable:…; loaded the 21:04 snapshot` | load found a broken save | notice, sticky | — |
 | held-save | `not saving: the saved board couldn't be read or set aside. export first` · `save over it` | the unreadable save could not be set aside (storage full), so saving waits for a yes | the prompt line, left of the hint: its own mark, late-red, that no other message replaces, until `save over it` | — |
-| exported | `wrote vault-2026-11-18.json · 184 KB` | export | prompt line | `Exported vault-….json` |
+| exported | `wrote vault-2026-11-18-2114.json · 184 KB` | export | prompt line | `Exported vault-….json` |
 | imported | `read board.json · 212 rows · undo puts yours back` | import | prompt line | `Imported N items from file` |
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | prompt line | `Restored the snapshot from …` |
 | snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
-| tree-copied | `copied the tree · 42 lines` | `export --tree` / `E` | prompt line | — |
+| snapshot-row | `2  21:04 14 Nov · 212 rows` (two spaces after the place, drawn as two non-breaking spaces) | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
+| no-snapshot | `no snapshot 9. snapshots lists them` · `no snapshot 21:04 14 Nov. snapshots lists them` | `restore N` past the list, or `0`; a sheet row whose snapshot has since gone | prompt line | — |
+| tree-copied | `copied the tree · 42 lines` · `copied the tree · 1 line` | `export --tree [PATH]` / `E` / right-click a folder or task → copy as tree | prompt line | — |
 | brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | prompt line | `Brief copied (24 lines)` |
 | cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | prompt line | — |
 | prompt-copied | `prompt copied.` | `Y` / drawer PROMPT → copy / `prompt PATH` | prompt line | — |
 | no-prompt | `no prompt yet.` | copying a prompt that was never saved | prompt line | — |
 | brief-written | `wrote site-redesign-brief.md` | brief download | prompt line | `Downloaded …` |
 | no-clipboard | `no clipboard access. download .md instead` | clipboard refused | prompt line | `Couldn't reach the clipboard` |
-| not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt or the Cowork text the clipboard refused (Cowork still opens) | prompt line | — |
-| clock-on | `clock on SITE REDESIGN` | session start | prompt line | `Session started on X` |
-| clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop | prompt line | `1h 02m logged to X` |
-| clock-running | `SITE REDESIGN · 0:42:10` | while a session runs | at /classic/ until slice 2; then the prompt line's right end | `Session on X, …` |
+| not-copied | `not copied: this browser refused the clipboard.` | the home: a brief, a prompt, the Cowork text or a yank's tree text the clipboard refused (Cowork still opens; the yanked rows are still held for `p`) | prompt line | — |
+| clock-on | `clock on SITE REDESIGN` | session start (`s`, `clock PATH`, the task card's `start clock`); started on another task while one runs, that one is booked first | prompt line | `Session started on X` |
+| clock-off | `+1h 02m → SITE REDESIGN · undo` | session stop, the time booked to the task's `spent` | prompt line | `1h 02m logged to X` |
+| clock-short | `clock off` | a stop under half a second, or on a task that has gone: nothing booked | prompt line | `Session stopped` |
+| clock-none | `no clock running.` | `clock stop` with no clock running | prompt line, prompt line hint | — |
+| clock-running | `0:42:10` beside a dot (6px, active green) | while a session runs | the running task's row and card | `Session on X, …` |
 
 ### 3.7 Review, rot, notices
 
@@ -240,11 +271,15 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | --- | --- | --- | --- | --- |
 | review-offer | `sunday. review the week? open` | first open on a Sunday | prompt line | `Sunday. Weekly review?` + Open |
 | review-sections | `DONE THIS WEEK` · `STUCK` · `DUE NEXT 7 DAYS` · `ROTTING` | review sheet | plaques | `Done this week` · `Stuck` · `Due next 7 days` |
+| time-head | `time · dec 2026` | the timesheet sheet's title: the month it shows, lower-case | sheet heading | `Time this month` |
+| time-cols | `folder` · `this month` · `hours` · `all time` · `total` | the timesheet's column heads and its foot row; a folder with none in the month reads `—`, an empty month `_` | sheet table | `Project` · `This month` · `Hours` · `All time` · `Total` |
+| not-a-month | `not a month. try nov, 2026-11` | `time` with a word that is no month (`time 13`) | prompt line | — |
+| review-dust | `dust` (name `Dust NAV RESTRUCTURE`) | a stuck or rotting line in the review sheet: puts the task in `.dusted/` | sheet row, quiet | `→ DUSTED` |
 | since | `since 14 Nov: 4 moved, 2 done · show` | first open after a gap | prompt line | `Since last time (3 days): …` |
-| grey | `untouched 15d` | two weeks (tooltip only) | row hover | `Untouched for 15 days` |
+| grey | `untouched 15d` | two weeks (tooltip only) | row hover, review, stuck lines | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
-| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | due column, card chip | `Fri 7 Nov` / `11.20` |
+| late-today | `today` · `tmrw` · `fri` · `21 nov` · `21 nov 2027` | due words, one function for both sides (`dueWord`, `src/model/dates.ts`): a weekday 2–6 days out, else day and month lower-case, with the year when it is not this one (never MM.DD). The directory prefixes `!` (`!fri`); a late one is `overdue` | row meta, card chip | `Fri 7 Nov` / `11.20` |
 
 ---
 
@@ -253,7 +288,6 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | Thing | Label | Was |
 | --- | --- | --- |
 | the swap | no label and no toggle: click the tucked side, or `v` (`pivot` on the prompt line) | `tree ⇄ board` (proto) |
-| columns | `ls -l` | `ls -l` |
 | show dust | `ls -a` | `ls -a` |
 | paste | `paste a tree` | `paste a tree` |
 | new folder ghost | `+ new folder` | `new project` |
@@ -265,7 +299,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| slice-2 verbs | lower-case: `export`, `import`, `snapshots`, `review`, `night`, `wire`; at /classic/'s ⋯ menu until slice 2, then on the prompt line (`man` is `?` in the spine) | `Export to file…`, `Night mode`, `Local agent bridge`, … |
+| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
@@ -275,11 +309,13 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | --- | --- | --- |
 | spine (the nav) | `Main` | same |
 | spine: the `_` mark | `Go to the top of the vault` | same |
+| spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox` | same |
+| spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
+| spine: settings (the cog, icon only) | `Settings` | same |
 | spine: old board (link to `/classic/`) | `Open the old board` | same |
 | tucked directory's ground | `Open the directory` | same |
 | tucked board's ground | `Open the board` | same |
@@ -293,11 +329,18 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
+| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
+| the sheet's close | drawn `x`; name `Close the sheet` | same |
+| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`, `time`, `review`), each once its action is in | same |
+| a sheet with an empty list | `_` | same |
+| the wire sheet | drawn title `wire` (mono); the state line (§3.5 `bridge-off` …), the token line (`token-state`: whether one is saved, never the token), and one switch: drawn `on` · `off`, name `Sync with the PC helper` (a switch; `aria-checked` carries the state) | same |
+| the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |
 | right-click menu rows | the ACTIONS.md verb column (`rename`, `delete`, `move` …), the first key on the right | same |
 | move picker | `Move to` (the list too) | same |
-| move picker input | `Move NAV RESTRUCTURE to` (the real title) | same |
-| move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono) | same |
-| move picker places | `r1i/` · `r1i/NETWORK MAP/`; none left: `_` | same |
+| move picker input | `Move NAV RESTRUCTURE to` (the real title); filing a draft, `Move site to` (the draft's name) | same |
+| move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono); filing a draft, `mv inbox/site/ →` | same |
+| move picker places | `r1i/` · `r1i/NETWORK MAP/`; filing a draft, `+ new folder site/` then the folders; none left: `_` | same |
 | `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
 | held-save notice action | `save over it` (a bare word) | same |
 | delete confirm | `this takes 14 things with it. sure?` (the real count) | same |
@@ -321,17 +364,18 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | due on a row | `!fri` · `!19 dec` (the `late-today` word after `!`); late: `2d late` in red | — | directory row meta |
 | waiting on a row | `waits till fri` (the `late-today` word) | — | directory row meta |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
+| a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Rename` · `New row` · `New folder name` | directory, typed in place |
-| lane heads | `pending` · `r&d` · `active` · `done` | — | board lane head, tucked pile head |
+| lane heads | `Pending` · `R&D` · `Active` · `Done` (title case: the board is set, not typed) | — | board lane head, tucked pile head |
 | lane foot | `_` | `New task in pending` · `New task in r&d` · `New task in active` (the field has the same name) | board, foot of a lane |
-| folder group | `r1i/` | — | board, above a folder's cards in a lane (not while focused on one folder) |
-| done chute | `done today 3` (`done-today`) | — | board, the chute |
-| done slot (tucked) | **`done`** `today 3` | — | tucked board, foot |
+| folder on a card | `r1i`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
+| done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`estate-os`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, estate-os, done today 9:40` | board, the done column |
+| done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |
 | loose card | `r1i/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
-| a free ACTIVE slot | `free` | — | board, active lane and the tucked pile |
+| a free ACTIVE slot | `one slot free` · `2 slots free` (open board) · `free` (tucked) | — | board, active lane and the tucked pile |
 | empty pile | `_` | — | tucked board |
 
 ### 4.3 The task card: drawn words and names
@@ -358,7 +402,7 @@ The card reads like a printed sheet: section labels are lower-case mono in quiet
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
 | add a link | `+` | `Add a link`; the field: `New link` | links, foot |
 | the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
-| buttons | `open in cowork` (the one dark control) · `copy as brief` | same | handoff |
+| buttons | `open in cowork` (the one dark control) · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report` | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |
 | no trail | `_` | — | trail |
@@ -386,7 +430,7 @@ KEYS
 
 EXAMPLES
     mv r1i/net hero/
-    grep hero | mv dusted
+    mv nav a
 
 SEE ALSO
     rm, st, ls

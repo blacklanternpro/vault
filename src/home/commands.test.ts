@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { doneToday } from '../model/board'
+import { clipOf } from '../model/clip'
 import { NOT_A_DATE } from '../model/dates'
 import { byId, childrenOf, sanitizeDoc, updateNode } from '../model/doc'
+import { addDraft, parseTree } from '../model/draft'
 import { readLine } from '../model/prompt'
 import { runShell } from '../model/shell'
 import { seedDoc } from '../model/seed'
+import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
 import { perform, type Ctx, type Outcome } from './actions'
 import { NO_CHANGE, performCall, previewCall } from './commands'
@@ -211,5 +214,153 @@ describe('the hint says what Enter will', () => {
     let doc = seedDoc()
     for (const p of ['nav', 'site', 'tech']) doc = cmd(`tonight ${p}`, doc).doc!
     expect(hint('tonight market', doc)).toEqual({ kind: 'command', ok: false, hint: 'tonight holds three. drop one first.' })
+  })
+})
+
+describe('a line that names no row runs its registry action', () => {
+  const hint = (line: string, doc: Doc = seedDoc()) => {
+    const c = ctx(doc)
+    return readLine(line, { doc, cwd: null, now: NOW, home: true, preview: (call) => previewCall(call, c) })
+  }
+  it('a call that only asks for something is not "nothing changed."', () => {
+    expect(performCall({ verb: 'do', action: 'import-file' }, ctx())).toEqual({ pick: 'import' })
+    expect(performCall({ verb: 'do', action: 'settings' }, ctx())).toEqual({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] })
+    const out = performCall({ verb: 'do', action: 'export-file' }, ctx())
+    expect(out.file!.name).toBe('vault-2026-12-10-2100.json')
+    expect(out.say).toMatchObject({ code: 0 })
+  })
+  it('the shell line and the call agree', () => {
+    for (const [line, action] of [['export', 'export-file'], ['import', 'import-file'], ['settings', 'settings']]) {
+      expect(runShell(line, { doc: seedDoc(), cwd: null, now: NOW, home: true }).call, line).toEqual({ verb: 'do', action })
+    }
+  })
+  it('the hint: the registry’s words, or the line when it has none', () => {
+    expect(previewCall({ verb: 'do', action: 'import-file' }, ctx())).toEqual({ ok: true, text: '' })
+    expect(hint('import')).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    expect(hint('settings')).toEqual({ kind: 'command', ok: true, hint: '⏎ settings' })
+    expect(hint('export')).toMatchObject({ kind: 'command', ok: true })
+    const said = hint('export')
+    expect(said.kind === 'command' && said.hint).toMatch(/^⏎ wrote vault-2026-12-10-2100\.json · \d+ KB$/)
+  })
+  it('a search that starts with one of them stays a search: words after the verb are refused, so the line filters', () => {
+    const doc = updateNode(seedDoc(), 8, { title: 'import contacts' })
+    expect(hint('import contacts', doc)).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(hint(':import contacts', doc)).toEqual({ kind: 'command', ok: false, hint: 'import takes no words' })
+    expect(hint(':import', doc)).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+  })
+  it('wire on and restore mine ask for something (the switch, the offer): not "nothing changed."', () => {
+    const wired: Ctx = { ...ctx(), wire: { on: false, status: 'off', url: 'http://localhost:7331', token: false } }
+    expect(performCall({ verb: 'do', action: 'wire', text: 'on' }, wired)).toEqual({ wire: 'on', say: { text: 'bridge connecting · localhost:7331', code: 0 } })
+    const offer = { text: "took vault-agent's copy (rev 41)", code: 0 as const, act: { label: 'restore mine', run: () => {} } }
+    expect(performCall({ verb: 'do', action: 'restore-mine' }, { ...ctx(), ui: { ...INITIAL_UI, offer } })).toEqual({ offer: 'take' })
+    expect(performCall({ verb: 'do', action: 'restore-mine' }, ctx())).toEqual({ say: { text: 'nothing to restore.', code: 1 } })
+  })
+  it('a search for wireframes stays a search; wire sideways is refused into the filter', () => {
+    const doc = updateNode(seedDoc(), 8, { title: 'wire sideways' })
+    expect(hint('wire sideways', doc)).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
+    expect(hint(':wire sideways', doc)).toEqual({ kind: 'command', ok: false, hint: 'wire on — or wire off, wire status' })
+    expect(hint('restore mine')).toEqual({ kind: 'command', ok: false, hint: 'nothing to restore.' })
+  })
+})
+
+describe('a command that names a marked row acts on every marked row', () => {
+  const marked = (marks: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, marks } })
+  const call = (line: string, c: Ctx) => {
+    const r = runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true })
+    return performCall(r.call!, c)
+  }
+  it('done PATH on a marked row: every marked row, one doc, `done · N rows`', () => {
+    const out = call('done nav', marked([8, 10]))
+    expect([8, 10].map((id) => byId(out.doc!, id)?.status)).toEqual(['done', 'done'])
+    expect(out.say).toEqual({ text: 'done · 2 rows', code: 0 })
+    expect(out.ui).toContainEqual({ type: 'marks', ids: [] })
+    expect(previewCall(runShell('done nav', { doc: seedDoc(), cwd: null, home: true }).call!, marked([8, 10]))).toEqual({ ok: true, text: 'done · 2 rows' })
+  })
+  it('the named row already done still takes the rest; a row that is not marked acts alone', () => {
+    const done = updateNode(seedDoc(), 8, {})
+    const d = perform('set-done', ctx(done), { id: 8 }).doc!
+    expect(byId(call('done nav', marked([8, 10], d)).doc!, 10)?.status).toBe('done')
+    const alone = call('done homepage/site', marked([8, 10]))
+    expect([2, 8, 10].map((id) => byId(alone.doc!, id)?.status)).toEqual(['done', 'pending', 'pending'])
+  })
+  it('undone never batches; rm on a marked row asks as a delete does', () => {
+    const d = perform('set-done', ctx(), { id: 8 }).doc!
+    const out = call('undone nav', marked([8, 16], d))
+    expect([8, 16].map((id) => byId(out.doc!, id)?.status)).toEqual(['pending', 'done'])
+    // The rows that go with the marked top rows: homepage's 7 (NAV RESTRUCTURE is one of them), as `x` on homepage asks.
+    expect(call('rm nav', marked([8, 1]))).toEqual({ ui: [{ type: 'confirm', confirm: { id: 1, count: 7 } }] })
+    const both = call('rm nav', marked([8, 10]))
+    expect(both.say).toEqual({ text: 'rm 2 rows · gone. undo', code: 0 })
+  })
+  it('mark PATH marks or unmarks and brings the cursor to the row; it changes nothing else, and never says `nothing changed.`', () => {
+    const on = call('mark nav', marked([]))
+    expect(on.ui![0]).toEqual({ type: 'marks', ids: [8] })
+    expect(on.doc).toBeUndefined()
+    expect(on.say).toBeUndefined()
+    expect(call('mark nav', marked([10, 8])).ui![0]).toEqual({ type: 'marks', ids: [10] })
+  })
+  it('yank PATH on a marked row yanks every marked row', () => {
+    expect(call('yank nav', marked([8, 13])).say).toEqual({ text: 'yanked 2 rows', code: 0 })
+    expect(call('yank nav', marked([10, 13])).say).toEqual({ text: 'yanked 1 row', code: 0 })
+  })
+})
+
+describe('yank and put on the prompt line', () => {
+  const held = (ids: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, clip: clipOf(doc, ids) } })
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  it('yank PATH yanks as y does; put DEST/ lands the copies inside DEST, last, as P does', () => {
+    expect(call('yank homepage/site', ctx())).toEqual(perform('yank', ctx(), { id: 2 }))
+    const out = call('put brand/', held([8]))
+    expect(childrenOf(out.doc!, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'NAV RESTRUCTURE'])
+    expect(out.say).toEqual({ text: 'put 1 row → brand/', code: 0 })
+  })
+  it('with nothing yanked, put is refused, and the hint says so before Enter', () => {
+    expect(call('put brand/', ctx())).toEqual({ say: { text: 'nothing yanked.', code: 1 } })
+    const read = (c: Ctx) => readLine('put brand/', { doc: c.doc, cwd: null, home: true, preview: (k) => previewCall(k, c) })
+    expect(read(ctx())).toEqual({ kind: 'command', ok: false, hint: 'nothing yanked.' })
+    expect(read(held([8]))).toEqual({ kind: 'command', ok: true, hint: '⏎ put 1 row → brand/' })
+  })
+})
+
+describe('paste, drafts and export --tree on the prompt line', () => {
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: NOW, home: true }).call!, c)
+  it('paste asks for the clipboard: not "nothing changed.", and the hint is the line', () => {
+    expect(call('paste', ctx())).toEqual({ paste: true })
+    expect(readLine('paste', { doc: seedDoc(), cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, ctx()) })).toEqual({ kind: 'command', ok: true, hint: '⏎ paste' })
+  })
+  it('mv inbox/NAME DEST/ files the draft as m does; rm inbox/NAME drops it as x does', () => {
+    const filed = call('mv inbox/site brand/', ctx(d.doc))
+    expect(filed).toEqual(perform('file-draft', ctx(d.doc), { text: d.id, parent: 9 }))
+    expect(filed.say!.text).toBe('filed 2 rows → brand/ · undo')
+    expect(call('rm inbox/site', ctx(d.doc))).toEqual(perform('discard-draft', ctx(d.doc), { text: d.id }))
+  })
+  it('export --tree copies the row as a tree; with no path, the working folder, or the whole board at ~', () => {
+    expect(call('export --tree brand', ctx()).copy).toBe(treeText(seedDoc(), 9))
+    expect(call('export --tree', ctx(seedDoc(), 12)).copy).toBe(treeText(seedDoc(), 12))
+    expect(call('export --tree', { ...ctx(), ui: { ...INITIAL_UI, cursor: 8 } }).copy).toBe(treeText(seedDoc(), null))
+  })
+  it('cd inbox goes to the drafts', () => {
+    expect(call('cd inbox', ctx(d.doc)).ui).toEqual([
+      { type: 'face', face: 'tree' },
+      { type: 'draft', id: d.id },
+    ])
+  })
+})
+
+describe('clock', () => {
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  const running = (ago: number): Ctx => ({ ...ctx(), clock: { id: 2, startedAt: NOW.getTime() - ago } })
+  it('clock PATH and clock stop land as s does, through the registry', () => {
+    const c = running(60_000)
+    expect(call('clock nav', c)).toEqual(perform('clock', c, { id: 8 }))
+    expect(call('clock stop', c)).toMatchObject({ clock: null, say: { text: '+1m 00s → SITE REDESIGN · undo', code: 0 } })
+    expect(call('clock stop', running(400))).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
+  })
+  it('the hint says what Enter will: whose clock, or that none runs', () => {
+    const read = (line: string, c: Ctx) => readLine(line, { doc: c.doc, cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, c) })
+    expect(read('clock nav', ctx())).toEqual({ kind: 'command', ok: true, hint: '⏎ clock on NAV RESTRUCTURE' })
+    expect(read('clock stop', ctx())).toEqual({ kind: 'command', ok: false, hint: 'no clock running.' })
+    expect(read('clock stop', running(60_000))).toEqual({ kind: 'command', ok: true, hint: '⏎ +1m 00s → SITE REDESIGN · undo' })
   })
 })

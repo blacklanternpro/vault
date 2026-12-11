@@ -39,6 +39,12 @@
   color: #ff8a7a;
 }
 
+/* The bridge's offer and the marked count: the held save's mark, quiet. */
+.pr-offer,
+.pr-marks {
+  color: #aeb3bc;
+}
+
 /* A held save: its own mark, late-red, until it is answered. */
 .pr-held {
   display: flex;

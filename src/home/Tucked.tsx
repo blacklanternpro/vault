@@ -61,7 +61,7 @@ export function Tucked(p: Props) {
     return (
       <DropZone className="bk-dz" testId={`pile-${lane}`} take={(id) => p.acts.drop(lane, id)}>
         <div className="bk-th">
-          <span className={`bk-lname bk-c-${lane}`}>{label}</span>
+          <span className="bk-lname">{label}</span>
           <span className="bk-count">{count}</span>
         </div>
         {top ? slim(top) : <div className="bk-slot">_</div>}
@@ -75,9 +75,9 @@ export function Tucked(p: Props) {
     <div className={`bk-tuck${p.shown ? ' bk-shown' : ''}`} inert={!p.shown}>
       <DropZone className="bk-dz" testId="pile-active" take={(id) => p.acts.drop('active', id)}>
         <div className="bk-th">
-          <span className="bk-lname bk-c-active">active</span>
+          <span className="bk-lname">Active</span>
           <span className="bk-count" data-over={p.active.length > ACTIVE_CAP ? '1' : undefined}>
-            {p.active.length} of {ACTIVE_CAP}
+            {p.active.length}/{ACTIVE_CAP}
           </span>
         </div>
         <div className="bk-slims">
@@ -89,11 +89,11 @@ export function Tucked(p: Props) {
           ))}
         </div>
       </DropZone>
-      {pile('rnd', 'r&d')}
-      {pile('pending', 'pending')}
+      {pile('rnd', 'R&D')}
+      {pile('pending', 'Pending')}
       <DropZone className="bk-dz" testId="done-slot" take={(id) => p.acts.drop('done', id)}>
         <div className="bk-dslot">
-          <b>done</b> <span>today {p.done}</span>
+          <b>Done</b> <span>today {p.done}</span>
         </div>
       </DropZone>
     </div>

@@ -1,14 +1,17 @@
-import { memo, useRef, type DragEvent, type ReactNode } from 'react'
+import { memo, useRef, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
-import { draggedId, endDrag, startDrag } from './drag'
+import { ClockMark, useClockOn } from './Clock'
+import { draggedDraft, draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
+import { useMarked } from './marks'
 import type { Vault } from './useVault'
 
 /*
  * One line of the directory: the name (a button), its quiet meta, the `+` and
  * `x` handles while hovered, and the text field when the line is being typed
  * in. Props are primitives so a change elsewhere in the tree repaints only the
- * lines it touched; `acts` is the session's stable verbs.
+ * lines it touched; `acts` is the session's stable verbs. The running clock's
+ * dot and time sit after the name (Clock.tsx: a tick repaints only the mark).
  */
 
 /** The session's verbs; stable for the session, so they never repaint a line. */
@@ -139,10 +142,15 @@ export const Row = memo(function Row(p: RowProps) {
   const { acts } = p
   const { run, send } = acts
   const hot = useHot(p.id)
+  const isMarked = useMarked(p.id)
+  const clockOn = useClockOn(p.id) && p.kind !== 'folder'
   const field = p.edit && p.edit !== 'rename' ? p.edit : ''
   const shown = p.kind === 'folder' ? `${p.title}/` : p.title || '_'
 
-  const pick = () => {
+  // Ctrl/Cmd+click marks the line, Shift+click marks the range from the cursor: neither moves the cursor or focuses a folder.
+  const pick = (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) return run('mark', { id: p.id })
+    if (e.shiftKey) return run('mark', { id: p.id, text: 'range' })
     run('cursor-move', { id: p.id })
     if (p.kind === 'folder') run('focus-project', { id: p.id })
   }
@@ -153,6 +161,8 @@ export const Row = memo(function Row(p: RowProps) {
       data-testid={`row-${p.id}`}
       data-kind={p.kind}
       data-cursor={p.cursor ? '' : undefined}
+      data-marked={isMarked ? '' : undefined}
+      data-clock={clockOn ? '' : undefined}
       data-hot={hot ? '' : undefined}
       data-done={p.done ? '' : undefined}
       data-claude={p.claude ? '' : undefined}
@@ -174,6 +184,14 @@ export const Row = memo(function Row(p: RowProps) {
         endDrag()
       }}
       onDragOver={(e) => {
+        // A draft from inbox/ files only onto a folder.
+        if (draggedDraft(e) != null) {
+          if (p.kind !== 'folder') return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          e.currentTarget.setAttribute('data-over', 'in')
+          return
+        }
         const dragged = draggedId(e)
         if (dragged == null || dragged === p.id) return
         // A folder dropped on a task or subtask would nest the whole folder: no drop there.
@@ -184,6 +202,14 @@ export const Row = memo(function Row(p: RowProps) {
       }}
       onDragLeave={(e) => e.currentTarget.removeAttribute('data-over')}
       onDrop={(e) => {
+        const draft = draggedDraft(e)
+        if (draft != null) {
+          e.currentTarget.removeAttribute('data-over')
+          endDrag()
+          if (p.kind !== 'folder') return
+          e.preventDefault()
+          return run('file-draft', { text: draft, parent: p.id })
+        }
         const dragged = draggedId(e)
         const zone = e.currentTarget.getAttribute('data-over') as 'in' | 'above' | 'below' | null
         e.currentTarget.removeAttribute('data-over')
@@ -206,6 +232,8 @@ export const Row = memo(function Row(p: RowProps) {
           type="button"
           className={p.cursor ? 'dr-name live dr-cur' : 'dr-name live'}
           data-part="name"
+          // A Shift+click selects no text.
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
           onClick={pick}
           onDoubleClick={() => run('rename', { id: p.id })}
         >
@@ -213,6 +241,7 @@ export const Row = memo(function Row(p: RowProps) {
           {p.cursor && <span className="dr-cc">_</span>}
         </button>
       )}
+      {clockOn && <ClockMark />}
       {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
       {p.meta && <em className="dr-meta">{p.meta}</em>}
       {p.late && <em className="dr-meta dr-late">{p.late}</em>}

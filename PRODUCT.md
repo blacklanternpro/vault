@@ -23,10 +23,11 @@ The daily sit-down: open the board, see what's live, start one thing, finish one
 1. **Home is three columns.** A 52px icon spine, the directory and the card board, with the prompt line along the foot. **It opens with the board open and the directory tucked** at 300px; clicking the tucked side swaps them. There is no toggle. The directory is all mono: `~/`, folders, tasks and subtasks branching sideways, a reverse-video cursor with `_`, the path to it drawn heavier. It is a full editor, tucked or open. Rows drag like files: onto a folder, above a row, onto a tucked pile or the done slot.
 2. **The board** has three live lanes — PENDING, R&D, ACTIVE — grouped by project, and a sunken **DONE** chute with today's count. **ACTIVE has a cap of 3, as a nudge**: a fourth still goes in, the head shows `4 of 3` in red and the line says `no. finish something.`. Tucked, the board shows ACTIVE as slim cards, R&D and pending as piles, done as a slot. Click a folder name, or `cd r1i`, and the board shows only that project. **DUSTED is `.dusted/`**, a hidden folder per folder (the spine's dusted button shows it).
 3. **The task card slides over the board** from the right, from either side. It holds the next action, left-off note, due and start dates, description, subtasks, links, the saved prompt, the Cowork button and the trail.
-4. **`inbox/`** sits at the top of the directory: captured lines, **drafts** (a pasted or pushed tree, editable, dashed until filed — drag it onto a folder or press `m`) and **proposals** (Claude's automatic writes, `y` takes, `n` drops).
+4. **`inbox/`** sits at the top of the directory: **drafts** (a pasted or pushed tree, dashed until filed — drag it onto a folder or press `m`, or drop it with `x`) and, from Phase 3, captured lines (`vault_capture`, filed with `m`) and **proposals** (Claude's automatic writes, `y` takes, `n` drops).
 5. **Paste a tree.** Paste any indented list, checklist or `tree` output and it becomes a draft in `inbox/`. `export --tree` prints the board back the same way — also the fallback for any Claude without the connector.
-6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do. Pipes, `tail -f` and the rest of the grammar wait for slice 2 (still at `/classic/`).
-7. **Tonight** (three at most) is in the new home. **Since last time**, the **weekly review** (`what actually happened`), dust and rot, and night mode come over in later slices and Phase 4.
+6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do.
+7. **Tonight** (three at most), dust and the **weekly review** (`what actually happened`) are in the new home. **Since last time** waits; rot and night mode come in Phase 4.
+8. **One sheet** slides in where the task card does: settings (a cog at the foot of the spine: export, import, snapshots, wire, time, review), snapshots, the wire switch, time by folder, the weekly review and the report paste. **Marks** make one action act on every marked row as one undo step; **yank and put** copy rows; the **session clock** books time to a task's `spent`.
 
 ## The Wire (what it is, not how it's built)
 
@@ -80,7 +81,7 @@ The category standard played straight — the craft of Linear, Things and Height
 **Vetoed (still stand):**
 - Assignees, avatars, teams, presence, mentions, "shared with".
 - Estimates, story points, velocity, burndown, KPI rows.
-- **Progress bars.** The one form of progress is the text `2/5` in the `ls -l` progress column and on a card's meta line. It is a count, not a bar, and it never grows a fill, a ring or a percentage.
+- **Progress bars**, with one exception Jake made on 11 Dec: the seam between a board card's pane and its foot is the subtasks' progress, a segment each. Everywhere else progress is the text `2/5` (a card says `2 of 5`): a count, never a fill, a ring or a percentage.
 - Dashboards. The pulse is one line of characters.
 - A settings app. Settings are commands: `theme`, `ulimit`, `wire`.
 - A calendar or month view; month-as-OS; DateBlocks.
@@ -95,8 +96,8 @@ The category standard played straight — the craft of Linear, Things and Height
 
 | Phase | What | State |
 | --- | --- | --- |
-| 1 (now) | G1 merge, not overwrite · G3 lock the PC bridge · G6 tests that run themselves (CI on every push) · G4 this law · W0 the Wire spike | in progress, on branches; nothing merges to `main` without Jake's yes |
-| 2 | The new home, in new files beside the old screen. **Slice 1** (the plan `2026-12-10-new-home.md`): the spine, directory, board, swap, prompt line, task card, start date, saved prompt and Cowork button. Slice 2 brings back the rest from `/classic/`. The old board is already at `/classic/` | slice 1 in build on `phase2/*` branches |
+| 1 | G1 merge, not overwrite · G3 lock the PC bridge · G6 tests that run themselves (CI on every push) · G4 this law · W0 the Wire spike | merged to `main` 28 Nov; the W0 phone test is still Jake's to run |
+| 2 | The new home, in new files beside the old screen. **Slice 1** (the plan `2026-12-10-new-home.md`): the spine, directory, board, swap, prompt line, task card, start date, saved prompt and Cowork button. **Slice 2** (the plan `2026-12-10-slice-2.md`): the sheet and the cog, export/import, snapshots, the wire switch, marks and batch, yank/put, paste a tree and inbox drafts, the session clock, time by folder, the weekly review, the report paste. The old board stays at `/classic/` | slice 1 and slice 2 built: slice 1 on `main`, slice 2 on `fix/sweep`, waiting for Jake's feel check |
 | 3 | The Wire: W1 home (`/api/doc`, Blob, login) · W2 door (`/api/mcp`, push/capture/status) · W3 board side (the switch, proposals, signed trail), then the skill, Project routes, hooks, the morning line | |
 | 4 | Salt: the voice sheet everywhere, the deletion pass (the stylesheet ends smaller), then the second-wave tricks | |
 

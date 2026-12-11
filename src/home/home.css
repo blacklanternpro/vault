@@ -105,7 +105,48 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
   transition: color 0.15s, background 0.15s;
+}
+
+/* The running clock: a live dot and the time, mono at the size around it (Clock.tsx); green is active. */
+.clock {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--active);
+}
+
+.clock-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--active);
+}
+
+/* The `_` mark while a clock runs: the same dot, ringed so it reads on the spine. */
+.home .spine-top { position: relative; }
+.spine-clock {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  box-shadow: 0 0 0 1.5px #aeb3bc;
+}
+
+/* A draft waits in inbox/. */
+.spine-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .home .spine-btn:hover,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { byId, childrenOf, depthOf, reparentNode, sanitizeDoc, updateNode } from './doc'
+import { addNode, byId, childrenOf, depthOf, reparentNode, sanitizeDoc, updateNode } from './doc'
+import { addDraft, parseTree } from './draft'
 import { seedDoc } from './seed'
 import { briefOf } from './brief'
 import { coworkLink, coworkText } from './cowork'
@@ -340,6 +341,7 @@ const r1iDoc = (): Doc =>
   })
 const NOW = new Date(2026, 11, 10) // Thu 10 Dec 2026
 const go = (line: string, doc: Doc = seedDoc(), cwd: number | null = null) => runShell(line, { doc, cwd, now: NOW, home: true })
+const home = (line: string, doc = seedDoc()) => runShell(line, { doc, cwd: null, home: true })
 
 describe('exit codes', () => {
   it('carry 0 when ok and 1 when refused', () => {
@@ -470,6 +472,253 @@ describe('effects', () => {
   })
 })
 
+describe('lines that name no row: the registry action to run', () => {
+  it('export, import and settings come back as a do call, with no doc and no row', () => {
+    expect(home('export').call).toEqual({ verb: 'do', action: 'export-file' })
+    expect(home('import').call).toEqual({ verb: 'do', action: 'import-file' })
+    expect(home('settings').call).toEqual({ verb: 'do', action: 'settings' })
+    for (const l of ['export', 'import', 'settings', ':export', 'IMPORT']) {
+      expect(home(l), l).toMatchObject({ ok: true, code: 0, text: '' })
+      expect(home(l).doc, l).toBeUndefined()
+      expect(home(l).select, l).toBeUndefined()
+    }
+  })
+  it('they take no words: a line with words after them is refused, with no call', () => {
+    for (const [line, verb] of [['import contacts', 'import'], ['export report', 'export'], ['export pdf', 'export'], ['settings page', 'settings'], [':import contacts', 'import']]) {
+      expect(home(line), line).toMatchObject({ ok: false, code: 1, text: `${verb} takes no words` })
+      expect(home(line).call, line).toBeUndefined()
+    }
+    expect(home('import ').call).toEqual({ verb: 'do', action: 'import-file' })
+  })
+  it('snapshots lists them; restore N restores the Nth; both refuse anything else', () => {
+    expect(home('snapshots').call).toEqual({ verb: 'do', action: 'snapshots' })
+    expect(home('restore 2').call).toEqual({ verb: 'do', action: 'snapshots', text: '2' })
+    expect(home('restore').text).toBe('restore N — or restore mine')
+    expect(home('restore')).toMatchObject({ ok: false, code: 1 })
+    expect(home('snapshots all')).toMatchObject({ ok: false, code: 1, text: 'snapshots takes no words' })
+    for (const l of ['restore mine now', 'restore the old hero', 'restore 2 3', 'restore 1.5', 'restore -1']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1, text: 'restore N — or restore mine' })
+      expect(home(l).call, l).toBeUndefined()
+    }
+  })
+  it('wire opens the sheet or takes one of on, off, status; restore mine answers the offer; anything else is refused', () => {
+    expect(home('wire').call).toEqual({ verb: 'do', action: 'wire' })
+    expect(home('wire off').call).toEqual({ verb: 'do', action: 'wire', text: 'off' })
+    expect(home('wire on').call).toEqual({ verb: 'do', action: 'wire', text: 'on' })
+    expect(home('wire STATUS').call).toEqual({ verb: 'do', action: 'wire', text: 'status' })
+    expect(home('wire sideways').text).toBe('wire on — or wire off, wire status')
+    for (const l of ['wire sideways', 'wire on off', 'wire frames']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1, text: 'wire on — or wire off, wire status' })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('restore mine').call).toEqual({ verb: 'do', action: 'restore-mine' })
+    expect(home('restore Mine').call).toEqual({ verb: 'do', action: 'restore-mine' })
+    expect(home('restore 2').call).toEqual({ verb: 'do', action: 'snapshots', text: '2' })
+    expect(runShell('wire on', top()).code).toBe(127)
+  })
+  it('wire has its help line, after the home lines, so the old board’s help does not change', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'wire on            sync with the PC helper · wire off · wire status'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('snapshots          list them · restore N puts the Nth back'))
+    expect(go('man wire').text).toBe(line)
+    expect(HELP).not.toMatch(/^wire /m)
+  })
+  it('the old board never learns them', () => {
+    expect(runShell('snapshots', top()).code).toBe(127)
+    expect(runShell('restore 1', top()).code).toBe(127)
+    expect(runShell('export', top()).code).toBe(127)
+    expect(runShell('import', top()).code).toBe(127)
+    expect(runShell('settings', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/^(export|import|settings) /m)
+  })
+  it('each has its help line, after the home lines', () => {
+    const lines = HOME_HELP.split('\n')
+    expect(lines).toContain('export             write the board to a file · export --tree [path] copies it as a tree')
+    expect(lines).toContain('import             read a board file; yours goes to snapshots first')
+    expect(lines).toContain('settings           export, import, snapshots, wire, time, review')
+    expect(lines.indexOf('settings           export, import, snapshots, wire, time, review')).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man import').text).toBe('import             read a board file; yours goes to snapshots first')
+  })
+})
+
+describe('mark', () => {
+  it('mark PATH names one row: the registry marks or unmarks it', () => {
+    expect(home('mark nav').call).toEqual({ verb: 'mark', row: 8 })
+    expect(home('mark homepage/site').call).toEqual({ verb: 'mark', row: 2 })
+    expect(home('mark homepage').call).toEqual({ verb: 'mark', row: 1 })
+    expect(home('mark nav').doc).toBeUndefined()
+  })
+  it('a path that names no row is refused, so `mark the hero` stays a search', () => {
+    for (const l of ['mark the hero', 'mark', 'mark zzz']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('mark').text).toBe('mark path')
+  })
+  it('has its help line, after the home lines; the old board never learns it', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'mark path          mark or unmark a row; an action on a marked row acts on them all'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man mark').text).toBe(line)
+    expect(runShell('mark nav', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/^mark /m)
+  })
+})
+
+describe('yank and put', () => {
+  it('yank PATH names one row; put DEST/ names the row the copies go into', () => {
+    expect(home('yank nav').call).toEqual({ verb: 'yank', row: 8 })
+    expect(home('yank homepage').call).toEqual({ verb: 'yank', row: 1 })
+    expect(home('yank homepage/site').call).toEqual({ verb: 'yank', row: 2 })
+    expect(home('put brand/').call).toEqual({ verb: 'put', dest: 9 })
+    expect(home('put brand').call).toEqual({ verb: 'put', dest: 9 })
+    expect(home('put homepage/site/').call).toEqual({ verb: 'put', dest: 2 })
+    expect(home('yank nav').doc).toBeUndefined()
+    expect(home('put brand/').doc).toBeUndefined()
+  })
+  it('anything else is refused, so a search that starts with one stays a search', () => {
+    for (const l of ['yank', 'yank the hero', 'yank zzz', 'yank /']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    for (const l of ['put', 'put it off', 'put zzz/', 'put /', 'put ~', 'put brand/ homepage/']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('yank').text).toBe('yank path')
+    expect(home('yank /').text).toBe('that is the top; give a row to yank')
+    expect(home('put').text).toBe('put dest/')
+    expect(home('put /').text).toBe('that is the top; give a folder or row to put into')
+  })
+  it('have their help line, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'yank path          copy a row and what is in it · put dest/ pastes the copies'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man yank').text).toBe(line)
+    expect(go('man put').text).toBe(line)
+    expect(runShell('yank nav', top()).code).toBe(127)
+    expect(runShell('put brand/', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/yank|put dest/)
+  })
+})
+
+describe('clock', () => {
+  it('clock PATH names the one row the registry clocks; clock stop stops whichever runs', () => {
+    expect(home('clock nav').call).toEqual({ verb: 'clock', row: 8 })
+    expect(home('clock homepage/site/create').call).toEqual({ verb: 'clock', row: 5 })
+    expect(home('clock stop').call).toEqual({ verb: 'do', action: 'clock', text: 'stop' })
+    expect(home('clock STOP').call).toEqual({ verb: 'do', action: 'clock', text: 'stop' })
+    expect(home('clock nav').doc).toBeUndefined()
+  })
+  it('anything else is refused, so `clock the hero` stays a search; a folder is not a task', () => {
+    for (const l of ['clock', 'clock the hero', 'clock zzz', 'clock /', 'clock homepage', 'clock stop now']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('clock').text).toBe('clock path — or clock stop')
+    expect(home('clock homepage').text).toBe('homepage/ is a project; clock takes a task or subtask')
+  })
+  it('has its help line, after the home lines; the old board never learns it', () => {
+    const lines = HOME_HELP.split('\n')
+    const line = 'clock path         start or stop the session clock on a task · clock stop'
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man clock').text).toBe(line)
+    expect(runShell('clock nav', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/clock/)
+  })
+})
+
+describe('time and review', () => {
+  it('time [MONTH] and review are verbs of the home that name no row', () => {
+    expect(home('time nov').call).toEqual({ verb: 'do', action: 'timesheet', text: 'nov' })
+    expect(home('time 2026-11').call).toEqual({ verb: 'do', action: 'timesheet', text: '2026-11' })
+    expect(home('time').call).toEqual({ verb: 'do', action: 'timesheet' })
+    expect(home('review').call).toEqual({ verb: 'do', action: 'review' })
+    expect(home('time nov').doc).toBeUndefined()
+  })
+  it('review takes no words; time takes one month word, else it is refused', () => {
+    expect(home('review the week')).toMatchObject({ ok: false, code: 1, text: 'review takes no words' })
+    for (const l of ['time 13', 'time soon', 'time nov dec', 'time sheet design']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('time 13').text).toBe('not a month. try nov, 2026-11')
+  })
+  it('have their help lines, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    for (const line of ['time [MONTH]       hours by folder for a month (nov, 2026-11)', 'review             the week: done, stuck, due, rotting']) {
+      expect(lines).toContain(line)
+      expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    }
+    expect(HELP).not.toMatch(/review|time \[/)
+    expect(runShell('review', top()).code).toBe(127)
+  })
+})
+
+describe('paste, drafts in inbox/, export --tree', () => {
+  const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+  it('the brief’s calls', () => {
+    expect(home('mv inbox/site brand/', d.doc).call).toEqual({ verb: 'file-draft', draft: d.id, dest: 9 })
+    expect(home('rm inbox/si', d.doc).call).toEqual({ verb: 'discard-draft', draft: d.id })
+    expect(home('export --tree brand').call).toEqual({ verb: 'export-tree', row: 9 })
+    expect(home('export --tree').call).toEqual({ verb: 'export-tree', row: null })
+    expect(home('paste').call).toEqual({ verb: 'do', action: 'paste-tree' })
+    expect(home('cd inbox/').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+  })
+  it('export --tree with no path is the working folder; a path that names nothing is refused, so it stays a search', () => {
+    expect(go('export --tree', seedDoc(), 1).call).toEqual({ verb: 'export-tree', row: 1 })
+    expect(go('export --tree nav').call).toEqual({ verb: 'export-tree', row: 8 })
+    expect(go('export --tree homepage/site').call).toEqual({ verb: 'export-tree', row: 2 })
+    expect(go('export --tree /', seedDoc(), 1).call).toEqual({ verb: 'export-tree', row: null })
+    for (const l of ['export --tree zzz', 'export --tree brand homepage', 'export brand --tree', 'export --trees', 'export report']) {
+      expect(home(l), l).toMatchObject({ ok: false, code: 1 })
+      expect(home(l).call, l).toBeUndefined()
+    }
+    expect(home('export brand --tree').text).toBe('export takes no words')
+    expect(home('export --tree brand').select).toBeUndefined()
+  })
+  it('paste takes no words', () => {
+    expect(home('paste the list')).toMatchObject({ ok: false, code: 1, text: 'paste takes no words' })
+    expect(home('paste the list').call).toBeUndefined()
+  })
+  it('cd inbox goes to the drafts, unless a real folder has that name', () => {
+    expect(home('cd inbox').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+    expect(home('cd ~/inbox').call).toEqual({ verb: 'do', action: 'jump-inbox' })
+    const real = addNode(seedDoc(), { parent: null, title: 'inbox' })
+    expect(home('cd inbox', real.doc)).toMatchObject({ ok: true, cwd: real.id })
+    expect(home('cd inbox', real.doc).call).toBeUndefined()
+  })
+  it('mv inbox/NAME and rm inbox/NAME name a draft only when the path names no real row; several are refused', () => {
+    expect(home('mv inbox/si /', d.doc).call).toEqual({ verb: 'file-draft', draft: d.id, dest: null })
+    expect(home('rm -r inbox/site/', d.doc).call).toEqual({ verb: 'discard-draft', draft: d.id })
+    const two = addDraft(d.doc, parseTree('sales/\n  DECK\n  PRICING')!)
+    expect(home('rm inbox/s', two.doc)).toMatchObject({ ok: false, code: 1, text: 'which one? site, sales' })
+    expect(home('rm inbox/s', two.doc).call).toBeUndefined()
+    expect(home('mv inbox/sa brand/', two.doc).call).toEqual({ verb: 'file-draft', draft: two.id, dest: 9 })
+    expect(home('rm inbox/zzz', two.doc)).toMatchObject({ ok: false, code: 1 })
+    expect(home('mv inbox/site zzz/', d.doc)).toMatchObject({ ok: false, code: 1 })
+    // A real folder called inbox with a row by that name: the row, as always.
+    const folder = addNode(d.doc, { parent: null, title: 'inbox' })
+    const real = addNode(folder.doc, { parent: folder.id, title: 'site' })
+    expect(home('rm inbox/site', real.doc).call).toEqual({ verb: 'rm', row: real.id })
+  })
+  it('have their help lines, after the home lines; the old board never learns them', () => {
+    const lines = HOME_HELP.split('\n')
+    const paste = "paste              the clipboard's list becomes a draft in inbox/"
+    const exp = 'export             write the board to a file · export --tree [path] copies it as a tree'
+    expect(lines).toContain(paste)
+    expect(lines).toContain(exp)
+    expect(lines.indexOf(paste)).toBeGreaterThan(lines.indexOf('close · pivot · undo · redo'))
+    expect(go('man paste').text).toBe(paste)
+    expect(runShell('paste', top()).code).toBe(127)
+    expect(HELP).not.toMatch(/paste|--tree/)
+  })
+})
+
 describe('man', () => {
   it('man VERB prints that verb line; man vault and bare man print the sheet', () => {
     expect(go('man mv').text).toBe(HOME_HELP.split('\n').find((l) => l.startsWith('mv '))!)
@@ -550,5 +799,24 @@ describe('the old board keeps its words', () => {
     const doc = seedDoc()
     expect(go('brief nav', doc).text).toBe(`brief copied · ${briefOf(doc, 8).split('\n').length} lines`)
     expect(go('prompt nav', updateNode(doc, 8, { prompt: 'x' })).text).toBe('prompt copied.')
+  })
+})
+
+describe('report', () => {
+  it('report PATH names the one task the registry opens the report for', () => {
+    expect(home('report site').call).toEqual({ verb: 'report', row: 2 })
+    expect(home('report homepage/site/create').call).toEqual({ verb: 'report', row: 5 })
+    expect(home('report site').doc).toBeUndefined()
+  })
+  it('anything else is refused, so `report the hero` stays a search; a folder is not a task', () => {
+    for (const l of ['report', 'report the hero', 'report zzz', 'report /', 'report homepage', 'report site nav']) {
+      const r = home(l)
+      expect([l, r.ok, r.call]).toEqual([l, false, undefined])
+    }
+    expect(home('report').text).toBe('report path')
+  })
+  it('has a help line, after the existing home lines', () => {
+    expect(HOME_VERBS).toContain('report')
+    expect(HOME_HELP).toContain("report path        paste an agent's report; see the plan, then apply it")
   })
 })

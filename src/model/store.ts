@@ -47,6 +47,15 @@ function storage(): Storage | null {
   }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/** A snapshot's time as VOICE writes it: `21:04 14 Nov` — 24-hour, local; the month is spelled out here, never read from the browser's locale. */
+export function snapStamp(at: number): string {
+  const d = new Date(at)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
 function stamp(at: number): string {
   return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -90,6 +99,15 @@ export function listBackups(): Backup[] {
 /** Newest snapshot time, kept under its own tiny key so the every-save check never parses the snapshots. */
 const BACKUP_AT_KEY = 'vault:backups:at'
 
+/** What the newest snapshot's time was last written as (`vault:backups:at`), or null: the key a cache of the list can hang on. */
+export function backupsStamp(): string | null {
+  try {
+    return storage()?.getItem(BACKUP_AT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
 function latestSnapshotAt(s: Storage): number | null {
   const at = Number(s.getItem(BACKUP_AT_KEY))
   if (at > 0) return at
@@ -124,12 +142,14 @@ function writeBackups(s: Storage, list: Backup[]): void {
  * even with no snapshots left it does not.
  */
 function makeRoom(s: Storage, attempt: () => void): boolean {
-  let list = listBackups()
+  // Read only once it is out of room: reading means parsing every snapshot, and most saves fit.
+  let list: Backup[] | null = null
   for (;;) {
     try {
       attempt()
       return true
     } catch {
+      list ??= listBackups()
       if (!list.length) return false
       list = list.slice(0, Math.floor(list.length / 2))
       writeBackups(s, list)
@@ -248,6 +268,14 @@ export function subscribe(onChange: (doc: Doc) => void): () => void {
 export function exportFileName(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `vault-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`
+}
+
+const MIB = 1024 * 1024
+
+/** A file's size as VOICE writes it: `0 KB`, `184 KB` (rounded up, so a file is never `0 KB` unless empty), `5.0 MB` from 1 MiB. */
+export function sizeLabel(bytes: number): string {
+  if (bytes >= MIB) return `${(bytes / MIB).toFixed(1)} MB`
+  return `${Math.ceil(Math.max(0, bytes) / 1024)} KB`
 }
 
 export function exportText(doc: Doc): string {

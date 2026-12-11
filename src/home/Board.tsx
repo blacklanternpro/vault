@@ -1,25 +1,33 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ACTIVE_CAP, BOARD_LANES, doneToday, laneGroups, pile, pulledFrom } from '../model/board'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, doneThisWeek, pulledFrom, type DoneDay } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
 import { Card, type CardActs, type CardView } from './Card'
-import { useHover } from './hover'
+import { endDrag, startDrag } from './drag'
+import { setHover, useHover } from './hover'
+import { LensDefs } from './lens'
+import { boardTitle } from './title'
 import { DropZone, Tucked, type Pile } from './Tucked'
 import { useVault } from './useVault'
 import { Wires } from './Wires'
 import './board.css'
 
 /*
- * The board: pending, r&d and active, each grouped by folder in directory
- * order (no names while the board is focused on one folder), and the done
- * chute. Beside the open directory it folds into its tucked form (Tucked).
+ * The board: a picture, with the work resting on it in glass. Pending, r&d and
+ * active, each grouped by folder in directory order (the folder's name is on
+ * each card's foot), and the done stack: this week's finished cards as small
+ * tiles, a group a day, each tucked a little under the one above. Beside the
+ * open directory it folds into its tucked form (Tucked).
  */
 
 type BoardLane = (typeof BOARD_LANES)[number]
 type ViewGroup = { project: number; name: string; cards: CardView[] }
 
-const HEAD: Record<BoardLane, string> = { pending: 'pending', rnd: 'r&d', active: 'active' }
+const HEAD: Record<BoardLane, string> = { pending: 'Pending', rnd: 'R&D', active: 'Active' }
+
+/** Past this many cards in the lanes the glass goes plain (no live blur, no bent edge): the speed budget on a big board. */
+const GLASS_BUDGET = 90
 
 /**
  * Where a loose card came from, lower-case as the mock draws it: `r1i/network map`;
@@ -36,6 +44,7 @@ function viewOf(doc: Doc, n: Node, cwd: number | null): CardView {
   return {
     id: n.id,
     project: projectOf(doc, n.id)?.id ?? -1,
+    folder: projectOf(doc, n.id)?.title ?? '',
     title: n.title,
     next: n.next,
     from: n.loose ? looseFrom(doc, n, cwd) : undefined,
@@ -85,19 +94,19 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
       <div className="bk-lh">
         <span className={`bk-lname bk-c-${p.lane}`}>{HEAD[p.lane]}</span>
         <span className="bk-count" data-testid={`count-${p.lane}`} data-over={capped && count > ACTIVE_CAP ? '1' : undefined}>
-          {capped ? `${count} of ${ACTIVE_CAP}` : count}
+          {capped ? `${count}/${ACTIVE_CAP}` : count}
         </span>
       </div>
       <DropZone className="bk-tray" testId={`tray-${p.lane}`} take={(id, e) => p.acts.drop(p.lane, id, beforeAt(e.currentTarget, e.clientY, id, p.projectOfId(id)))}>
         {p.named
           ? p.groups.map((g) => (
               <div className="bk-group" key={g.project} data-testid={`group-${p.lane}-${g.project}`}>
-                <div className="bk-folder">{g.name}/</div>
                 {g.cards.map(card)}
               </div>
             ))
           : p.groups.flatMap((g) => g.cards).map(card)}
-        {capped && Array.from({ length: Math.max(0, ACTIVE_CAP - count) }, (_, i) => <div className="bk-free" key={i}>free</div>)}
+        {/* VOICE `slots-free` */}
+        {capped && count < ACTIVE_CAP && <div className="bk-free">{ACTIVE_CAP - count === 1 ? 'one slot free' : `${ACTIVE_CAP - count} slots free`}</div>}
         {p.editing ? (
           <input
             className="bk-field"
@@ -125,6 +134,47 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
   )
 })
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const clockOf = (at: number) => {
+  const d = new Date(at)
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+type TileProps = { id: number; title: string; folder: string; at: number; day: string; z: number; open: boolean; acts: BoardActs }
+
+/** One finished card in the done stack: its folder's name on a small glass tile; a click opens its task card. */
+const DoneTile = memo(function DoneTile(p: TileProps) {
+  const name = boardTitle(p.title)
+  return (
+    <div className="bk-tw" style={{ zIndex: p.z }}>
+      <button
+        type="button"
+        className="bk-tile"
+        data-testid={`tile-${p.id}`}
+        data-tile={p.id}
+        data-on={p.open ? '' : undefined}
+        aria-label={`${name}, ${p.folder}, done ${p.day} ${clockOf(p.at)}`}
+        draggable
+        onClick={() => p.acts.open(p.id)}
+        onContextMenu={(e: MouseEvent) => {
+          e.preventDefault()
+          p.acts.menu(p.id, e.clientX, e.clientY)
+        }}
+        onMouseEnter={() => setHover(p.id)}
+        onMouseLeave={() => setHover(null)}
+        onDragStart={(e) => startDrag(e, p.id)}
+        onDragEnd={endDrag}
+      >
+        {p.folder.trim() || '_'}
+      </button>
+      <span className="bk-tip" aria-hidden="true">
+        {name}
+        <b>{clockOf(p.at)}</b>
+      </span>
+    </div>
+  )
+})
+
 /** The task card's width (drawer.css) and the room kept between it and the card it opened. */
 const SHEET = 420
 const CLEAR = 24
@@ -132,23 +182,24 @@ const CLEAR = 24
 const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
 
 /**
- * While the task card is open over the open board, the lanes make room for it
- * (a sheet's width of padding on the right) and the opened card is scrolled
- * clear of it; when it closes, the lanes scroll back to where they were and
- * the room goes. True while the room is kept.
+ * While the task card or the sheet is open over the open board, the lanes
+ * make room for it (a sheet's width of padding on the right) and an opened
+ * card is scrolled clear of it; when it closes, the lanes scroll back to where
+ * they were and the room goes. One swapped for the other keeps the same room.
+ * True while the room is kept.
  */
-function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, face: 'board' | 'tree'): boolean {
-  const over = open != null && face === 'board'
+function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, sheet: boolean, face: 'board' | 'tree'): boolean {
+  const over = (open != null || sheet) && face === 'board'
   const [room, setRoom] = useState(over)
   const was = useRef<{ left: number; top: number } | null>(null)
   if (over && !room) setRoom(true)
 
-  // Opened: remember where the lanes were, then bring the card out from under the sheet.
+  // Opened: remember where the lanes were, then bring the card (when one was opened) out from under the sheet.
   useLayoutEffect(() => {
     const box = scroller.current
     if (!over || !box) return
     if (was.current == null) was.current = { left: box.scrollLeft, top: box.scrollTop }
-    const el = box.querySelector<HTMLElement>(`[data-card="${open}"]`)
+    const el = open == null ? null : box.querySelector<HTMLElement>(`[data-card="${open}"], [data-tile="${open}"]`)
     if (!el) return
     const r = el.getBoundingClientRect()
     const view = box.getBoundingClientRect()
@@ -183,12 +234,13 @@ export function Board() {
   const lanesRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { cwd, cursor } = ui
-  const room = useRoomForSheet(scrollRef, ui.open, ui.face)
+  const room = useRoomForSheet(scrollRef, ui.open, ui.sheet != null, ui.face)
 
+  // Every lane in one pass over the board (model/board.ts allLaneGroups), once per change.
   const lanes = useMemo(() => {
+    const all = allLaneGroups(doc, cwd, today)
     const out = {} as Record<BoardLane, ViewGroup[]>
-    for (const lane of BOARD_LANES)
-      out[lane] = laneGroups(doc, lane, cwd, today).map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n, cwd)) }))
+    for (const lane of BOARD_LANES) out[lane] = all[lane].map((g) => ({ project: g.project.id, name: g.project.title.trim() || '_', cards: g.cards.map((n) => viewOf(doc, n, cwd)) }))
     return out
   }, [doc, cwd, today])
   const { projectIndex, laneIndex } = useMemo(() => {
@@ -203,7 +255,11 @@ export function Board() {
     return { projectIndex, laneIndex }
   }, [lanes])
   const projectOfId = useMemo(() => (id: number) => projectIndex.get(id) ?? projectOf(doc, id)?.id, [projectIndex, doc])
-  const done = useMemo(() => doneToday(doc, dateOf(today).getTime()), [doc, today])
+  // This week's finished cards, a group a day (model/board.ts doneThisWeek); today's count is its first group.
+  const week = useMemo<DoneDay[]>(() => doneThisWeek(doc, dateOf(today).getTime(), cwd), [doc, today, cwd])
+  const done = week[0]?.ago === 0 ? week[0].cards.length : 0
+  const weekCount = week.reduce((sum, g) => sum + g.cards.length, 0)
+  const folderOf = useMemo(() => (id: number) => projectOf(doc, id)?.title ?? '', [doc])
   const lastHits = useRef<Set<number> | null>(null)
   const hits = useMemo(() => {
     const line = ui.line.trim()
@@ -224,19 +280,22 @@ export function Board() {
   const liftOf = (lane: BoardLane) => (hov != null && laneIndex.get(hov) === lane ? hov : cursor)
   const liftRnd = liftOf('rnd')
   const liftPending = liftOf('pending')
+  // The pile is the lane's cards, read from the lanes already worked out (model/board.ts `pile` takes the same top: the lifted card, else the first).
   const piles = useMemo(() => {
     const one = (lane: 'rnd' | 'pending', lift: number | null): Pile => {
-      const { top, under } = pile(doc, lane, cwd, today, lift)
-      return { top: top ? viewOf(doc, top, cwd) : null, under, count: top ? under + 1 : 0 }
+      const cards = lanes[lane].flatMap((g) => g.cards)
+      const top = (lift != null && cards.find((c) => c.id === lift)) || cards[0] || null
+      return { top, under: top ? cards.length - 1 : 0, count: cards.length }
     }
     return { rnd: one('rnd', liftRnd), pending: one('pending', liftPending) }
-  }, [doc, cwd, today, liftRnd, liftPending])
+  }, [lanes, liftRnd, liftPending])
   const active = useMemo(() => lanes.active.flatMap((g) => g.cards), [lanes])
 
   const acts = useMemo<BoardActs>(
     () => ({
       open: (id) => send({ type: 'open', id }),
       menu: (id, x, y) => send({ type: 'menu', menu: { id, x, y } }),
+      mark: (id, range) => run('mark', range ? { id, text: 'range' } : { id }),
       drop: (lane, id, before) => run(`set-${lane}`, before === undefined ? { id } : { id, before }),
       ghost: (lane) => run('new-task', { lane }),
       name: (lane, text) => {
@@ -252,8 +311,11 @@ export function Board() {
 
   const editing = ui.edit?.kind === 'new' && ui.edit.lane ? ui.edit.lane : null
   const tree = ui.face === 'tree'
+  const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0)
   return (
-    <section className="brd" data-testid="board" aria-label="Board">
+    <section className="brd" data-testid="board" aria-label="Board" data-glass={cards > GLASS_BUDGET ? 'lite' : 'full'}>
+      <div className="bk-wall" aria-hidden="true" />
+      <LensDefs />
       <div className="bk-sh">
         <span>board</span>
         <svg className="bk-ex" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -278,13 +340,30 @@ export function Board() {
           ))}
           <div className="bk-lane bk-done">
             <div className="bk-lh">
-              <span className="bk-lname">done</span>
+              <span className="bk-lname">Done</span>
+              <span className="bk-count" data-testid="count-done">
+                {weekCount}
+              </span>
             </div>
             <DropZone className="bk-chute" testId="chute" take={(id) => acts.drop('done', id)}>
-              <svg aria-hidden="true" width="22" height="28" viewBox="0 0 22 28">
-                <path d="M11 2v22M3 16l8 8 8-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span>done today {done}</span>
+              {/* VOICE `done-today`: said for a screen reader; the stack shows it as the Today group. */}
+              <span className="bk-sr">done today {done}</span>
+              {week.map((g) => {
+                const day = g.ago === 0 ? 'Today' : DAYS[g.day]
+                return (
+                  <div className="bk-day" key={g.ago} data-testid={`done-day-${g.ago}`}>
+                    <div className="bk-dh">
+                      <span>{day}</span>
+                      <span>{g.cards.length}</span>
+                    </div>
+                    {g.cards.map((c, i) => (
+                      <DoneTile key={c.node.id} id={c.node.id} title={c.node.title} folder={folderOf(c.node.id)} at={c.at} day={day.toLowerCase()} z={g.cards.length - i} open={ui.open === c.node.id} acts={acts} />
+                    ))}
+                  </div>
+                )
+              })}
+              {/* VOICE `done-none` */}
+              {week.length === 0 && <p className="bk-none">nothing yet this week</p>}
             </DropZone>
           </div>
           <Wires host={lanesRef} from={cursor} to={pulled} doc={doc} />

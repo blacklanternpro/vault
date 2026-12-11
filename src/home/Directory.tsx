@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { dueWord } from '../model/dates'
+import { draftStats, draftsOf, type Draft } from '../model/draft'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
-import { draggedId, endDrag } from './drag'
+import { draggedDraft, draggedId, endDrag, startDraftDrag } from './drag'
 import { Field, Row, type Acts, type RowKind, type Tone } from './Row'
 import type { Ui } from './state'
 import { useVault } from './useVault'
@@ -41,6 +42,48 @@ type Tree = {
   /** The cursor's path, from its folder down to the cursor. */
   path: Set<number>
   folded: Set<number>
+  /** Per row, a number that moves when anything its line or branch draws changes (`useRevs`). */
+  revs: ReadonlyMap<number, number>
+  /** The row a field is open on (or under, for a new line), and the rows above it: the only lines an edit draws on. */
+  editPath: Set<number>
+}
+
+/**
+ * What a row's line and branch draw from the row itself: its fields, and which
+ * children it has, in order. A line that comes to draw another field must add
+ * it here, or the line keeps its old look until something else moves it.
+ */
+const rowKey = (doc: Doc, n: Node): string =>
+  [n.title, n.status, n.parent, n.by ?? '', n.due ?? '', n.start ?? '', n.urgent ? 1 : 0, n.loose ? 1 : 0, childrenOf(doc, n.id).map((k) => k.id).join(',')].join('\u0001')
+
+/**
+ * A number per row that moves whenever anything its line or its branch draws
+ * changes: its own fields, its children, or anything below them. Every row is
+ * a new object after any change (doc.ts copies the board), so an item cannot
+ * tell by identity; with this one only the lines that changed, and the
+ * folders and tasks above them, are drawn again.
+ */
+function useRevs(doc: Doc): ReadonlyMap<number, number> {
+  const last = useRef<{ keys: Map<number, string>; revs: Map<number, number>; tick: number } | null>(null)
+  return useMemo(() => {
+    const was = last.current
+    const tick = (was?.tick ?? 0) + 1
+    const keys = new Map<number, string>()
+    const dirty = new Set<number>()
+    for (const n of doc.nodes) {
+      const key = rowKey(doc, n)
+      keys.set(n.id, key)
+      if (was?.keys.get(n.id) !== key) dirty.add(n.id)
+    }
+    // Above a changed row, its task and folder draw it (counts, branches): they move too.
+    for (const id of [...dirty]) {
+      for (let up = byId(doc, id)?.parent ?? null; up != null && !dirty.has(up); up = byId(doc, up)?.parent ?? null) dirty.add(up)
+    }
+    const revs = new Map<number, number>()
+    for (const id of keys.keys()) revs.set(id, dirty.has(id) ? tick : (was?.revs.get(id) ?? tick))
+    last.current = { keys, revs, tick }
+    return revs
+  }, [doc])
 }
 
 function shownKids(t: Tree, parent: number | null): Node[] {
@@ -161,16 +204,21 @@ type ItemProps = { t: Tree; run: Acts['run']; node: Node; level: number }
 
 /**
  * Does a line (and everything under it) draw the same from `a` as from `b`?
- * Only what the line reads: a cursor move repaints the old and new paths, a
- * swap repaints nothing (unless a line is being typed), so neither walks
- * 1,000 rows.
+ * Only what the line reads: a change elsewhere on the board repaints nothing
+ * here (its rev has not moved), a cursor move repaints the old and new paths,
+ * a swap repaints nothing (unless a line is being typed), so none walks 1,000
+ * rows.
  */
 function sameItem(a: ItemProps, b: ItemProps): boolean {
   const [x, y] = [a.t, b.t]
-  if (a.node !== b.node || a.level !== b.level || a.run !== b.run) return false
-  if (x.doc !== y.doc || x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
+  if (a.node.id !== b.node.id || a.level !== b.level || a.run !== b.run) return false
+  if (x.revs.get(a.node.id) !== y.revs.get(b.node.id)) return false
+  if (x.today !== y.today || x.q !== y.q || x.keep !== y.keep || x.folded !== y.folded || x.acts !== y.acts) return false
   const [u, v] = [x.ui, y.ui]
-  if (u.dusted !== v.dusted || u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face)) return false
+  if (u.dusted !== v.dusted) return false
+  // A field opening or closing (and the open card, which decides where a field is typed) draws only on its own row and those above it.
+  const editing = x.editPath.has(a.node.id) || y.editPath.has(b.node.id)
+  if (editing && (u.edit !== v.edit || u.open !== v.open || (u.edit != null && u.face !== v.face))) return false
   const id = a.node.id
   return x.path === y.path || (!x.path.has(id) && !y.path.has(id))
 }
@@ -230,6 +278,109 @@ const tonightDrop = (run: Acts['run'], ctx: Acts['ctx']) => ({
   },
 })
 
+/** A draft dropped here is filed: into the folder `parent`, or (null) a new folder of its own. */
+const draftDrop = (run: Acts['run'], parent: number | null) => ({
+  onDragOver: (e: React.DragEvent<HTMLElement>) => {
+    if (draggedDraft(e) == null) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    e.currentTarget.setAttribute('data-over', 'in')
+  },
+  onDragLeave: (e: React.DragEvent<HTMLElement>) => e.currentTarget.removeAttribute('data-over'),
+  onDrop: (e: React.DragEvent<HTMLElement>) => {
+    e.currentTarget.removeAttribute('data-over')
+    const id = draggedDraft(e)
+    if (id == null) return
+    endDrag()
+    e.preventDefault()
+    run('file-draft', { text: id, parent })
+  },
+})
+
+/** How many of a draft's lines show under its head; the rest are counted. */
+const PREVIEW = 8
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+
+type DraftLine = Draft['lines'][number]
+type Stem = { line: DraftLine; at: number; kids: Stem[] }
+
+/** A draft's lines as a tree: each line under the nearest line above it at a lower level. */
+function stemsOf(lines: readonly DraftLine[]): Stem[] {
+  const top: Stem[] = []
+  const open: Array<{ level: number; kids: Stem[] }> = [{ level: -1, kids: top }]
+  lines.forEach((line, at) => {
+    while (open[open.length - 1].level >= line.level) open.pop()
+    const stem: Stem = { line, at, kids: [] }
+    open[open.length - 1].kids.push(stem)
+    open.push({ level: line.level, kids: stem.kids })
+  })
+  return top
+}
+
+/** A draft's lines on the directory's stems, dashed (`┆ ├╌╌ └╌╌`): not filed yet. */
+function DraftStems({ stems }: { stems: Stem[] }) {
+  return stems.map((s, i) => (
+    <div key={s.at} className={'dr-c dr-pc' + (i === stems.length - 1 ? ' l' : '')}>
+      <div className="dr-pl">
+        {s.line.done === undefined ? '' : s.line.done ? '[x] ' : '[ ] '}
+        {s.line.text}
+      </div>
+      {s.kids.length > 0 && <DraftStems stems={s.kids} />}
+    </div>
+  ))
+}
+
+/**
+ * A draft waiting in inbox/: its head (the name, what it holds, a hover `x`;
+ * dragged onto a folder or `+ new folder` it files there; reverse video while
+ * the keys are on it), then its first lines, quiet, with their ticks, on
+ * dashed stems until it is filed. Drawn by the Directory itself on every
+ * pass, so it follows the draft and `ui.draft`.
+ */
+function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: boolean; acts: Acts }) {
+  const { run, send } = acts
+  const stats = draftStats(draft)
+  const more = draft.lines.length - PREVIEW
+  return (
+    <div className="dr-dh">
+      <span
+        className="dr-row"
+        data-testid={`draft-${id}`}
+        data-cursor={on ? '' : undefined}
+        draggable
+        onDragStart={(e) => {
+          startDraftDrag(e, id)
+          e.currentTarget.setAttribute('data-dragging', '')
+        }}
+        onDragEnd={(e) => {
+          e.currentTarget.removeAttribute('data-dragging')
+          endDrag()
+        }}
+        // A click anywhere on the head puts the keys on the draft (its x drops it instead); the name is the keyboard's way in.
+        onClick={(e) => {
+          if (!(e.target instanceof Element && e.target.closest('.dr-handles'))) send({ type: 'draft', id })
+        }}
+      >
+        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name">
+          {draft.name}/{on && <span className="dr-cc">_</span>}
+        </button>
+        <em className="dr-meta">
+          {count(stats.tasks, 'task')} · {count(stats.lines, 'line')} · drag onto a folder
+        </em>
+        <span className="dr-handles">
+          <button type="button" className="dr-handle live" aria-label={`Discard the draft ${draft.name}`} onClick={() => run('discard-draft', { text: id })}>
+            x
+          </button>
+        </span>
+      </span>
+      <div className="dr-pv">
+        <DraftStems stems={stemsOf(draft.lines.slice(0, PREVIEW))} />
+        {more > 0 && <div className="dr-pl dr-pm">… {more} more</div>}
+      </div>
+    </div>
+  )
+}
+
 export function Directory() {
   const { doc, ui, today, run, send, ctx, reading } = useVault()
   const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
@@ -250,8 +401,12 @@ export function Directory() {
   const keep = useMemo(() => (q ? searchPaths(doc, q) : null), [doc, q])
   const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
+  const revs = useRevs(doc)
+  const drafts = useMemo(() => draftsOf(doc), [doc])
+  const editAt = edit == null ? null : edit.kind === 'new' ? edit.parent : edit.id
+  const editPath = useMemo(() => new Set(editAt != null && byId(doc, editAt) ? pathTo(doc, editAt) : []), [doc, editAt])
 
-  const t: Tree = { acts, doc, ui, now: dateOf(today), today, q, keep, path, folded }
+  const t: Tree = { acts, doc, ui, now: dateOf(today), today, q, keep, path, folded, revs, editPath }
   const folders = shownKids(t, null)
   const picks = q ? [] : tonightOf(doc)
   const special = !q
@@ -311,13 +466,21 @@ export function Directory() {
                 <div className={itemCls(1, roots, on, ' g')}>
                   <div className="dr-nd">
                     <span className="dr-hd dr-w1">
-                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox">
+                      <button type="button" className="dr-name dr-fb dr-place" data-place="inbox" onClick={() => run('jump-inbox')}>
                         inbox/
                       </button>
                       <i />
                     </span>
                     <div className="dr-kids">
-                      <div className="dr-c f l dr-quiet">nothing waiting</div>
+                      {drafts.length ? (
+                        drafts.map((d, i) => (
+                          <div key={d.id} className={itemCls(i, drafts.length, -1)}>
+                            <DraftItem id={d.id} draft={d.draft} on={ui.draft === d.id} acts={acts} />
+                          </div>
+                        ))
+                      ) : (
+                        <div className="dr-c f l dr-quiet">nothing waiting</div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -333,7 +496,7 @@ export function Directory() {
             {newFolder ? (
               <NewLine acts={acts} parent={null} before={ui.edit?.kind === 'new' ? ui.edit.before : null} doc={doc} />
             ) : (
-              <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')}>
+              <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')} {...draftDrop(run, null)}>
                 + new folder
               </button>
             )}

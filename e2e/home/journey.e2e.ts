@@ -51,10 +51,12 @@ test('the first five minutes: mouse, keys, undo and reload', async ({ page }) =>
   await page.keyboard.press('Enter')
   const acme = await rowId(page, 'acme')
   await page.keyboard.press('+')
-  await page.getByTestId('field').fill('LANDING PAGE !fri > draft the hero')
+  // Due two days out, whatever day this runs: the weekday's own word, never `tmrw`, `today` or a date a week away.
+  const due = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][(new Date().getDay() + 2) % 7]
+  await page.getByTestId('field').fill(`LANDING PAGE !${due} > draft the hero`)
   await page.keyboard.press('Enter')
   const landing = await rowId(page, 'LANDING PAGE')
-  await expect(row(page, landing)).toContainText(/!(fri|tmrw|today)/) // the due word for friday, relative to today
+  await expect(row(page, landing)).toContainText(`!${due}`)
   await page.keyboard.press('+')
   await page.getByTestId('field').fill('wireframes')
   await page.keyboard.press('Enter')
@@ -66,7 +68,7 @@ test('the first five minutes: mouse, keys, undo and reload', async ({ page }) =>
   await expect(row(page, landing).locator('.dr-meta').first()).toHaveText('r&d')
   await clickGround(page, 'board')
   await expect(home).toHaveAttribute('data-face', 'board')
-  await expect(page.getByTestId(`group-rnd-${acme}`)).toContainText('acme/')
+  await expect(page.getByTestId(`group-rnd-${acme}`).locator('.bk-proj')).toHaveText('acme')
   await expect(page.getByTestId(`group-rnd-${acme}`).getByTestId(`card-${landing}`)).toBeVisible()
 
   // 4. `start landing` on the prompt line; its card opens with the next action from the capture line.
@@ -214,7 +216,7 @@ test.describe('an outside click on an open task card keeps what was typed', () =
     await page.getByRole('textbox', { name: 'Rename' }).fill('NETWORK MAPS')
     await row(page, 14).locator('[data-part="name"]').click()
     await expect(page.getByTestId('drawer')).toHaveCount(0)
-    await expect(card(page, 4)).toContainText('NETWORK MAPS')
+    await expect(card(page, 4)).toContainText('Network Maps')
   })
 
   test('a bad date typed, then a click outside: the card closes, nothing is written, the keys work', async ({ page }) => {
@@ -232,7 +234,7 @@ test.describe('an outside click on an open task card keeps what was typed', () =
 
 test('closing the task card puts the lanes back where they were, across and down', async ({ page }) => {
   // Short enough that PHONE APP (the foot of pending) is below the lanes' view; opened by Enter on its row, so no click scrolls first.
-  await page.setViewportSize({ width: 1280, height: 520 })
+  await page.setViewportSize({ width: 1280, height: 420 })
   await page.goto('/')
   const scroll = page.locator('.bk-scroll')
   await expect(card(page, 31)).toBeAttached()

@@ -70,6 +70,42 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'timesheet open',
+    doc: () => {
+      const d = sample()
+      d.nodes.find((n) => n.id === 4)!.spent = 3720
+      d.events.push({ at: Date.now(), kind: 'note', node: 4, text: 'session 1h 02m' })
+      return d
+    },
+    open: async (page) => {
+      await page.keyboard.press('Shift+T')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'time')
+    },
+  },
+  {
+    name: 'review open',
+    doc: () => {
+      const d = sample()
+      d.nodes.find((n) => n.id === 14)!.touched = Date.now() - 9 * 86_400_000
+      d.nodes.find((n) => n.id === 10)!.touched = Date.now() - 40 * 86_400_000
+      return d
+    },
+    open: async (page) => {
+      await page.keyboard.press('Shift+W')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'review')
+    },
+  },
+  {
+    name: 'report sheet open',
+    open: async (page) => {
+      await page.getByTestId('card-4').click()
+      await page.getByRole('button', { name: 'paste report' }).click()
+      await page.getByTestId('report-input').fill('- [x] motion pass\n- [ ] QA pass')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'report')
+      await expect(page.getByTestId('report-plan')).toContainText('tick motion pass')
+    },
+  },
+  {
     name: 'keys sheet open',
     open: async (page) => {
       await page.locator('body').press('?')
@@ -82,6 +118,28 @@ const SCREENS: Screen[] = [
       await page.getByTestId('row-14').locator('[data-part="name"]').click()
       await page.keyboard.press('m')
       await expect(page.getByTestId('picker')).toBeVisible()
+    },
+  },
+  {
+    name: 'settings sheet open',
+    open: async (page) => {
+      await page.getByTestId('cog').click()
+      await expect(page.getByTestId('sheet')).toBeVisible()
+    },
+  },
+  {
+    name: 'snapshots sheet open',
+    open: async (page) => {
+      await page.keyboard.press('Shift+S')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'snapshots')
+    },
+  },
+  {
+    name: 'wire sheet open',
+    open: async (page) => {
+      await page.keyboard.press('w')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'wire')
+      await expect(page.getByRole('switch', { name: 'Sync with the PC helper' })).toBeFocused()
     },
   },
 ]
@@ -176,7 +234,7 @@ test.describe('keyboard only', () => {
     for (const n of names) await expect(page.getByRole('navigation').getByRole(n === 'Open the old board' ? 'link' : 'button', { name: n, exact: true })).toHaveCount(1)
   })
 
-  test('a focused control shows the home ring: 2px #0b5fe0, offset 2px', async ({ page }) => {
+  test('a focused control shows the home ring: 2px #0b5fe0, offset 2px; on the board\'s picture it is white', async ({ page }) => {
     await ready(page)
     await page.getByRole('button', { name: 'Find', exact: true }).focus()
     await page.keyboard.press('Shift+Tab')
@@ -191,7 +249,7 @@ test.describe('keyboard only', () => {
         const s = getComputedStyle(document.activeElement!)
         return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`
       })
-      expect(ring, target).toBe('solid 2px rgb(11, 95, 224) 2px')
+      expect(ring, target).toBe(target === 'card' ? 'solid 2px rgb(255, 255, 255) 2px' : 'solid 2px rgb(11, 95, 224) 2px')
     }
   })
 
