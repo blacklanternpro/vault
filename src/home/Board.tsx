@@ -25,6 +25,7 @@ type BoardLane = (typeof BOARD_LANES)[number]
 type ViewGroup = { project: number; name: string; cards: CardView[] }
 
 const HEAD: Record<BoardLane, string> = { pending: 'Pending', rnd: 'R&D', active: 'Active' }
+const INDEX: Record<BoardLane, string> = { pending: '01', rnd: '02', active: '03' }
 
 /** Past this many cards in the lanes the glass goes plain (no live blur, no bent edge): the speed budget on a big board. */
 const GLASS_BUDGET = 90
@@ -92,26 +93,27 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
   return (
     <div className="bk-lane" data-testid={`lane-${p.lane}`}>
       <div className="bk-lh">
+        {/* The small figure is the lane's place in the run, and its key: 1 2 3 send a card there. */}
+        <span className="bk-ix" aria-hidden="true">
+          {INDEX[p.lane]}
+        </span>
         <span className={`bk-lname bk-c-${p.lane}`}>{HEAD[p.lane]}</span>
         <span className="bk-count" data-testid={`count-${p.lane}`} data-over={capped && count > ACTIVE_CAP ? '1' : undefined}>
           {capped ? `${count}/${ACTIVE_CAP}` : count}
         </span>
+        <button type="button" className="bk-add" data-testid={`ghost-${p.lane}`} aria-label={`New task in ${HEAD[p.lane]}`} onClick={() => p.acts.ghost(p.lane)}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M8 2v12M2 8h12" />
+          </svg>
+        </button>
       </div>
       <DropZone className="bk-tray" testId={`tray-${p.lane}`} take={(id, e) => p.acts.drop(p.lane, id, beforeAt(e.currentTarget, e.clientY, id, p.projectOfId(id)))}>
-        {p.named
-          ? p.groups.map((g) => (
-              <div className="bk-group" key={g.project} data-testid={`group-${p.lane}-${g.project}`}>
-                {g.cards.map(card)}
-              </div>
-            ))
-          : p.groups.flatMap((g) => g.cards).map(card)}
-        {/* VOICE `slots-free` */}
-        {capped && count < ACTIVE_CAP && <div className="bk-free">{ACTIVE_CAP - count === 1 ? 'one slot free' : `${ACTIVE_CAP - count} slots free`}</div>}
-        {p.editing ? (
+        {p.editing && (
           <input
             className="bk-field"
             data-testid="lane-field"
             aria-label={`New task in ${HEAD[p.lane]}`}
+            placeholder="new task"
             autoFocus
             onKeyDown={(e) => {
               if (e.key === 'Enter') p.acts.name(p.lane, e.currentTarget.value)
@@ -124,11 +126,16 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
               else p.acts.cancel()
             }}
           />
-        ) : (
-          <button type="button" className="bk-ghost" data-testid={`ghost-${p.lane}`} aria-label={`New task in ${HEAD[p.lane]}`} onClick={() => p.acts.ghost(p.lane)}>
-            _
-          </button>
         )}
+        {p.named
+          ? p.groups.map((g) => (
+              <div className="bk-group" key={g.project} data-testid={`group-${p.lane}-${g.project}`}>
+                {g.cards.map(card)}
+              </div>
+            ))
+          : p.groups.flatMap((g) => g.cards).map(card)}
+        {/* VOICE `slots-free` */}
+        {capped && count < ACTIVE_CAP && <div className="bk-free">{ACTIVE_CAP - count === 1 ? 'one slot free' : `${ACTIVE_CAP - count} slots free`}</div>}
       </DropZone>
     </div>
   )
@@ -340,6 +347,9 @@ export function Board() {
           ))}
           <div className="bk-lane bk-done">
             <div className="bk-lh">
+              <span className="bk-ix" aria-hidden="true">
+                04
+              </span>
               <span className="bk-lname">Done</span>
               <span className="bk-count" data-testid="count-done">
                 {weekCount}

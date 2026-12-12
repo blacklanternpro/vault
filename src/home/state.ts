@@ -17,7 +17,7 @@ export type Edit =
   | { kind: 'rename'; id: number }
   /** parent null = a new folder */
   | { kind: 'new'; parent: number | null; before: number | null; lane?: Lane }
-  | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' }
+  | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' | 'note' }
 
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 

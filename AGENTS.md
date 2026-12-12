@@ -23,6 +23,7 @@ The new home lives in `src/home/` and is served at `/`. The old five-lane board 
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Where things are, what's decided, the current phase (the chief keeps it) |
 | [The core design](docs/superpowers/specs/2026-12-10-vault-core-design.md) | The look and layout Jake approved (10 Dec). Where it and an older doc disagree, it wins |
 | [The glass board](docs/superpowers/specs/2026-12-11-glass-board.md) | The board and the task card as Jake approved them (11 Dec): glass on a picture, its budget, what it overturns |
+| [The task card](docs/superpowers/specs/2026-12-12-task-card.md) | The task card, the column headings and the directory's paper as Jake ruled on them (12 Dec): no chips, no full-screen view, a note line that only writes to the trail |
 | [`THIRD-PARTY.md`](THIRD-PARTY.md) | Credits: the glass recipe (crenspire/glass-ui, MIT), the fonts, the picture |
 | [The new-home plan](docs/superpowers/plans/2026-12-10-new-home.md) | Phase 2 slice 1: global constraints, file ownership, what is in and what waits |
 | [The slice 2 plan](docs/superpowers/plans/2026-12-10-slice-2.md) | Phase 2 slice 2: the old board's extras at the home, the calls made for Jake, what was dropped |

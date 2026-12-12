@@ -91,6 +91,7 @@ describe('a command and a key write the same board and say the same words', () =
     same('defer nav fri', 'set-start', 8, seedDoc(), 'fri')
     same('next nav "call marty"', 'set-next', 8, seedDoc(), 'call marty')
     same('leftoff nav "the footer"', 'left-off', 8, seedDoc(), 'the footer')
+    same('note nav "marty rang"', 'note', 8, seedDoc(), 'marty rang')
     same('body nav "a body"', 'set-body', 8, seedDoc(), 'a body')
     same('prompt nav "a prompt"', 'set-prompt', 8, seedDoc(), 'a prompt')
     same('link nav https://github.com/x/y repo', 'link', 8, seedDoc(), 'https://github.com/x/y repo')

@@ -158,10 +158,13 @@ test.describe('the board, open', () => {
     await expect(page.getByTestId('menu')).toBeAttached()
   })
 
-  test('the _ at the foot of a lane makes a card in that lane', async ({ page }) => {
+  test('the + in a lane heading makes a card in that lane; its field opens at the top of the lane', async ({ page }) => {
     await page.goto('/')
     await hook(page, (v) => v.exec('cd vault'))
+    await expect(page.getByTestId('ghost-rnd')).toHaveAccessibleName('New task in R&D')
+    await expect(page.getByTestId('lane-done').locator('.bk-add')).toHaveCount(0)
     await page.getByTestId('ghost-rnd').click()
+    expect(await page.getByTestId('tray-rnd').evaluate((el) => el.firstElementChild?.getAttribute('data-testid'))).toBe('lane-field')
     await page.getByTestId('lane-field').fill('BRAND KIT')
     await page.getByTestId('lane-field').press('Enter')
     await expect(lane(page, 'rnd')).toContainText('Brand Kit')
@@ -427,6 +430,32 @@ test.describe('the glass board', () => {
     await page.mouse.up()
   })
 
+  test('the headings: a figure, the name in bold caps, the count after a dash; one rule under all four and a line between columns', async ({ context, page }) => {
+    await plant(context, sample())
+    await page.goto('/')
+    const heads = page.locator('.bk-lanes .bk-lh')
+    await expect(heads.locator('.bk-ix')).toHaveText(['01', '02', '03', '04'])
+    await expect(heads.locator('.bk-lname')).toHaveText(['Pending', 'R&D', 'Active', 'Done'])
+    const name = await heads.locator('.bk-lname').first().evaluate((el) => ({ caps: getComputedStyle(el).textTransform, weight: getComputedStyle(el).fontWeight }))
+    expect(name).toEqual({ caps: 'uppercase', weight: '800' })
+    expect(await page.getByTestId('count-active').evaluate((el) => getComputedStyle(el, '::before').content)).toContain('—')
+    // No heading is cut off, the narrow Done one included.
+    for (const fits of await heads.evaluateAll((els) => els.map((h) => h.querySelector('.bk-count')!.getBoundingClientRect().right <= h.getBoundingClientRect().right + 0.5))) expect(fits).toBe(true)
+    // One rule, the width of the four columns, under the headings; a line in each of the three gaps, to the foot of the board.
+    const lanes = page.locator('.bk-lanes')
+    const rule = await lanes.evaluate((el) => {
+      const r = getComputedStyle(el, '::before')
+      const first = el.querySelector('.bk-lane')!.getBoundingClientRect()
+      const last = el.querySelector('.bk-lane.bk-done')!.getBoundingClientRect()
+      return { height: r.height, width: Math.round(parseFloat(r.width)), span: Math.round(last.right - first.left) }
+    })
+    expect(rule.height).toBe('1px')
+    expect(rule.width).toBe(rule.span)
+    const lines = await page.locator('.bk-lanes .bk-lane').evaluateAll((els) => els.map((el) => ({ w: getComputedStyle(el, '::before').width, tall: parseFloat(getComputedStyle(el, '::before').height) > 400 })))
+    expect(lines.slice(1)).toEqual([{ w: '1px', tall: true }, { w: '1px', tall: true }, { w: '1px', tall: true }])
+    expect(lines[0].w).not.toBe('1px')
+  })
+
   test('the done stack: a finished card is a tile named for its folder; its task card says what was done and sends it back', async ({ context, page }) => {
     await plant(context, sample())
     await page.goto('/')
@@ -451,6 +480,10 @@ test.describe('the glass board', () => {
     await expect(done).toContainText('finished')
     await expect(done).toContainText('1 of 3 ticked')
     await expect(done.locator('dd').nth(1)).toHaveText(/^\d+ [a-z]{3}, 9d early$/)
+    // The same card as any other: a section called done, then the rest; the way back is one of the outlined buttons.
+    await expect(page.getByTestId('drawer').locator('.dw-label').first()).toHaveText('done')
+    await expect(page.getByTestId('drawer').locator('.dw-lane')).toHaveText('Done')
+    await expect(page.getByTestId('drawer-undone')).toHaveClass(/dw-btn/)
     await expect(page.getByTestId('tile-20')).toHaveAttribute('data-on', '')
     await page.getByTestId('drawer-undone').click()
     await expect(page.getByTestId('tile-20')).toHaveCount(0)

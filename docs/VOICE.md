@@ -79,9 +79,10 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
 | loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
 | card-progress | `2 of 5` · `no subtasks` | a card on the open board says its subtasks in words, bold, under its name; the seam under them draws the same thing, a segment a subtask | card | `2/5` in the card's foot (until 11 Dec; the tucked slim card still says `2/5`) |
+| card-count | `2 / 4 · 50%` | the task card's SUBTASKS head, right, with a thin bar under it; nothing when there are no subtasks | task card | — |
 | card-by | `claude` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `← claude` in blue (until 11 Dec; the directory and the task card keep `← claude`) |
 | done-none | `nothing yet this week` | the done stack with no card finished since Monday | board, the done column | — |
-| done-receipt | `finished` `Fri 09:40` · `due` `12 dec, 2d early` (`on time`, `1d late` in red; `no date`) · `clocked` `2h 40m` (`nothing`) · `subtasks` `4 of 4 ticked` (`none`) · the button `send back to pending` | the task card of a done card opens on it | task card, top | — |
+| done-receipt | `finished` `Fri 09:40` · `due` `12 dec, 2d early` (`on time`, `1d late` in red; `no date`) · `clocked` `2h 40m` (`nothing`) · `subtasks` `4 of 4 ticked` (`none`) · the button `send back to pending` | the task card of a done card opens on it: a section labelled `done`, set like the metadata | task card, top | — |
 | rm-rows | `this deletes 8 rows. sure?` | Delete with rows marked and a non-empty folder among them: 8 is every row that goes, the marked ones too (one marked folder alone asks as `rm-r` does) | the one confirm; answers `y` `n` | `this takes N things with it. sure?` for marked rows (until 11 Dec) |
 | inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
 | tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
@@ -116,6 +117,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | start | `NETWORK MAP waits till fri` · `no wait` | set / clear the start date (`z`, `defer`) | prompt line | — |
 | next | `NETWORK MAP > redraw the hero` · `NETWORK MAP next cleared` | next action set / cleared | prompt line | — |
 | left-off | `NETWORK MAP left off set` · `NETWORK MAP left off cleared` | `<` / `leftoff` | prompt line | — |
+| note | `NETWORK MAP noted` | `n` / `note` / the note line at the foot of the task card: the line goes on the task's trail as typed | prompt line | — |
 | body | `NETWORK MAP body set` · `NETWORK MAP body cleared` | `;` / `body` | prompt line | — |
 | prompt-saved | `NETWORK MAP prompt saved` · `NETWORK MAP prompt cleared` | `'` / `prompt PATH "TEXT"` | prompt line | — |
 | link | `NETWORK MAP linked repo` | `@` / `link` | prompt line | — |
@@ -368,9 +370,9 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |
-| row fields | placeholder `due` · `start` · `next` · `left off` · `link` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Rename` · `New row` · `New folder name` | directory, typed in place |
-| lane heads | `Pending` · `R&D` · `Active` · `Done` (title case: the board is set, not typed) | — | board lane head, tucked pile head |
-| lane foot | `_` | `New task in pending` · `New task in r&d` · `New task in active` (the field has the same name) | board, foot of a lane |
+| row fields | placeholder `due` · `start` · `next` · `left off` · `link` · `note` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Note` · `Rename` · `New row` · `New folder name` | directory, typed in place |
+| lane heads | `Pending` · `R&D` · `Active` · `Done`, drawn in bold caps by the style (the string stays title case), a small `01` to `04` before (its place in the run; `1` `2` `3` are the keys that send a card there), the count after a dash (`— 2`, `— 2/3`) | — | board lane head; the tucked pile head has no figure before it |
+| new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
 | folder on a card | `r1i`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
 | done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`estate-os`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, estate-os, done today 9:40` | board, the done column |
 | done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |
@@ -380,32 +382,36 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 
 ### 4.3 The task card: drawn words and names
 
-The card reads like a printed sheet: section labels are lower-case mono in quiet text; what you type is Public Sans; dates, the brief, the prompt and the trail are mono. Names (`aria-label`) are sentence case.
+The card is dark glass over the board and speaks the board's sans (Manrope): a bold name, plain words under it. The path above the name, the section labels (small caps, by the style), the small labels in the metadata, the count, the brief, the prompt and the stamps are mono. Strings are lower case as written here; names (`aria-label`) are sentence case. No chips: what a task is, is a word, underlined when it holds.
 
 | Thing | Drawn | Name | Where |
 | --- | --- | --- | --- |
 | the sheet | — | the task's name (`NETWORK MAP`), a dialog | `Drawer.tsx` |
-| folder above the name | `r1i/` | — | head |
-| close | `x` | `Close the task card` | head, right |
-| the name | `NETWORK MAP` (Sofia caps; mono blue while Claude wrote it) | the field while renaming: `Rename` | head |
-| status word | `pending` · `r&d` · `active` · `done` · `dusted` (quiet, purple, green, quiet, quiet) | — | head |
-| toggles | `^` · `tonight` (on: ink, `^` in red; off: quiet) | `Urgent` · `On tonight` (pressed or not) | head, right |
+| path above the name | `r1i / active` (folder, lane; lower case, mono) | — | head |
+| close | a drawn cross | `Close the task card` | head, right |
+| the name | `Network Map` (title case as on the board; blue while Claude wrote it) | the field while renaming: `Rename` | head |
+| status word | `Pending` · `R&D` · `Active` · `Done` · `Dusted`, underlined (white, purple, green, quiet, quiet) | — | head, first |
+| toggles | `tonight` · `urgent` (on: underlined, ink; `urgent` in red. off: quiet, no underline) | `On tonight` · `Urgent` (pressed or not) | head, after the status |
+| folder | `r1i`, underlined, as on the cards | — | head, after the toggles |
 | claude mark | `← claude` (blue) | — | head, a subtask line |
-| section labels | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` | the label is the field's name | each part |
-| an empty field | `_` | — | description, next, left off, due, starts |
-| due, starts | the `late-today` word: `today` · `tmrw` · `fri` · `12 dec`; late: `2d late` in red | — | due, starts |
+| section labels | `done` (a done card only) · `description` · `metadata` · `subtasks` · `links` · `handoff` · `prompt` · `trail` | the label is the field's name where the section is one field | each part |
+| metadata labels | `due` · `starts` · `next` · `left off` | the label is the field's name | metadata: due and starts share a line, next and left off take one each |
+| an empty field | `_` | — | description, due, starts, next, left off |
+| due, starts | the `late-today` word: `today` · `tmrw` · `fri` · `12 dec`; late: `2d late` in red | — | metadata |
 | a refused word | `not a date. try fri, tmrw, +3d, 2026-12-05` · `not a link. http or https only.` (red, under the field) | — | under the field |
-| tick box | `[x]` · `[ ]` | `wireframes` (`aria-checked` carries the state) | subtasks |
+| subtask count | `card-count`: `2 / 4 · 50%`, a thin bar under it | — | subtasks head |
+| tick box | a drawn box, ticked or empty | `wireframes` (`aria-checked` carries the state) | subtasks |
 | delete a line | `x` (on hover or focus) | `Delete wireframes` | subtasks |
-| add a line | `_` | `New subtask` (the field has the same name) | subtasks, foot |
+| add a line | `+ add subtask` (the plus is drawn, not said) | `add subtask`; the field it opens: `New subtask` | subtasks, foot |
 | a link | its label, underlined | the label | links |
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
-| add a link | `+` | `Add a link`; the field: `New link` | links, foot |
+| add a link | `+ add a link` (the plus is drawn, not said) | `add a link`; the field: `New link` | links, foot |
 | the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
-| buttons | `open in cowork` (the one dark control) · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report` | same | handoff |
+| buttons | `open in cowork` · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report`: one outlined family, none louder than the rest | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |
 | no trail | `_` | — | trail |
+| note line | the field says `add a note…` until typed in; the button `add` (never `send`: nothing is sent) | `Add a note to the trail`; the button: `add` | foot of the card, always there |
 
 ---
 

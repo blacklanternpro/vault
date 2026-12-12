@@ -190,6 +190,8 @@ body {
 }
 
 .dir {
+  /* The directory's paper: a cool off-white, not the full white of a popup (Jake, 12 Dec: soften the expanse). Set as the pane's own sheet, so everything in it that hides behind "the sheet" matches. */
+  --sheet: #f3f4f6;
   width: var(--dir-tucked);
   padding: 16px 18px;
   background: var(--sheet);

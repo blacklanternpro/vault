@@ -3,7 +3,7 @@ import { doneReceipt } from '../model/board'
 import { formatDuration, stampOf } from '../model/brief'
 import { thinBrief } from '../model/cowork'
 import { dueWord } from '../model/dates'
-import { byId, cardOf, linesOf, projectOf, trailOf } from '../model/doc'
+import { byId, cardOf, linesOf, progressOf, projectOf, trailOf } from '../model/doc'
 import { MAX_PROMPT, type Node } from '../model/types'
 import { useClockOn } from './Clock'
 import type { Edit } from './state'
@@ -24,6 +24,8 @@ import './drawer.css'
 type FieldName = Extract<Edit, { kind: 'field' }>['field']
 
 const STATUS: Record<string, string> = { pending: 'pending', rnd: 'r&d', active: 'active', done: 'done', dusted: 'dusted' }
+/** The status word under the name: the board's own spelling of the lane. */
+const SAID: Record<string, string> = { pending: 'Pending', rnd: 'R&D', active: 'Active', done: 'Done', dusted: 'Dusted' }
 const TRAIL = 8
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
@@ -143,6 +145,7 @@ function Sheet({ id }: { id: number }) {
   const due = node.due ? dayWord(node.due, today) : null
   const start = node.start ? dayWord(node.start, today) : null
   const lines = linesOf(doc, id)
+  const ticks = progressOf(doc, id)
   const trail = trailOf(doc, id).slice(0, TRAIL)
   const now = Date.now()
   // A finished card opens on what was done (VOICE `done-receipt`).
@@ -152,41 +155,52 @@ function Sheet({ id }: { id: number }) {
     <aside ref={sheet} className="drawer dw" data-testid="drawer" role="dialog" aria-labelledby="dw-name" tabIndex={-1}>
       <header className="dw-head">
         <div className="dw-top">
-          <span className="dw-crumb">{project && project.id !== id ? `${project.title}/` : ''}</span>
+          <span className="dw-crumb">{[project && project.id !== id ? project.title.toLowerCase() : '', lane].filter(Boolean).join(' / ')}</span>
           <button type="button" className="dw-close" data-testid="drawer-close" aria-label="Close the task card" onClick={() => send({ type: 'open', id: null })}>
-            x
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+              <path d="M2.5 2.5l9 9M11.5 2.5l-9 9" />
+            </svg>
           </button>
         </div>
         <Name node={node} back={back} onSave={(text) => run('rename', { id, text })} />
+        {/* Plain words, underlined when they hold, coloured where the colour means something. No chips (Jake, 12 Dec). */}
         <div className="dw-flags">
-          {lane && <span className={`dw-lane dw-${node.status}`}>{lane}</span>}
+          {lane && <span className={`dw-lane dw-${node.status}`}>{SAID[node.status]}</span>}
+          <button type="button" className="dw-flag" aria-pressed={!!node.tonight} aria-label="On tonight" onClick={() => run('tonight', { id })}>
+            tonight
+          </button>
+          <button type="button" className="dw-flag dw-urgent" aria-pressed={!!node.urgent} aria-label="Urgent" onClick={() => run('set-urgent', { id })}>
+            urgent
+          </button>
+          {project && project.id !== id && <span className="dw-proj">{boardTitle(project.title)}</span>}
           {node.by === 'claude' && <span className="dw-claude">← claude</span>}
-          <span className="dw-toggles">
-            <button type="button" className="dw-flag" aria-pressed={!!node.urgent} aria-label="Urgent" onClick={() => run('set-urgent', { id })}>
-              ^
-            </button>
-            <button type="button" className="dw-flag" aria-pressed={!!node.tonight} aria-label="On tonight" onClick={() => run('tonight', { id })}>
-              tonight
-            </button>
-          </span>
         </div>
       </header>
 
       <div className="dw-scroll">
         {receipt && (
-          <section className="dw-receipt" data-testid="drawer-done" aria-label="What was done">
+          <section className="dw-part dw-receipt" data-testid="drawer-done" aria-label="What was done">
+            <h3 className="dw-label">done</h3>
             <dl className="dw-rc">
-              <dt>finished</dt>
-              <dd>{stampOf(receipt.at, now)}</dd>
-              <dt>due</dt>
-              <dd data-late={receipt.due && receipt.due.early < 0 ? '' : undefined}>{receipt.due ? dueSaid(receipt.due) : 'no date'}</dd>
-              <dt>clocked</dt>
-              <dd>{receipt.spent ? formatDuration(receipt.spent) : 'nothing'}</dd>
-              <dt>subtasks</dt>
-              <dd>{receipt.lines.total ? `${receipt.lines.done} of ${receipt.lines.total} ticked` : 'none'}</dd>
+              <div>
+                <dt>finished</dt>
+                <dd>{stampOf(receipt.at, now)}</dd>
+              </div>
+              <div>
+                <dt>due</dt>
+                <dd data-late={receipt.due && receipt.due.early < 0 ? '' : undefined}>{receipt.due ? dueSaid(receipt.due) : 'no date'}</dd>
+              </div>
+              <div>
+                <dt>clocked</dt>
+                <dd>{receipt.spent ? formatDuration(receipt.spent) : 'nothing'}</dd>
+              </div>
+              <div>
+                <dt>subtasks</dt>
+                <dd>{receipt.lines.total ? `${receipt.lines.done} of ${receipt.lines.total} ticked` : 'none'}</dd>
+              </div>
             </dl>
-            <div className="dw-rcb">
-              <button type="button" className="dw-back" data-testid="drawer-undone" onClick={() => run('set-pending', { id })}>
+            <div className="dw-acts">
+              <button type="button" className="dw-btn" data-testid="drawer-undone" onClick={() => run('set-pending', { id })}>
                 send back to pending
               </button>
             </div>
@@ -205,29 +219,50 @@ function Sheet({ id }: { id: number }) {
             save={(text) => run('set-body', { id, text })}
           />
         </Part>
-        <Part label="next" htmlFor="dw-next">
-          {line('next', 'set-next', node.next ?? '')}
-        </Part>
-        <Part label="left off" htmlFor="dw-leftoff">
-          {line('leftOff', 'left-off', node.leftOff ?? '')}
-        </Part>
-        <div className="dw-pair">
-          <Part label="due" htmlFor="dw-due">
-            {line('due', 'set-due', due?.text ?? '', { mono: true, late: due?.late, title: node.due })}
-          </Part>
-          <Part label="starts" htmlFor="dw-start">
-            {line('start', 'set-start', start?.text ?? '', { mono: true, title: node.start })}
-          </Part>
-        </div>
+        <section className="dw-part">
+          <h3 className="dw-label">metadata</h3>
+          <div className="dw-meta">
+            <div className="dw-cell">
+              <label htmlFor="dw-due">due</label>
+              {line('due', 'set-due', due?.text ?? '', { mono: true, late: due?.late, title: node.due })}
+            </div>
+            <div className="dw-cell">
+              <label htmlFor="dw-start">starts</label>
+              {line('start', 'set-start', start?.text ?? '', { mono: true, title: node.start })}
+            </div>
+            <div className="dw-cell dw-wide">
+              <label htmlFor="dw-next">next</label>
+              {line('next', 'set-next', node.next ?? '')}
+            </div>
+            <div className="dw-cell dw-wide">
+              <label htmlFor="dw-leftoff">left off</label>
+              {line('leftOff', 'left-off', node.leftOff ?? '')}
+            </div>
+          </div>
+        </section>
 
-        <Part label="subtasks">
+        <section className="dw-part">
+          <div className="dw-subhead">
+            <h3 className="dw-label">subtasks</h3>
+            {ticks.total > 0 && (
+              <>
+                {/* VOICE `card-count` */}
+                <span className="dw-count" data-testid="drawer-count">
+                  {ticks.done} / {ticks.total} · {Math.round((ticks.done / ticks.total) * 100)}%
+                </span>
+                <span className="dw-bar" aria-hidden="true">
+                  <i style={{ width: `${(ticks.done / ticks.total) * 100}%` }} />
+                </span>
+              </>
+            )}
+          </div>
           <ul className="dw-lines">
             {lines.map(({ node: line, depth }, at) => (
               <SubLine key={line.id} line={line} depth={depth} cursor={ui.cursor === line.id && line.id !== id} run={run} drop={() => dropLine(line.id, at)} />
             ))}
           </ul>
           <NewLine back={back} onAdd={(text) => run('new-subtask', { parent: id, text })} />
-        </Part>
+        </section>
 
         <Part label="links">
           <ul className="dw-links">
@@ -255,8 +290,8 @@ function Sheet({ id }: { id: number }) {
           {linking ? (
             line('link', 'link', '', { mono: true, label: 'New link', autoFocus: true, after: () => setLinking(false), back: () => (setLinking(false), back()) })
           ) : (
-            <button type="button" className="dw-quiet" data-add="link" aria-label="Add a link" onClick={() => setLinking(true)}>
-              +
+            <button type="button" className="dw-ghost" data-add="link" onClick={() => setLinking(true)}>
+              add a link
             </button>
           )}
         </Part>
@@ -266,16 +301,16 @@ function Sheet({ id }: { id: number }) {
             {thinBrief(doc, cardOf(doc, id)?.id ?? id)}
           </pre>
           <div className="dw-acts">
-            <button type="button" className="dw-cowork" onClick={() => run('cowork', { id })}>
+            <button type="button" className="dw-btn dw-cowork" onClick={() => run('cowork', { id })}>
               open in cowork
             </button>
-            <button type="button" className="dw-quiet" onClick={() => run('brief', { id })}>
+            <button type="button" className="dw-btn" onClick={() => run('brief', { id })}>
               copy as brief
             </button>
-            <button type="button" className="dw-quiet" onClick={() => run('clock', { id })}>
+            <button type="button" className="dw-btn" onClick={() => run('clock', { id })}>
               {clocked ? 'stop clock' : 'start clock'}
             </button>
-            <button type="button" className="dw-quiet" onClick={() => run('report', { id })}>
+            <button type="button" className="dw-btn" onClick={() => run('report', { id })}>
               paste report
             </button>
           </div>
@@ -296,7 +331,7 @@ function Sheet({ id }: { id: number }) {
           />
           {node.prompt && (
             <div className="dw-acts">
-              <button type="button" className="dw-quiet" onClick={() => run('copy-prompt', { id })}>
+              <button type="button" className="dw-btn" onClick={() => run('copy-prompt', { id })}>
                 copy
               </button>
             </div>
@@ -318,6 +353,7 @@ function Sheet({ id }: { id: number }) {
           )}
         </Part>
       </div>
+      <NoteLine inRef={keep('note')} back={back} release={release} onAdd={(text) => run('note', { id, text })} />
     </aside>
   )
 }
@@ -579,7 +615,7 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
         data-testid={`drawer-tick-${line.id}`}
         onClick={() => run('tick', { id: line.id })}
       >
-        {done ? '[x]' : '[ ]'}
+        <i className="dw-box" />
       </button>
       <span className={line.by === 'claude' ? 'dw-ltext dw-by' : 'dw-ltext'} title={line.title}>
         {line.title.trim() || '_'}
@@ -592,15 +628,64 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
   )
 }
 
-/** The `_` ghost under the subtasks: a field that adds a line on each Enter, until Esc or blur. */
+/**
+ * The foot of the card: a note, added to the task's trail as typed (Enter or
+ * the button). It stays in the board; nothing is sent anywhere (VOICE `note`).
+ */
+function NoteLine({ inRef, back, release, onAdd }: { inRef: (el: HTMLElement | null) => void; back: () => void; release: () => void; onAdd: (text: string) => void }) {
+  const [text, setText] = useState('')
+  const field = useRef<HTMLInputElement | null>(null)
+  const add = () => {
+    if (!text.trim()) return
+    onAdd(text)
+    setText('')
+    field.current?.focus() // the button goes quiet once the line is empty: the keys stay on the line, ready for the next note
+  }
+  return (
+    <footer className="dw-say">
+      <input
+        ref={(el) => {
+          field.current = el
+          inRef(el)
+        }}
+        id="dw-note"
+        className="dw-sayin"
+        data-testid="drawer-note"
+        aria-label="Add a note to the trail"
+        placeholder="add a note…"
+        autoComplete="off"
+        maxLength={500}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={release}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            add()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            setText('')
+            back()
+          }
+        }}
+      />
+      <button type="button" className="dw-btn" data-testid="drawer-note-add" disabled={!text.trim()} onClick={add}>
+        add
+      </button>
+    </footer>
+  )
+}
+
+/** The add line under the subtasks: a field that adds a line on each Enter, until Esc or blur. */
 function NewLine({ back, onAdd }: { back: () => void; onAdd: (text: string) => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const dropped = useRef(false)
   if (!open)
     return (
-      <button type="button" className="dw-ghost" data-testid="drawer-add-sub" aria-label="New subtask" onClick={() => setOpen(true)}>
-        _
+      <button type="button" className="dw-ghost" data-testid="drawer-add-sub" onClick={() => setOpen(true)}>
+        add subtask
       </button>
     )
   const close = () => {

@@ -214,7 +214,7 @@
 
 /* The cursor: a soft wash with an ink rule under it, the name heavier. Not a black block (Jake, 11 Dec: glaring). */
 .dr-name.dr-cur {
-  background: #e8eaee;
+  background: #e4e7ed;
   box-shadow: inset 0 -2px 0 var(--ink);
   border-radius: 3px 3px 0 0;
   font-weight: 700;
@@ -235,10 +235,10 @@
   box-shadow: 0 0 0 4px #dfe6f3;
 }
 
-/* Claude blue on the usual wash is 4.49:1; a lighter wash keeps it over 4.5. */
+/* Claude blue on the usual wash is 4.49:1; a lighter wash keeps it over 4.5 (4.71). */
 .dr-bl .dr-row[data-hot] .dr-name:not(.dr-cur) {
-  background: #eef2fa;
-  box-shadow: 0 0 0 4px #eef2fa;
+  background: #e5ebf7;
+  box-shadow: 0 0 0 4px #e5ebf7;
 }
 
 .dr-meta {
@@ -305,7 +305,7 @@
   border: 0;
   border-bottom: 2px solid var(--claude);
   border-radius: 0;
-  background: #f1f4fa;
+  background: #ffffff;
   color: var(--ink);
   font: inherit;
   outline: 0;

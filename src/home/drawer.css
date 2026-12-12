@@ -1,11 +1,15 @@
 /*
  * The task card: a sheet of dark frosted glass that floats over the board
  * from the right, a gap all round it. It belongs to the board, so it speaks
- * the board's type (a serif name, the board's sans for the rest), white on the
- * dimmed picture. Fields are borderless until focused (a thin pale-blue
- * rule), so it reads like a sheet, not a form. One strong control: open in
- * cowork. The home's tokens are turned over here for a dark ground, so every
- * rule below keeps its own meaning (ink is the type, sheet is its reverse).
+ * the board's sans (a bold name, no serif), white on the dimmed picture, with
+ * the directory's mono for the path, the section labels and the figures.
+ * Sections sit under small caps labels, a hairline between them. What a task
+ * is (its lane, tonight, urgent, its project) is plain words, underlined and
+ * coloured where the colour means something: no chips. Fields are borderless
+ * until focused (a thin pale-blue rule), so it reads like a sheet, not a
+ * form. The buttons are one outlined family. A note line sits at the foot.
+ * The home's tokens are turned over here for a dark ground, so every rule
+ * below keeps its own meaning (ink is the type, sheet is its reverse).
  */
 
 .drawer.dw {
@@ -20,7 +24,7 @@
   --rnd: #d2c3ff;
   --mono: 'Manrope Variable', system-ui, sans-serif;
   --sans: 'Manrope Variable', system-ui, sans-serif;
-  --plaque: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --code: 'JetBrains Mono Variable', ui-monospace, monospace;
   top: 10px;
   right: 10px;
   bottom: calc(var(--prompt) + 10px);
@@ -47,13 +51,14 @@
 
 /* ------------------------------------------------------------------- head */
 
-.dw-head { flex: none; padding: 16px 24px 16px 28px; border-bottom: 1px solid var(--edge); }
-.dw-top { display: flex; align-items: center; justify-content: space-between; height: 24px; font: 600 12px var(--mono); letter-spacing: 0.015em; }
-.home .dw-close { width: 28px; height: 28px; margin-right: -6px; border-radius: 6px; font: 15px var(--mono); color: var(--quiet); }
+.dw-head { flex: none; padding: 16px 24px 18px 28px; border-bottom: 1px solid var(--edge); }
+.dw-top { display: flex; align-items: center; justify-content: space-between; height: 24px; }
+.dw-crumb { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 11.5px var(--code); letter-spacing: 0.02em; color: var(--quiet); }
+.home .dw-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: -7px; border-radius: 7px; color: var(--quiet); }
 .home .dw-close:hover { background: rgba(255, 255, 255, 0.16); color: var(--ink); }
-.dw-name { margin: 8px 0 0; font: 600 30px/1.1 var(--plaque); letter-spacing: -0.02em; }
-.dw-name.dw-by { font-style: italic; font-weight: 500; }
-.home .dw-namebtn { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; text-align: left; cursor: text; }
+.dw-name { margin: 10px 0 0; font: 700 26px/1.15 var(--sans); letter-spacing: -0.022em; }
+.dw-name.dw-by { color: var(--claude); }
+.home .dw-namebtn { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; color: inherit; text-align: left; cursor: text; }
 .dw-namein {
   box-sizing: border-box;
   width: 100%;
@@ -67,22 +72,34 @@
   text-transform: inherit;
   color: inherit;
 }
-.dw-flags { display: flex; align-items: center; gap: 16px; margin-top: 10px; font: 12.5px var(--mono); }
-.dw-lane { color: var(--quiet); }
-.dw-active { color: var(--active); font-weight: 700; }
-.dw-rnd { color: var(--rnd); font-weight: 700; }
-.home .dw-flag { font: inherit; color: var(--quiet); }
-.home .dw-flag[aria-pressed='true'] { color: var(--ink); font-weight: 700; }
-.home .dw-flag[aria-pressed='true']:first-of-type { color: var(--late); }
-.dw-claude { font: 12px var(--mono); color: var(--claude); white-space: nowrap; }
 
+/* What it is, in plain words. A word that holds is underlined; one that does not is quiet. */
+.dw-flags { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 12px; font: 500 13px var(--sans); }
+.dw-lane, .dw-proj,
+.home .dw-flag[aria-pressed='true'] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.dw-lane { font-weight: 700; }
+.dw-active { color: var(--active); }
+.dw-rnd { color: var(--rnd); }
+.dw-done, .dw-dusted { color: var(--quiet); }
+.dw-proj { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration-color: var(--line); }
+.home .dw-flag { font: inherit; color: rgba(255, 255, 255, 0.72); }
+.home .dw-flag:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.home .dw-flag[aria-pressed='true'] { color: var(--ink); font-weight: 700; }
+.home .dw-urgent[aria-pressed='true'] { color: var(--late); }
+.dw-claude { font: 500 12px var(--sans); color: var(--claude); white-space: nowrap; }
 
 /* ------------------------------------------------------------------ parts */
 
-.dw-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 32px 28px; }
-.dw-part { padding-top: 16px; }
-.dw-label { display: block; margin: 0 0 2px; font: italic 500 14.5px var(--plaque); color: var(--quiet); }
-.dw-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.dw-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 28px 28px; }
+.dw-part { padding: 16px 0 18px; }
+.dw-part + .dw-part { border-top: 1px solid var(--edge); }
+.dw-label { display: block; margin: 0 0 6px; font: 600 10.5px/16px var(--code); letter-spacing: 0.13em; text-transform: uppercase; color: var(--quiet); }
+/* A label and its value on one line; due and starts share a line, next and left off take one each (they are sentences). */
+.dw-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; }
+.dw-cell { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: baseline; min-width: 0; }
+.dw-wide { grid-column: 1 / -1; }
+.dw-cell label { font: 500 11.5px/16px var(--code); color: var(--quiet); }
+.dw-cell .dw-err { grid-column: 2; }
 .dw-field {
   display: block;
   box-sizing: border-box;
@@ -98,51 +115,78 @@
   resize: none;
   overflow: hidden;
 }
-.dw-field::placeholder { color: var(--quiet); }
+.dw-field::placeholder { color: rgba(255, 255, 255, 0.6); }
 .dw-field:hover { border-bottom-color: var(--edge); }
 .home .dw-field:focus { outline: none; border-bottom-color: var(--claude); box-shadow: 0 1px 0 var(--claude); }
-.dw-mono, .dw-prompt { font: 13px/1.6 var(--mono); }
+.dw-mono { font: 500 13.5px/1.6 var(--sans); font-variant-numeric: tabular-nums; }
+.dw-prompt { font: 12.5px/1.65 var(--code); }
 .dw-field[data-late] { color: var(--late); font-weight: 700; }
-.dw-err { margin: 4px 0 0; font: 12px var(--mono); color: var(--late); }
+.dw-err { margin: 4px 0 0; font: 12px var(--sans); color: var(--late); }
 
 /* ------------------------------------------------------- subtasks, links */
 
+.dw-subhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.dw-subhead .dw-label { margin: 0; }
+.dw-count { font: 500 11.5px/16px var(--code); font-variant-numeric: tabular-nums; color: var(--quiet); }
+.dw-bar { flex: none; width: 100%; height: 2px; margin-top: 8px; border-radius: 1px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.dw-bar i { display: block; height: 100%; border-radius: 1px; background: var(--ink); transition: width 0.2s ease-out; }
 .dw-lines, .dw-links, .dw-trail { margin: 0; padding: 0; list-style: none; }
-.dw-line { display: flex; align-items: center; gap: 10px; min-width: 0; font: 13px/26px var(--mono); }
-.home .dw-tick { flex: none; font: inherit; }
+.dw-line { display: flex; align-items: center; gap: 11px; min-width: 0; font: 14px/30px var(--sans); }
+.home .dw-tick { display: grid; place-items: center; flex: none; width: 20px; height: 30px; }
+.dw-box { position: relative; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid rgba(255, 255, 255, 0.62); border-radius: 4.5px; }
+.dw-tick:hover .dw-box { border-color: var(--ink); }
+.dw-tick[aria-checked='true'] .dw-box { border-color: var(--ink); background: var(--ink); }
+.dw-tick[aria-checked='true'] .dw-box::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--sheet);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(42deg);
+}
 .dw-ltext { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dw-ltext.dw-by { color: var(--claude); }
-.dw-line[data-done] .dw-ltext { color: var(--quiet); text-decoration: line-through; }
-.dw-line[data-cursor] .dw-ltext { padding: 0 3px; background: var(--ink); color: var(--sheet); }
-.home .dw-x { flex: none; margin-left: auto; width: 24px; height: 24px; font: 13px/24px var(--mono); color: var(--quiet); opacity: 0; }
+.dw-line[data-done] .dw-ltext { color: rgba(255, 255, 255, 0.7); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.45); }
+.dw-line[data-cursor] .dw-ltext { margin: 0 -5px; padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.92); color: var(--sheet); text-decoration: none; }
+.home .dw-x { flex: none; margin-left: auto; width: 24px; height: 24px; border-radius: 6px; font: 13px/24px var(--sans); color: var(--quiet); opacity: 0; }
+.home .dw-x:hover { background: rgba(255, 255, 255, 0.14); color: var(--ink); }
 .dw-link { display: flex; align-items: center; gap: 10px; }
 .dw-line:hover .dw-x,
 .dw-link:hover .dw-x,
 .dw-link:focus-within .dw-x, .dw-x:focus-visible { opacity: 1; }
-.home .dw-ghost, .home .dw-quiet { font: 12.5px/26px var(--mono); color: var(--quiet); }
-.home .dw-ghost:hover, .home .dw-quiet:hover { color: var(--ink); text-decoration: underline; }
+.home .dw-ghost { font: 500 12.5px/28px var(--sans); color: rgba(255, 255, 255, 0.74); }
+.dw-ghost::before { content: '+\00a0'; } /* drawn, not said: the button's name is its words */
+.home .dw-ghost:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 .dw-newline { max-width: 320px; }
-.dw-links a { font: 14px/1.8 var(--sans); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.dw-links a { font: 14px/1.9 var(--sans); color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--line); text-underline-offset: 4px; }
 
-/* ---------------------------------------------------------- handoff, trail */
+/* -------------------------------------------------- buttons, handoff, trail */
 
-.dw-brief { margin: 4px 0 0; padding: 2px 0 2px 12px; border-left: 1px solid var(--line); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.dw-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; }
-.dw-acts button { white-space: nowrap; }
-.home .dw-cowork { height: 34px; padding: 0 16px; border-radius: 999px; background: #ffffff; color: #12151a; font: 600 12.5px var(--mono); box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.7); }
-.home .dw-cowork:hover { background: #e9ecea; }
-.dw-trail { font: 12px/1.75 var(--mono); }
+/* One family: an outline, the same height, lowercase. Nothing here shouts. */
+.home .dw-btn { height: 30px; padding: 0 13px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32); font: 600 12.5px var(--sans); color: var(--ink); white-space: nowrap; }
+.home .dw-btn:hover { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.home .dw-btn:disabled { color: rgba(255, 255, 255, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); background: none; cursor: default; }
+.dw-brief { margin: 2px 0 0; padding: 2px 0 2px 12px; border-left: 1px solid var(--line); font: 12px/1.65 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dw-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.dw-trail { font: 12.5px/1.8 var(--sans); }
 .dw-trail li { display: grid; grid-template-columns: 92px 1fr; }
-.dw-stamp, .dw-empty { color: var(--quiet); }
-.dw-toggles { display: flex; gap: 16px; margin-left: auto; }
+.dw-stamp { font: 11.5px/22.5px var(--code); color: var(--quiet); }
+.dw-empty { color: var(--quiet); }
 
 /* ------------------------------------------------- what was done (a done card) */
 
-.dw-receipt { margin-top: 18px; padding: 12px 16px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
-.dw-rc { display: grid; grid-template-columns: 92px 1fr; margin: 0; font: 13px/26px var(--mono); }
-.dw-rc dt { font-weight: 300; color: var(--quiet); }
-.dw-rc dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dw-rc { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; margin: 0; }
+.dw-rc > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: baseline; min-width: 0; }
+.dw-rc dt { font: 500 11.5px/16px var(--code); color: var(--quiet); }
+.dw-rc dd { margin: 0; padding: 3px 0 4px; font: 500 13.5px/1.6 var(--sans); font-variant-numeric: tabular-nums; }
 .dw-rc dd[data-late] { color: var(--late); font-weight: 700; }
-.dw-rcb { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--edge); }
-.home .dw-back { height: 32px; padding: 0 15px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); font: 600 12.5px var(--mono); }
-.home .dw-back:hover { background: rgba(255, 255, 255, 0.22); }
+
+/* ---------------------------------------------------- the note line (foot) */
+
+.dw-say { display: flex; flex: none; align-items: center; gap: 12px; padding: 11px 24px 12px 28px; border-top: 1px solid var(--edge); background: rgba(0, 0, 0, 0.14); }
+.dw-sayin { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; border-bottom: 1px solid transparent; outline: none; background: none; font: 14px var(--sans); color: var(--ink); }
+.dw-sayin::placeholder { color: rgba(255, 255, 255, 0.66); }
+.home .dw-sayin:focus { outline: none; border-bottom-color: var(--claude); }
