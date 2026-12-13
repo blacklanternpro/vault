@@ -456,6 +456,32 @@ test.describe('the glass board', () => {
     expect(lines[0].w).not.toBe('1px')
   })
 
+  test('a selected project is named top left of the board, in the headings\' face at the directory label\'s size, white; it moves nothing', async ({ context, page }) => {
+    await plant(context, sample())
+    await page.goto('/')
+    const top = async () => (await page.locator('.bk-lanes .bk-lh').first().boundingBox())!.y
+    const before = await top()
+    await expect(page.getByTestId('board-project')).toHaveCount(0)
+    await hook(page, (v) => v.exec('cd r1i'))
+    const name = page.getByTestId('board-project')
+    await expect(name).toHaveText('r1i')
+    await expect(name).toBeVisible()
+    const drawn = await name.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const head = getComputedStyle(document.querySelector('.bk-lname')!)
+      return { caps: s.textTransform, size: s.fontSize, weight: s.fontWeight, colour: s.color, sameFace: s.fontFamily === head.fontFamily, sameWeight: s.fontWeight === head.fontWeight }
+    })
+    expect(drawn).toEqual({ caps: 'uppercase', size: '12.5px', weight: '800', colour: 'rgb(255, 255, 255)', sameFace: true, sameWeight: true })
+    // Top left of the board, above the headings, and the headings have not moved.
+    const box = (await name.boundingBox())!
+    const brd = (await page.getByTestId('board').boundingBox())!
+    expect(box.x - brd.x).toBeLessThan(40)
+    expect(box.y + box.height).toBeLessThanOrEqual((await top()) + 12)
+    expect(await top()).toBe(before)
+    await hook(page, (v) => v.exec('cd ..'))
+    await expect(page.getByTestId('board-project')).toHaveCount(0)
+  })
+
   test('the done stack: a finished card is a tile named for its folder; its task card says what was done and sends it back', async ({ context, page }) => {
     await plant(context, sample())
     await page.goto('/')
