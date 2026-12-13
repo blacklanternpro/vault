@@ -318,12 +318,19 @@ export function Board() {
 
   const editing = ui.edit?.kind === 'new' && ui.edit.lane ? ui.edit.lane : null
   const tree = ui.face === 'tree'
+  const where = cwd == null ? '' : (byId(doc, cwd)?.title.trim() ?? '')
   const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0)
   return (
     <section className="brd" data-testid="board" aria-label="Board" data-glass={cards > GLASS_BUDGET ? 'lite' : 'full'}>
       <div className="bk-wall" aria-hidden="true" />
       <LensDefs />
       <div className="bk-sh">
+        {/* Which project the board is showing, when it is showing one: top left, as `directory` heads the directory. Drawn in caps by the style. */}
+        {where && (
+          <span className="bk-where" data-testid="board-project">
+            {where}
+          </span>
+        )}
         <span>board</span>
         <svg className="bk-ex" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 4H4v4M12 16h4v-4M4 4l5 5M16 16l-5-5" />

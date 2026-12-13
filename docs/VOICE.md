@@ -372,6 +372,7 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | new-folder ghost | `+ new folder` | same | directory foot |
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` · `note` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Note` · `Rename` · `New row` · `New folder name` | directory, typed in place |
 | lane heads | `Pending` · `R&D` · `Active` · `Done`, drawn in bold caps by the style (the string stays title case), a small `01` to `04` before (its place in the run; `1` `2` `3` are the keys that send a card there), the count after a dash (`— 2`, `— 2/3`) | — | board lane head; the tucked pile head has no figure before it |
+| board project | the selected folder's name, drawn in caps by the style (`R1I`), no slash; nothing when the board shows every project | — | top left of the board, level with `directory` |
 | new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
 | folder on a card | `r1i`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
 | done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`estate-os`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, estate-os, done today 9:40` | board, the done column |
