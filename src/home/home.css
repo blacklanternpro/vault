@@ -1,7 +1,6 @@
 /*
- * The home's frame and tokens. Values from the plan's Global Constraints and
- * docs/superpowers/specs/mocks/round3-live.dc.html. Plain CSS, no Tailwind;
- * every home stylesheet together stays under 1,200 lines.
+ * The home's frame and tokens (DESIGN.md has the table). Plain CSS; every
+ * home stylesheet together stays under 1,600 lines.
  */
 
 .home {
@@ -18,8 +17,7 @@
   --quiet: #565b66;
   --edge: #dfe2e8;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  --plaque: 'Sofia Sans Semi Condensed Variable', 'Public Sans Variable', sans-serif;
-  --sans: 'Public Sans Variable', system-ui, sans-serif;
+  --sans: 'Manrope Variable', system-ui, sans-serif;
   /* The swap. */
   --t: 0.6s cubic-bezier(0.22, 0.8, 0.2, 1);
   --spine: 52px;

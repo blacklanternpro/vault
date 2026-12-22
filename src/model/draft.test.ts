@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byId, childrenOf, removeNote } from './doc'
+import { byId, childrenOf, removeNote, sanitizeDoc } from './doc'
 import { DRAFT_MAX, addDraft, draftStats, draftsOf, fileDraft, isDraft, parseTree } from './draft'
 import { seedDoc } from './seed'
 import { treeText } from './tree'
@@ -7,7 +7,7 @@ import { treeText } from './tree'
 /*
  * Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7, 3 and 4 done),
  * NAV RESTRUCTURE 8, brand 9, UPDATE BRANDING 10, DESIGN EXPLORATION 11.
- * The seed has one note, `seed-note`, which is not a draft.
+ * `noted()` is the seed with one plain note, which is not a draft.
  */
 
 /** What a push from Claude might look like (the prototype's sample). */
@@ -22,6 +22,8 @@ const SAMPLE_PUSH = `vault-phase-2/
   [ ] THE WIRE
     remote MCP on vercel
     "vault it" from the phone`
+
+const noted = () => sanitizeDoc({ ...seedDoc(), notes: [{ id: 'n1', date: '09.09.26', text: 'call petra' }] })
 
 describe('parseTree (the prototype’s cases)', () => {
   it('reads an indented list into levels', () => {
@@ -153,14 +155,14 @@ describe('a huge paste or note is cut before it is read', () => {
 
 describe('drafts as notes', () => {
   it('a draft is a note whose id starts draft-, its text the draft as tree text; the board’s rows are untouched', () => {
-    const made = addDraft(seedDoc(), parseTree('site/\n  HERO\n    [x] copy\n    [ ] art\n  NAV')!)
+    const made = addDraft(noted(), parseTree('site/\n  HERO\n    [x] copy\n    [ ] art\n  NAV')!)
     expect(made.id).toMatch(/^draft-/)
     const note = made.doc.notes.find((n) => n.id === made.id)!
     expect(isDraft(note)).toBe(true)
     expect(note.text).toBe('site/\n  HERO\n    [x] copy\n    [ ] art\n  NAV')
-    expect(isDraft(seedDoc().notes[0])).toBe(false)
-    expect(made.doc.nodes).toEqual(seedDoc().nodes)
-    expect(made.doc.notes.map((n) => n.id)).toEqual(['seed-note', made.id])
+    expect(isDraft(noted().notes[0])).toBe(false)
+    expect(made.doc.nodes).toEqual(noted().nodes)
+    expect(made.doc.notes.map((n) => n.id)).toEqual(['n1', made.id])
   })
 
   it('draftsOf reads each draft back exactly, in note order; plain notes are not drafts', () => {
@@ -174,7 +176,7 @@ describe('drafts as notes', () => {
     expect(drafts[1].draft).toEqual({ ...odd, cut: 0 })
   })
 
-  it('a draft note edited elsewhere (the old board) still reads: as a tree, or one line a task', () => {
+  it('a draft note edited elsewhere still reads: as a tree, or one line a task', () => {
     const made = addDraft(seedDoc(), parseTree('a/\n  b\n  c')!)
     const edited = { ...made.doc, notes: made.doc.notes.map((n) => (n.id === made.id ? { ...n, text: 'just one line now' } : n)) }
     expect(draftsOf(edited)[0].draft).toEqual({ name: 'untitled', lines: [{ level: 0, text: 'just one line now' }], cut: 0 })
@@ -189,7 +191,7 @@ describe('drafts as notes', () => {
 
 describe('fileDraft', () => {
   it('onto a folder: top lines become tasks, deeper lines their subtasks, ticks kept, names as typed; the note goes', () => {
-    const d = addDraft(seedDoc(), parseTree('new thing\n  first\n  [x] second\n    nested')!)
+    const d = addDraft(noted(), parseTree('new thing\n  first\n  [x] second\n    nested')!)
     const { doc, ids } = fileDraft(d.doc, d.id, 9)
     expect(ids).toHaveLength(4)
     const task = byId(doc, ids[0])!
@@ -199,21 +201,21 @@ describe('fileDraft', () => {
     expect(byId(doc, ids[3])!.parent).toBe(ids[2])
     expect(childrenOf(doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'new thing'])
     expect(draftsOf(doc)).toEqual([])
-    expect(doc.notes.map((n) => n.id)).toEqual(['seed-note'])
+    expect(doc.notes.map((n) => n.id)).toEqual(['n1'])
   })
 
   it('onto + new folder (dest null): a folder named after the draft holds it', () => {
-    const site = addDraft(seedDoc(), parseTree('site/\n  HERO\n    [x] copy\n  NAV')!)
+    const site = addDraft(noted(), parseTree('site/\n  HERO\n    [x] copy\n  NAV')!)
     const folder = fileDraft(site.doc, site.id, null)
     expect([folder.ids.length, byId(folder.doc, folder.ids[0])!.title, byId(folder.doc, folder.ids[0])!.parent]).toEqual([4, 'site', null])
     expect(childrenOf(folder.doc, folder.ids[0]).map((n) => n.title)).toEqual(['HERO', 'NAV'])
   })
 
   it('the same doc and [] when the draft or the folder is gone, or the note is not a draft', () => {
-    const d = addDraft(seedDoc(), parseTree('a\nb')!)
+    const d = addDraft(noted(), parseTree('a\nb')!)
     expect(fileDraft(d.doc, 'draft-nope', 9)).toEqual({ doc: d.doc, ids: [] })
     expect(fileDraft(d.doc, d.id, 999)).toEqual({ doc: d.doc, ids: [] })
     expect(fileDraft(removeNote(d.doc, d.id), d.id, 9).ids).toEqual([])
-    expect(fileDraft(d.doc, 'seed-note', 9)).toEqual({ doc: d.doc, ids: [] })
+    expect(fileDraft(d.doc, 'n1', 9)).toEqual({ doc: d.doc, ids: [] })
   })
 })

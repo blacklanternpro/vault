@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { draftStats, readDraft, type Draft } from '../model/draft'
 import type { AskField } from '../model/verbs'
-import { endDrag, startDraftDrag } from './drag'
+import { DRAFT_MIME, endDrag, NOTE_MIME, startLineDrag } from './drag'
 import { ageWord, lineName, type InboxLine } from './inbox'
 import type { Acts } from './Row'
 import { fieldWords, rowsWord, valueWord } from './waiting'
@@ -78,7 +78,7 @@ function DraftItem({ line: { id, note }, on, acts }: LineProps<'draft'>) {
         data-cursor={on ? '' : undefined}
         draggable
         onDragStart={(e) => {
-          startDraftDrag(e, id)
+          startLineDrag(e, id, DRAFT_MIME)
           e.currentTarget.setAttribute('data-dragging', '')
         }}
         onDragEnd={(e) => {
@@ -220,8 +220,44 @@ function ProposalLine({ line, on, acts }: LineProps<'proposal'>) {
   )
 }
 
+/** A note Jake wrote, one line: `note · call the printer`, and the row it was about. A click opens it to read; dragged onto a folder or a task it files there; the hover `x` removes it. VOICE `note-line`. */
+function NoteItem({ line, on, acts }: LineProps<'note'>) {
+  const { run } = acts
+  const name = lineName(line)
+  return (
+    <div className="dr-dh" data-inbox="note">
+      <span
+        className="dr-row"
+        data-testid={`note-${line.id}`}
+        data-cursor={on ? '' : undefined}
+        title={line.note.text}
+        draggable
+        onDragStart={(e) => {
+          startLineDrag(e, line.id, NOTE_MIME)
+          e.currentTarget.setAttribute('data-dragging', '')
+        }}
+        onDragEnd={(e) => {
+          e.currentTarget.removeAttribute('data-dragging')
+          endDrag()
+        }}
+      >
+        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name" onClick={() => run('open-note', { text: line.id })}>
+          note · {name}
+          {on && <span className="dr-cc">_</span>}
+        </button>
+        {line.about && <em className="dr-meta">· {line.about.title.trim() || '_'}</em>}
+        <span className="dr-handles">
+          <button type="button" className="dr-handle live" aria-label={`Remove the note ${name}`} onClick={() => run('remove-note', { text: line.id })}>
+            x
+          </button>
+        </span>
+      </span>
+    </div>
+  )
+}
+
 /** One look per kind of line. */
-const LINES: { [K in InboxLine['kind']]: (p: LineProps<K>) => ReactNode } = { ask: AskLine, proposal: ProposalLine, report: ReportItem, draft: DraftItem }
+const LINES: { [K in InboxLine['kind']]: (p: LineProps<K>) => ReactNode } = { ask: AskLine, proposal: ProposalLine, report: ReportItem, draft: DraftItem, note: NoteItem }
 
 export function InboxItem({ line, on, acts }: { line: InboxLine; on: boolean; acts: Acts }) {
   const Line = LINES[line.kind] as (p: { line: InboxLine; on: boolean; acts: Acts }) => ReactNode

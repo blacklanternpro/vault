@@ -118,8 +118,8 @@ function Frame() {
         e.preventDefault()
         return
       }
-      // `inbox/` itself has focus after a click on it or on the spine's icon: Enter opens the report the keys went to, not `inbox/` again.
-      const onInbox = def?.id === 'open-report' && e.target instanceof Element && e.target.closest('[data-place="inbox"]') !== null
+      // `inbox/` itself has focus after a click on it or on the spine's icon: Enter opens the report or note the keys went to, not `inbox/` again.
+      const onInbox = (def?.id === 'open-report' || def?.id === 'open-note') && e.target instanceof Element && e.target.closest('[data-place="inbox"]') !== null
       if ((e.key === 'Enter' || e.key === ' ') && !onInbox && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
       if (!def) return

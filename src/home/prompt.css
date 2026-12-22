@@ -1,8 +1,7 @@
 /*
  * The prompt line's insides (the bar itself is .prompt in home.css), the
- * right-click menu, the keys sheet and the move picker. Values from the mock
- * (round3-live: .pr .ht .ub); the floating lists are sheet-white with the
- * card's edge and shadow, small and exact like a completion list.
+ * right-click menu, the keys sheet and the move picker. The floating lists are
+ * sheet-white with an edge and a shadow, small and exact like a completion list.
  */
 
 .pr .pr-who {

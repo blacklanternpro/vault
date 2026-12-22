@@ -6,7 +6,7 @@ import { useVault, type Vault } from './useVault'
 /*
  * The icon spine: 52px, icons only (no numbers, no labels), each with a full
  * accessible name. Top to foot: the top (`cd ~`), find, inbox, tonight,
- * dusted; at the foot, the keys sheet, settings (the cog) and the old board.
+ * dusted; at the foot, the keys sheet and settings (the cog).
  * An icon is white while its place is active: dusted from the state; find,
  * inbox and tonight from where focus sits (home.css, :has()); the cog while
  * the settings sheet is open (sheet.css). The inbox carries a dot while

@@ -3,9 +3,8 @@ import { projectsOf } from './doc.js'
 import type { Doc, Node } from './types.js'
 
 /*
- * The timesheet's month and its rows, lifted from the old board's modal: the
- * session clock's sessions on the trail, added up by folder, beside everything
- * ever logged. Pure.
+ * The timesheet's month and its rows: the session clock's sessions on the
+ * trail, added up by folder, beside everything ever logged. Pure.
  */
 
 /** `key` is `YYYY-MM`, `label` `dec 2026`; `from` (inclusive) and `to` (exclusive) are local bounds, ms. */

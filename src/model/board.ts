@@ -94,8 +94,8 @@ export function lastLaneMoves(doc: Doc): Map<number, { at: number; lane: Lane }>
 
 /**
  * Cards that went to DONE since local midnight. When a card went is its trail's
- * last lane move, if that move was to DONE (the registry, the old board, the
- * chute and vault-agent all write one). A done card whose last lane move went
+ * last lane move, if that move was to DONE (the registry and vault-agent
+ * both write one). A done card whose last lane move went
  * somewhere else, or that has none (a writer that keeps no trail), counts by
  * its `touched` stamp. A done card only renamed today, done long before, does
  * not count.

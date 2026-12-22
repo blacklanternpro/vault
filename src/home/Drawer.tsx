@@ -645,6 +645,7 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
       </button>
       <span className="dw-ltext" title={line.title}>
         {line.title.trim() || '_'}
+        {line.body && <span className="dw-lbody">{line.body}</span>}
       </span>
       {line.by === 'claude' && <ByClaude className="dw-claude" />}
       <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={drop}>

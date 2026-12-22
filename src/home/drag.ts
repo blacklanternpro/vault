@@ -3,17 +3,19 @@ import { setHover } from './hover'
 
 /*
  * One drag payload for rows and cards, whichever side they come from, and one
- * for a draft's head row in inbox/ (it files onto a folder or `+ new folder`).
+ * for a line in inbox/: a draft's head row (it files onto a folder or `+ new
+ * folder`) or a note (onto a folder or a task).
  * While a drag is on, the root carries data-drag="1": the tucked side's ground
  * steps aside so the drop targets under it can be reached.
  */
 
 export const NODE_MIME = 'application/x-vault-node'
 export const DRAFT_MIME = 'application/x-vault-draft'
+export const NOTE_MIME = 'application/x-vault-note'
 
 /** What is being dragged: dragover cannot read the payload, so it reads this. */
 let dragging: number | null = null
-let draggingDraft: string | null = null
+let draggingLine: string | null = null
 
 const root = () => document.querySelector<HTMLElement>('[data-testid="home"]')
 
@@ -33,23 +35,23 @@ export function draggedId(e: DragEvent): number | null {
   return id != null && Number.isInteger(id) ? id : null
 }
 
-/** A draft's head row (its note id) picked up. */
-export function startDraftDrag(e: DragEvent, id: string): void {
-  e.dataTransfer.setData(DRAFT_MIME, id)
+/** A line in inbox/ (its note id) picked up. */
+export function startLineDrag(e: DragEvent, id: string, mime: typeof DRAFT_MIME | typeof NOTE_MIME): void {
+  e.dataTransfer.setData(mime, id)
   e.dataTransfer.effectAllowed = 'move'
-  draggingDraft = id
+  draggingLine = id
   setHover(null)
   root()?.setAttribute('data-drag', '1')
 }
 
-/** The draft a drag carries, or null when it carries something else (a row, a file, text). */
-export function draggedDraft(e: DragEvent): string | null {
-  if (!Array.from(e.dataTransfer.types).includes(DRAFT_MIME)) return null
-  return e.dataTransfer.getData(DRAFT_MIME) || draggingDraft
-}
+const lineOf = (e: DragEvent, mime: string): string | null => (Array.from(e.dataTransfer.types).includes(mime) ? e.dataTransfer.getData(mime) || draggingLine : null)
+/** The draft a drag carries, or null when it carries something else (a row, a note, a file, text). */
+export const draggedDraft = (e: DragEvent): string | null => lineOf(e, DRAFT_MIME)
+/** The note a drag carries, or null. */
+export const draggedNote = (e: DragEvent): string | null => lineOf(e, NOTE_MIME)
 
 export function endDrag(): void {
   dragging = null
-  draggingDraft = null
+  draggingLine = null
   root()?.setAttribute('data-drag', '0')
 }

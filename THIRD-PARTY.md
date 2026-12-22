@@ -12,7 +12,7 @@ What VAULT took from it is the **recipe**, written again in VAULT's own plain CS
 
 ## Fonts
 
-JetBrains Mono, Public Sans, Sofia Sans Semi Condensed and Manrope, all under the SIL Open Font License 1.1, bundled through Fontsource.
+JetBrains Mono and Manrope, both under the SIL Open Font License 1.1, bundled through Fontsource.
 
 ## The board's picture
 

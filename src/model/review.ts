@@ -3,9 +3,8 @@ import { boardCards, byId, daysUntil, staleCards } from './doc.js'
 import type { Doc, Node } from './types.js'
 
 /*
- * The weekly review's four lists, lifted from the old board's Review: what got
- * done, what has stopped moving, what is coming due, what has been left to rot.
- * Pure.
+ * The weekly review's four lists: what got done, what has stopped moving, what
+ * is coming due, what has been left to rot. Pure.
  */
 
 export const STUCK_DAYS = 7

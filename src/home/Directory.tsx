@@ -6,6 +6,7 @@ import { dateOf } from '../session/time'
 import { useClock } from './Clock'
 import { columnsOf, wordsOf } from './columns'
 import { draggedDraft, draggedId, endDrag } from './drag'
+import { shownLines } from './inbox'
 import { InboxItem } from './InboxLines'
 import { Field, Row, type Acts, type RowKind } from './Row'
 import type { Ui } from './state'
@@ -319,6 +320,8 @@ export function Directory() {
   const on = onFolder >= 0 ? onFolder + (special ? 2 : 0) : -1
   // Typed at the foot: a new folder, or a task with no folder in scope (the open board draws that one in its lane).
   const atFoot = edit?.kind === 'new' && edit.parent === null && !(edit.lane && ui.face === 'board') ? edit : null
+  const waiting = shownLines(inbox, ui.notes)
+  const more = inbox.length - waiting.length
 
   return (
     <section
@@ -378,11 +381,20 @@ export function Directory() {
                     </span>
                     <div className="dr-kids">
                       {inbox.length ? (
-                        inbox.map((line, i) => (
-                          <div key={line.id} className={itemCls(i, inbox.length, -1)}>
-                            <InboxItem line={line} on={ui.draft === line.id} acts={acts} />
-                          </div>
-                        ))
+                        <>
+                          {waiting.map((line, i) => (
+                            <div key={line.id} className={itemCls(i, waiting.length + (more ? 1 : 0), -1)}>
+                              <InboxItem line={line} on={ui.draft === line.id} acts={acts} />
+                            </div>
+                          ))}
+                          {more > 0 && (
+                            <div className="dr-c l" data-inbox="more">
+                              <button type="button" className="dr-name dr-quiet live" data-testid="notes-more" onClick={() => run('more-notes')}>
+                                + {more} more
+                              </button>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <div className="dr-c f l dr-quiet">nothing<span className="dr-tail"> waiting</span></div>
                       )}

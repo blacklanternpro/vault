@@ -87,6 +87,11 @@ export function actionFor(call: ShellCall, ctx: Ctx): { id: string; target: Targ
       return { id: 'file-draft', target: { text: call.draft, parent: call.dest } }
     case 'discard-draft':
       return { id: 'discard-draft', target: { text: call.draft } }
+    case 'file-line':
+      return { id: 'file-line', target: { text: call.note, parent: call.dest } }
+    case 'open-note':
+    case 'remove-note':
+      return { id: call.verb, target: { text: call.note } }
     case 'open-report':
     case 'dismiss-report':
       return { id: call.verb, target: { text: call.report } }

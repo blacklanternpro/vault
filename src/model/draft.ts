@@ -98,7 +98,7 @@ function noteText(draft: Draft): string {
 /**
  * A draft note read back. The text this module wrote reads back exactly
  * (a name that starts like a bullet or a stem stays as it was); text edited
- * elsewhere (the old board shows drafts among its notes) is read as any paste
+ * elsewhere is read as any paste
  * is, and failing that each line is a task.
  */
 export function readDraft(text: string): Draft {

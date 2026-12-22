@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   briefOf,
-  findUrls,
   formatDuration,
-  linkKind,
-  monthBounds,
   parseDuration,
   sessionSeconds,
   sessionText,
   sessionsByProject,
-  slugOf,
   spentByProject,
   spentOf,
   stampOf,
@@ -116,15 +112,6 @@ describe('briefOf', () => {
   })
 })
 
-describe('slugOf', () => {
-  it('makes a file-safe name', () => {
-    expect(slugOf('SITE REDESIGN')).toBe('site-redesign')
-    expect(slugOf('  Ship "v2" — ünïcode 🔥 ')).toBe('ship-v2-n-code')
-    expect(slugOf('')).toBe('task')
-    expect(slugOf('a'.repeat(60))).toHaveLength(40)
-  })
-})
-
 describe('stampOf', () => {
   it('uses the weekday inside the week and the date beyond it', () => {
     const now = new Date(2026, 10, 2, 22, 0).getTime()
@@ -132,33 +119,6 @@ describe('stampOf', () => {
     expect(stampOf(new Date(2026, 9, 30, 8, 5).getTime(), now)).toBe('Fri 08:05')
     expect(stampOf(new Date(2026, 9, 12, 9, 5).getTime(), now)).toBe('12 Oct 09:05')
     expect(stampOf(new Date(2026, 10, 9, 9, 5).getTime(), now)).toBe('9 Nov 09:05')
-  })
-})
-
-describe('links', () => {
-  it('reads the kind off the host', () => {
-    expect(linkKind('https://github.com/bad-form/vault')).toBe('repo')
-    expect(linkKind('https://www.github.com/x')).toBe('repo')
-    expect(linkKind('https://gitlab.com/x/y')).toBe('repo')
-    expect(linkKind('https://vault-xyz.vercel.app')).toBe('deploy')
-    expect(linkKind('https://vercel.com/bad-form/vault')).toBe('deploy')
-    expect(linkKind('https://www.figma.com/file/abc')).toBe('figma')
-    expect(linkKind('https://mail.google.com/mail/u/0/#inbox')).toBe('mail')
-    expect(linkKind('https://outlook.live.com/mail/')).toBe('mail')
-    expect(linkKind('https://docs.google.com/document/d/1')).toBe('doc')
-    expect(linkKind('https://www.notion.so/page')).toBe('doc')
-    expect(linkKind('https://bad-form.pro')).toBe('other')
-    expect(linkKind('https://notgithub.com/x')).toBe('other')
-    expect(linkKind('not a url')).toBe('other')
-  })
-
-  it('finds the URLs in a paste, without their trailing punctuation or duplicates', () => {
-    expect(findUrls('see https://github.com/a/b, and (https://x.io/p?q=1). again https://github.com/a/b')).toEqual([
-      'https://github.com/a/b',
-      'https://x.io/p?q=1',
-    ])
-    expect(findUrls('plain text')).toEqual([])
-    expect(findUrls('ftp://nope.com and javascript:alert(1)')).toEqual([])
   })
 })
 
@@ -199,7 +159,7 @@ describe('time', () => {
 
   it('reads a month of sessions off the trail, by project', () => {
     let d = tiny()
-    const { from, to } = monthBounds(new Date(2026, 10, 15).getTime())
+    const [from, to] = [new Date(2026, 10, 1).getTime(), new Date(2026, 11, 1).getTime()]
     d = logEvent(d, 'note', 'session 1h 00m', 2, from + 1000)
     d = logEvent(d, 'note', 'session 30m', 6, from + 2000)
     d = logEvent(d, 'note', 'session 15m', 8, to - 1)
@@ -211,11 +171,5 @@ describe('time', () => {
       ['homepage', 5400],
       ['brand', 900],
     ])
-  })
-
-  it('bounds the month in local time', () => {
-    const { from, to } = monthBounds(new Date(2026, 10, 15, 12).getTime())
-    expect(new Date(from).toDateString()).toBe(new Date(2026, 10, 1).toDateString())
-    expect(new Date(to).toDateString()).toBe(new Date(2026, 11, 1).toDateString())
   })
 })

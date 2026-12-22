@@ -55,7 +55,7 @@ describe('what waits in inbox/', () => {
   })
 
   it('by command: a name, all, or the only one', () => {
-    const run = (line: string, d = doc()) => performCall(runShell(line, { doc: d, cwd: null, home: true }).call!, ctx(d))
+    const run = (line: string, d = doc()) => performCall(runShell(line, { doc: d, cwd: null }).call!, ctx(d))
     expect(byId(run('take site redesign next').doc!, 2)!.next).toBe('email petra')
     expect(run('take site').say).toEqual({ text: 'which one? SITE REDESIGN due, SITE REDESIGN next', code: 1 })
     expect(waitingOf(run('drop brand').doc!).map((x) => x.id)).toEqual([DUE, NEXT])
@@ -68,7 +68,7 @@ describe('what waits in inbox/', () => {
   it('a search that starts with take or drop stays a search', () => {
     const d = updateNode(seedDoc(), 8, { title: 'Drop shadows' })
     const c = ctx(d)
-    const reading = readLine('drop shadows', { doc: d, cwd: null, now: new Date(NOW), home: true, preview: (call: Parameters<typeof previewCall>[0]) => previewCall(call, c) } as never)
+    const reading = readLine('drop shadows', { doc: d, cwd: null, now: new Date(NOW), preview: (call: Parameters<typeof previewCall>[0]) => previewCall(call, c) } as never)
     expect(reading.kind).toBe('filter')
   })
 })

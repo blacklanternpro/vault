@@ -46,6 +46,15 @@ const report = (nth: number) => async (page: Page) => {
 const SCREENS: Screen[] = [
   { name: 'a waiting report on its task', open: report(0) },
   { name: 'a waiting report with no task', open: report(1) },
+  {
+    name: 'a note read in full, more of them behind it',
+    doc: () => ({ ...sample(), notes: Array.from({ length: 7 }, (_, i) => ({ id: `n${i}`, date: '', text: `call petra ${i}\nabout the kiln`, node: 14 })) }),
+    open: async (page) => {
+      await page.keyboard.press('i')
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'note')
+    },
+  },
   { name: 'board open, directory tucked', open: async () => {} },
   {
     name: 'directory open, board tucked',
@@ -244,7 +253,7 @@ test.describe('keyboard only', () => {
     expect(names.length).toBeGreaterThanOrEqual(7)
     for (const n of names) expect(n.length, `a spine button has no name: ${JSON.stringify(names)}`).toBeGreaterThan(0)
     // The same through the accessibility tree, as a screen reader gets it.
-    for (const n of names) await expect(page.getByRole('navigation').getByRole(n === 'Open the old board' ? 'link' : 'button', { name: n, exact: true })).toHaveCount(1)
+    for (const n of names) await expect(page.getByRole('navigation').getByRole('button', { name: n, exact: true })).toHaveCount(1)
   })
 
   test('a focused control shows the home ring: 2px #0b5fe0, offset 2px; on the board\'s picture it is white', async ({ page }) => {

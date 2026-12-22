@@ -409,7 +409,7 @@ export function useVaultSession(): Vault {
     send({ type: 'settle', doc, reports: keys })
     if (gone) send({ type: 'say', say: { text: REPORT_GONE, code: 0 } })
   }, [doc, reports, send])
-  // A clock on a task that is no longer there has nothing to run for: stopped, nothing booked (as the old board does).
+  // A clock on a task that is no longer there has nothing to run for: stopped, nothing booked.
   useEffect(() => {
     if (session && !byId(doc, session.id)) setSession(null)
   }, [doc, session, setSession])
@@ -570,7 +570,7 @@ export function useVaultSession(): Vault {
   const exec = useCallback(
     (line: string) => {
       const c = ctx()
-      const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, waiting: waitingIn(c) })
+      const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), waiting: waitingIn(c) })
       // A line that changes the board is done by the registry, exactly as by key or mouse; one that names a marked row, on every marked row (performCall).
       if (r.call) {
         const out = performCall(r.call, c)
@@ -578,7 +578,6 @@ export function useVaultSession(): Vault {
         if (out.doc && r.select != null && !out.ui?.some((e) => e.type === 'cursor')) send({ type: 'cursor', id: r.select })
         return
       }
-      const changed = put(r.doc)
       const now = history.ref.current
       if (r.cwd !== undefined) send({ type: 'cwd', id: r.cwd, doc: now })
       if (r.select != null) send({ type: 'cursor', id: r.select })
@@ -601,14 +600,13 @@ export function useVaultSession(): Vault {
         if (r.clear) send({ type: 'say', say: null })
         return
       }
-      const say: Say = { text: r.text, code: r.code }
-      send({ type: 'say', say: changed ? sayWithUndo(say, now) : say })
+      send({ type: 'say', say: { text: r.text, code: r.code } })
     },
-    [apply, back, copyThenSay, ctx, history.ref, put, sayWithUndo, send, waitingIn],
+    [apply, back, copyThenSay, ctx, history.ref, send, waitingIn],
   )
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
-  const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, waiting: waitingIn(c), preview: (call) => previewCall(call, c) }), [waitingIn])
+  const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), waiting: waitingIn(c), preview: (call) => previewCall(call, c) }), [waitingIn])
   // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`), the wire (`wire on`), the clock (`clock stop`) and the reports (`open inbox/NAME`) are all it depends on.
   const { line, cwd, offer, marks, clip } = ui
   const reading = useMemo(
