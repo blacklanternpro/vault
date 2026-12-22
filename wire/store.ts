@@ -9,10 +9,13 @@ import type { Doc } from '../src/model/types.js'
  * lets two function instances, a phone and a PC share a board without a lock.
  *
  * The board is `vault/board.json`. Copies it replaced sit in `vault/history/`.
+ * One that was lost or damaged comes back only when Jake picks a copy: `restoreBoard`.
  */
 
 export const BOARD_PATH = 'vault/board.json'
 export const HISTORY_PREFIX = 'vault/history/'
+/** Where a damaged board goes when a restore takes its place. */
+export const BOARD_PARKED_PREFIX = 'vault/board-unreadable-'
 export const MAX_BOARD_BYTES = 4 * 1024 * 1024
 /** How often a write that lost a race is tried again on the newer copy. */
 const TRIES = 5
@@ -21,13 +24,23 @@ const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const KEEP_NEWEST = 48
 const KEEP_DAYS = 60
+/** How many writes back a writer can still find its own. */
+const KEEP_MARKS = 16
+/** More writes than one clock hour could hold: no lost copy, on any device, can have a rev this far past the history. */
+const LOST_GAP = 10_000
 /** 10000-01-01: past it an ISO date changes shape, and history names with it. */
 const LAST_TIME = 253_402_300_800_000
 
 /** The stored copy is not the one the writer read. */
 export class ConflictError extends Error {}
-/** The board file is there but unreadable, or gone when it should be there. Never written over. */
-export class BoardFileError extends Error {}
+/** `missing`: the board is gone when it should be there. `damaged`: it is there but unreadable. `past`: a kept copy is. None is ever written over but by a restore. */
+export class BoardFileError extends Error {
+  readonly kind: 'missing' | 'damaged' | 'past'
+  constructor(kind: BoardFileError['kind'], message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
 /** The board would pass MAX_BOARD_BYTES. */
 export class BoardTooBigError extends Error {}
 
@@ -147,8 +160,10 @@ export type Board = { rev: number; savedAt: number; doc: Doc }
 /** Who writes: Claude's tools through `updateBoard`, Jake's own copy through `putBoard`. */
 type Writer = 'claude' | 'jake'
 
-/** `mark` is new on every write, so a writer can tell its own copy from anyone else's. */
-type Loaded = Board & { etag: string | null; text: string; writer: string; mark: string }
+/** Every write adds a `mark` of its own and the newest few stay, so a writer whose answer was lost still finds its change under someone else's. */
+type Loaded = Board & { etag: string | null; text: string; writer: string; marks: string[] }
+
+const NOTHING: Loaded = { rev: 0, savedAt: 0, doc: sanitizeDoc({ nodes: [], notes: [], events: [] }), etag: null, text: '', writer: '', marks: [] }
 
 function parse(text: string): Omit<Loaded, 'etag' | 'text'> {
   try {
@@ -156,18 +171,18 @@ function parse(text: string): Omit<Loaded, 'etag' | 'text'> {
     const { rev, savedAt } = raw
     if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) throw new Error('no rev')
     if (typeof savedAt !== 'number' || !Number.isSafeInteger(savedAt) || savedAt < 0 || savedAt >= LAST_TIME) throw new Error('no time')
-    return { rev, savedAt, doc: sanitizeDoc(raw.doc), writer: String(raw.writer ?? ''), mark: String(raw.mark ?? '') }
+    return { rev, savedAt, doc: sanitizeDoc(raw.doc), writer: String(raw.writer ?? ''), marks: Array.isArray(raw.marks) ? raw.marks.map(String) : [] }
   } catch {
     // The reason could quote the file, so it stays here.
-    throw new BoardFileError('the stored board is damaged')
+    throw new BoardFileError('damaged', 'the stored board is damaged')
   }
 }
 
 async function load(s: FileStore): Promise<Loaded> {
   const file = await s.read(BOARD_PATH)
   // A history with no board beside it means the board was lost. An empty answer would have a browser merge its own rows away.
-  if (!file && (await s.list(HISTORY_PREFIX)).length) throw new BoardFileError('the stored board is missing')
-  if (!file) return { rev: 0, savedAt: 0, doc: sanitizeDoc({ nodes: [], notes: [], events: [] }), etag: null, text: '', writer: '', mark: '' }
+  if (!file && (await s.list(HISTORY_PREFIX)).length) throw new BoardFileError('missing', 'the stored board is missing')
+  if (!file) return NOTHING
   return { ...parse(file.text), etag: file.etag, text: file.text }
 }
 
@@ -177,12 +192,13 @@ export async function readBoard(s: FileStore): Promise<Board & { etag: string | 
   return { rev, savedAt, doc, etag }
 }
 
-/** Writes the next rev over `from`, keeping the copy it replaces when that is due. */
-async function save(s: FileStore, from: Loaded, doc: Doc, writer: Writer, mark: string, now: number): Promise<number> {
-  const rev = from.rev + 1
-  const text = JSON.stringify({ rev, savedAt: now, writer, mark, doc: sanitizeDoc(doc) })
+/** Writes over `from`, keeping the copy it replaces when that is due. */
+async function save(s: FileStore, from: Loaded, doc: Doc, how: { writer: Writer; mark: string; now: number; rev?: number; keep?: boolean }): Promise<number> {
+  const { writer, mark, now, rev = from.rev + 1 } = how
+  const marks = [...from.marks, mark].slice(-KEEP_MARKS)
+  const text = JSON.stringify({ rev, savedAt: now, writer, marks, doc: sanitizeDoc(doc) })
   if (Buffer.byteLength(text) > MAX_BOARD_BYTES) throw new BoardTooBigError('the board is over 4 MB')
-  const due = from.etag !== null && (from.writer !== writer || Math.floor(from.savedAt / HOUR) !== Math.floor(now / HOUR))
+  const due = from.etag !== null && (how.keep ?? (from.writer !== writer || Math.floor(from.savedAt / HOUR) !== Math.floor(now / HOUR)))
   if (due) await archive(s, from)
   await s.write(BOARD_PATH, text, from.etag)
   // The board is saved by now, so failing to tidy up must not say otherwise. The next archive tries again.
@@ -201,12 +217,12 @@ export async function updateBoard<T>(s: FileStore, change: (doc: Doc) => { doc: 
   for (let i = 0; i < TRIES; i++) {
     const cur = await load(s)
     // The refused write had landed after all: only its answer was lost.
-    if (last && cur.mark === mark) return last
+    if (last && cur.marks.includes(mark)) return last
     const { doc, result } = change(cur.doc)
     if (doc === cur.doc) return { result, rev: cur.rev }
     last = { result, rev: cur.rev + 1 }
     try {
-      await save(s, cur, doc, 'claude', mark, now)
+      await save(s, cur, doc, { writer: 'claude', mark, now })
       return last
     } catch (err) {
       if (!(err instanceof ConflictError)) throw err
@@ -220,12 +236,13 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
   const mark = randomUUID()
   for (let i = 0; i < TRIES; i++) {
     const cur = await load(s)
-    if (i > 0 && cur.mark === mark) return { ok: true, rev: cur.rev }
+    // Landed after all, as the rev after `baseRev`: whatever came on top of it is for the next pull to merge.
+    if (i > 0 && cur.marks.includes(mark)) return { ok: true, rev: baseRev + 1 }
     // Revs only go up, so this is not the board the browser knew: it was lost, or lost and started again. Merging with it would delete rows.
-    if (cur.rev < baseRev) throw new BoardFileError('the stored board is older than the copy it was sent')
+    if (cur.rev < baseRev) throw new BoardFileError('missing', 'the stored board is older than the copy it was sent')
     if (cur.rev !== baseRev) return { ok: false, board: { rev: cur.rev, savedAt: cur.savedAt, doc: cur.doc } }
     try {
-      return { ok: true, rev: await save(s, cur, doc, 'jake', mark, now) }
+      return { ok: true, rev: await save(s, cur, doc, { writer: 'jake', mark, now }) }
     } catch (err) {
       if (!(err instanceof ConflictError)) throw err
     }
@@ -235,8 +252,8 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
 
 /* --------------------------------------------------------------- history */
 
-/** One replaced copy: when it was saved, and as which rev. */
-export type Past = { path: string; savedAt: number; rev: number }
+/** One replaced copy: when it was saved, and as which rev. `id` is its file name without the ending. */
+export type Past = { id: string; path: string; savedAt: number; rev: number }
 
 const PAST = /^vault\/history\/(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)-(\d+)\.json$/
 
@@ -251,7 +268,7 @@ export async function listHistory(s: FileStore): Promise<Past[]> {
   for (const path of await s.list(HISTORY_PREFIX)) {
     const m = PAST.exec(path)
     const savedAt = m ? Date.parse(`${m[1]}:${m[2]}:${m[3]}`) : NaN
-    if (m && Number.isFinite(savedAt)) out.push({ path, savedAt, rev: Number(m[4]) })
+    if (m && Number.isFinite(savedAt)) out.push({ id: path.slice(HISTORY_PREFIX.length, -'.json'.length), path, savedAt, rev: Number(m[4]) })
   }
   return out.sort((a, b) => b.savedAt - a.savedAt || b.rev - a.rev)
 }
@@ -279,4 +296,83 @@ export function pastToDrop(past: Past[], now: number): Past[] {
 
 async function prune(s: FileStore, now: number): Promise<void> {
   for (const p of pastToDrop(await listHistory(s), now)) await s.remove(p.path)
+}
+
+/** One kept copy, or null if there is none by that id. The id is looked up in the list, never made into a path. */
+export async function readPast(s: FileStore, id: string): Promise<Board | null> {
+  const past = (await listHistory(s)).find((p) => p.id === id)
+  const file = past && (await s.read(past.path))
+  if (!file) return null
+  try {
+    const { rev, savedAt, doc } = parse(file.text)
+    return { rev, savedAt, doc }
+  } catch {
+    throw new BoardFileError('past', 'that copy is damaged')
+  }
+}
+
+/* --------------------------------------------------------------- restore */
+
+/** Keeps a damaged file to look at later. Not twice over, or a store that takes this write and no other would fill up with copies. */
+export async function setAside(s: FileStore, prefix: string, text: string, now: number): Promise<void> {
+  const kept = text || 'the file was empty' // Blob refuses to store nothing
+  const last = (await s.list(prefix)).at(-1)
+  if (last && (await s.read(last))?.text === kept) return
+  const path = `${prefix}${new Date(now).toISOString().replaceAll(':', '-')}.json`
+  try {
+    await s.write(path, kept, null)
+  } catch (err) {
+    if (!(err instanceof ConflictError) || (await s.read(path))?.text !== kept) throw err
+  }
+}
+
+/** What a restore goes over: the board, or `lost` with nothing to keep. A damaged one is put aside first. */
+async function loadToReplace(s: FileStore, now: number): Promise<{ cur: Loaded; lost: boolean }> {
+  let bad: { text: string; etag: string } | null = null
+  for (let i = 0; i < TRIES; i++) {
+    const file = await s.read(BOARD_PATH)
+    if (!file) return { cur: NOTHING, lost: true }
+    try {
+      return { cur: { ...parse(file.text), ...file }, lost: false }
+    } catch {
+      // One cut-short answer must not cost a good board: the same copy has to read damaged twice.
+      if (bad?.etag === file.etag && bad.text === file.text) {
+        await setAside(s, BOARD_PARKED_PREFIX, file.text, now)
+        return { cur: { ...NOTHING, etag: file.etag }, lost: true }
+      }
+      bad = file
+    }
+  }
+  throw new ConflictError('the board kept changing')
+}
+
+/**
+ * Puts a kept copy back as the newest board, over whatever is there: the only
+ * way back from a lost or damaged one, and only ever because Jake asked. The
+ * board it replaces is kept, so a restore can be undone by another.
+ *
+ * The new rev is above every rev in the history and above `knownRev`, the one
+ * the asking browser holds. After a loss other devices may hold a higher one
+ * still, so it goes well past: a rev must never come round twice, or a device
+ * would take this board for one it knew. Null if there is no copy by that id.
+ */
+export async function restoreBoard(s: FileStore, id: string, knownRev: number, now: number): Promise<Board | null> {
+  const copy = await readPast(s, id)
+  if (!copy) return null
+  const mark = randomUUID()
+  let last: Board | null = null
+  for (let i = 0; i < TRIES; i++) {
+    const { cur, lost } = await loadToReplace(s, now)
+    if (last && cur.marks.includes(mark)) return last
+    const past = (await listHistory(s)).map((p) => p.rev)
+    const rev = Math.max(cur.rev, knownRev, ...past) + (lost || cur.rev < knownRev ? LOST_GAP : 1)
+    last = { rev, savedAt: now, doc: copy.doc }
+    try {
+      await save(s, cur, copy.doc, { writer: 'jake', mark, now, rev, keep: !lost })
+      return last
+    } catch (err) {
+      if (!(err instanceof ConflictError)) throw err
+    }
+  }
+  throw new ConflictError('the board kept changing')
 }

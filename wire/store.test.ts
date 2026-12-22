@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, sanitizeDoc } from '../src/model/doc'
 import { merge } from '../src/model/merge'
 import type { Doc } from '../src/model/types'
-import { BlobFileStore, BOARD_PATH, BoardFileError, BoardTooBigError, ConflictError, HISTORY_PREFIX, listHistory, MemoryStore, pastToDrop, putBoard, readBoard, updateBoard, type FileStore } from './store'
+import { BlobFileStore, BOARD_PARKED_PREFIX, BOARD_PATH, BoardFileError, BoardTooBigError, ConflictError, HISTORY_PREFIX, listHistory, MemoryStore, pastToDrop, putBoard, readBoard, readPast, restoreBoard, updateBoard, type FileStore } from './store'
 
 /* A stand-in for Vercel Blob with the habits the spike measured on the real one. */
 const blob = vi.hoisted(() => {
@@ -55,6 +55,18 @@ const EMPTY: Doc = sanitizeDoc({ nodes: [], notes: [], events: [] })
 const doc = (...titles: string[]): Doc => sanitizeDoc({ nodes: titles.map((title, i) => ({ id: i + 1, title, status: 'none', parent: null })), notes: [], events: [] })
 const titles = (d: Doc) => d.nodes.map((n) => n.title)
 const add = (title: string) => (d: Doc) => ({ doc: sanitizeDoc({ ...d, nodes: [...d.nodes, { id: d.nodes.length + 1, title, status: 'none', parent: null }] }), result: title })
+
+/** The next write to `path` lands, its answer is lost, and `then` happens before the writer looks again. */
+function loseAnswer(s: MemoryStore, path: string, then: () => Promise<unknown>) {
+  const write = s.write.bind(s)
+  s.write = async (p, ...rest) => {
+    const etag = await write(p, ...rest)
+    if (p !== path) return etag
+    s.write = write
+    await then()
+    throw new ConflictError('refused on the retry')
+  }
+}
 
 /* ------------------------------------------- what every store must answer */
 
@@ -241,6 +253,16 @@ describe('updateBoard', () => {
     expect((await updateBoard(s, add('once'), T0)).rev).toBe(1)
     expect(titles((await readBoard(s)).doc)).toEqual(['once'])
   })
+  it('nor when others have written on top since', async () => {
+    const s = new MemoryStore()
+    await updateBoard(s, add('a'), T0)
+    loseAnswer(s, BOARD_PATH, async () => {
+      for (let i = 0; i < 15; i++) await updateBoard(s, add(`later ${i}`), T0)
+    })
+    expect(await updateBoard(s, add('mine'), T0)).toEqual({ result: 'mine', rev: 2 })
+    expect(titles((await readBoard(s)).doc).filter((t) => t === 'mine')).toHaveLength(1)
+    expect(JSON.parse(s.files.get(BOARD_PATH)!.text).marks).toHaveLength(16)
+  })
   it('saves nothing when the change hands the doc back', async () => {
     const s = new MemoryStore()
     await updateBoard(s, add('a'), T0)
@@ -303,6 +325,13 @@ describe('putBoard', () => {
       throw new ConflictError('refused on the retry')
     }
     expect(await putBoard(s, doc('b'), 1, T0 + 1)).toEqual({ ok: true, rev: 2 })
+  })
+  it('names the rev its own copy got, not the one on top of it', async () => {
+    const s = new MemoryStore()
+    await putBoard(s, doc('a'), 0, T0)
+    loseAnswer(s, BOARD_PATH, () => updateBoard(s, add('claude'), T0))
+    expect(await putBoard(s, doc('b'), 1, T0)).toEqual({ ok: true, rev: 2 })
+    expect((await readBoard(s)).rev).toBe(3)
   })
 })
 
@@ -403,7 +432,7 @@ describe('history', () => {
   })
   it('keeps the 48 newest, then the last of each day, for 60 days', async () => {
     const now = Date.parse('2026-12-22T23:30:00Z')
-    const past = Array.from({ length: 24 * 70 }, (_, i) => ({ path: String(i), savedAt: now - i * HOUR, rev: 5000 - i }))
+    const past = Array.from({ length: 24 * 70 }, (_, i) => ({ id: '', path: String(i), savedAt: now - i * HOUR, rev: 5000 - i }))
     const drop = new Set(pastToDrop(past, now))
     const kept = past.filter((p) => !drop.has(p))
     expect(kept.slice(0, 48)).toEqual(past.slice(0, 48))
@@ -426,5 +455,117 @@ describe('history', () => {
     s.force(`${HISTORY_PREFIX}notes.txt`, 'x')
     s.force(`${HISTORY_PREFIX}2026-99-99T99-99-99.000Z-1.json`, 'x')
     expect(await listHistory(s)).toEqual([])
+  })
+})
+
+describe('restoreBoard', () => {
+  /** Three hours of saves, so the history holds rev 1 (`one`) and rev 2 (`two`), and rev 3 (`three`) stands. */
+  const three = async () => {
+    const s = new MemoryStore()
+    await putBoard(s, doc('one'), 0, T0)
+    await putBoard(s, doc('two'), 1, T0 + HOUR)
+    await putBoard(s, doc('three'), 2, T0 + 2 * HOUR)
+    return s
+  }
+  const idOf = async (s: FileStore, rev: number) => (await listHistory(s)).find((p) => p.rev === rev)!.id
+  const parked = (s: MemoryStore) => [...s.files].filter(([p]) => p.startsWith(BOARD_PARKED_PREFIX)).map(([, f]) => f.text)
+  const now = T0 + 2 * HOUR + MIN
+
+  it('puts a copy back on top, and keeps the board it replaced, so it can be undone', async () => {
+    const s = await three()
+    const done = (await restoreBoard(s, await idOf(s, 1), 3, now))!
+    expect({ ...done, doc: titles(done.doc) }).toEqual({ rev: 4, savedAt: now, doc: ['one'] })
+    expect((await readBoard(s)).rev).toBe(4)
+    await restoreBoard(s, await idOf(s, 3), 4, now + 1)
+    expect(await readBoard(s)).toMatchObject({ rev: 5, doc: doc('three') })
+  })
+  it('knows no copy by any other name, a path least of all', async () => {
+    const s = await three()
+    s.force('vault/history/notes.json', s.files.get(BOARD_PATH)!.text)
+    const before = new Map(s.files)
+    for (const id of ['', 'notes', '../board', '..%2Fboard', (await idOf(s, 1)) + '.json', 'vault/board.json']) {
+      expect(await restoreBoard(s, id, 3, now), id).toBeNull()
+      expect(await readPast(s, id), id).toBeNull()
+    }
+    expect(s.files).toEqual(before)
+  })
+  it('brings back a lost board, at a rev no device can have held', async () => {
+    const s = await three()
+    await s.remove(BOARD_PATH)
+    expect((await restoreBoard(s, await idOf(s, 2), 3, now))!.rev).toBe(10_003)
+    // A device that held a rev after the last kept copy is told to merge, not that the board is lost.
+    expect(await putBoard(s, doc('pc'), 40, now)).toMatchObject({ ok: false, board: { rev: 10_003, doc: doc('two') } })
+  })
+  it('goes over the rev the browser holds, when that is the highest', async () => {
+    const s = await three()
+    await s.remove(BOARD_PATH)
+    expect((await restoreBoard(s, await idOf(s, 1), 500, now))!.rev).toBe(10_500)
+  })
+  it('goes over a board that was started again in place of the lost one, and keeps it', async () => {
+    const s = await three()
+    const id = await idOf(s, 2)
+    s.force(BOARD_PATH, JSON.stringify({ rev: 1, savedAt: now, writer: 'claude', doc: doc('stranger') }))
+    expect((await restoreBoard(s, id, 3, now))!.rev).toBe(10_003)
+    expect(titles((await readPast(s, (await listHistory(s))[0].id))!.doc)).toEqual(['stranger'])
+  })
+  it('goes over a damaged board once it is put aside', async () => {
+    for (const text of ['{"rev":3,', '']) {
+      const s = await three()
+      s.force(BOARD_PATH, text)
+      await expect(readBoard(s)).rejects.toMatchObject({ kind: 'damaged' })
+      await restoreBoard(s, await idOf(s, 2), 3, now)
+      expect(titles((await readBoard(s)).doc)).toEqual(['two'])
+      expect(parked(s)).toEqual([text || 'the file was empty'])
+    }
+  })
+  it('leaves a damaged board alone when it cannot be put aside', async () => {
+    const s = await three()
+    const id = await idOf(s, 2)
+    s.force(BOARD_PATH, '{')
+    s.before = (op, path) => {
+      if (op === 'write' && path.startsWith(BOARD_PARKED_PREFIX)) throw new Error('blob is full')
+    }
+    await expect(restoreBoard(s, id, 3, now)).rejects.toThrow('blob is full')
+    expect(s.files.get(BOARD_PATH)!.text).toBe('{')
+  })
+  it('does not take one cut-short answer for damage', async () => {
+    const s = await three()
+    const id = await idOf(s, 1)
+    const read = s.read.bind(s)
+    s.read = async (path) => {
+      const file = await read(path)
+      if (path !== BOARD_PATH) return file
+      s.read = read
+      return file && { ...file, text: file.text.slice(0, 20) }
+    }
+    expect((await restoreBoard(s, id, 3, now))!.rev).toBe(4)
+    expect(parked(s)).toEqual([])
+    expect((await listHistory(s)).map((p) => p.rev)).toContain(3)
+  })
+  it('will not put back a damaged copy', async () => {
+    const s = await three()
+    const [{ path, id }] = await listHistory(s)
+    s.force(path, '{')
+    await expect(restoreBoard(s, id, 3, now)).rejects.toMatchObject({ kind: 'past' })
+    expect((await readBoard(s)).rev).toBe(3)
+  })
+  it('keeps what someone saved while it was at it', async () => {
+    const s = await three()
+    const id = await idOf(s, 1)
+    let once = true
+    s.before = async (op, path) => {
+      if (op !== 'write' || path !== BOARD_PATH || !once) return
+      once = false
+      await updateBoard(s, add('claude'), now)
+    }
+    expect((await restoreBoard(s, id, 3, now))!.rev).toBe(5)
+    expect(titles((await readPast(s, await idOf(s, 4)))!.doc)).toEqual(['three', 'claude'])
+  })
+  it('happens once when only its answer was lost', async () => {
+    const s = await three()
+    const id = await idOf(s, 1)
+    loseAnswer(s, BOARD_PATH, () => updateBoard(s, add('claude'), now))
+    expect((await restoreBoard(s, id, 3, now))!.rev).toBe(4)
+    expect(titles((await readBoard(s)).doc)).toEqual(['one', 'claude'])
   })
 })

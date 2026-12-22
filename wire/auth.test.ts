@@ -113,8 +113,8 @@ describe('CIMD hosts', () => {
 
 describe('signed client ids', () => {
   it('round-trip the registration', async () => {
-    const id = await issueClientId(keys, { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], client_name: 'Claude' }, T0)
-    expect(await readClientId(keys, id, T0)).toEqual({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], client_name: 'Claude' })
+    const id = await issueClientId(keys, { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }, T0)
+    expect(await readClientId(keys, id, T0)).toEqual({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] })
   })
   it('refuse a forged or tampered id', async () => {
     const id = await issueClientId(other, { redirect_uris: ['https://evil.com/cb'] }, T0)

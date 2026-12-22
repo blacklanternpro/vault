@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { passphraseMatches, REFRESH_TTL, SESSION_TTL, type Held } from './auth.js'
-import { ConflictError, type FileStore } from './store.js'
+import { ConflictError, setAside, type FileStore } from './store.js'
 
 /*
  * The half of sign-in that has to be remembered: wrong guesses and the lock,
@@ -27,6 +27,8 @@ const LONGEST_LOCK = DAY
 const IDLE = Math.max(REFRESH_TTL, SESSION_TTL) * 1000 + 60 * MIN
 /** Used codes are remembered well past their minute, for the same reason. */
 const CODE_MEMORY = 15 * MIN
+/** A sign-in noted as used this recently is not noted again. */
+const TOUCH_AFTER = DAY
 /** How long the token just swapped may be sent again. A phone that lost the answer tries once more. */
 const RETRY = MIN
 /** Enough to watch five racing guesses land and then see the lock. */
@@ -99,7 +101,7 @@ async function load(s: FileStore, now: number): Promise<Loaded> {
         bad = got
         continue
       }
-      await park(s, got.text, now)
+      await setAside(s, PARKED_PREFIX, got.text, now)
       const next = { file: startedOver(now), mark: randomUUID() }
       try {
         return { ...next, etag: await s.write(AUTH_PATH, JSON.stringify({ ...next.file, mark: next.mark }), got.etag) }
@@ -113,19 +115,6 @@ async function load(s: FileStore, now: number): Promise<Loaded> {
     // The reason could quote the file, so it stays here.
   }
   throw new AuthStateError('the sign-in state could not be read')
-}
-
-/** Keeps a damaged file to look at later. Not twice over, or a store that takes this write and no other would fill up with copies. */
-async function park(s: FileStore, text: string, now: number): Promise<void> {
-  const kept = text || 'the file was empty' // Blob refuses to store nothing
-  const last = (await s.list(PARKED_PREFIX)).at(-1)
-  if (last && (await s.read(last))?.text === kept) return
-  const path = `${PARKED_PREFIX}${new Date(now).toISOString().replaceAll(':', '-')}.json`
-  try {
-    await s.write(path, kept, null)
-  } catch (err) {
-    if (!(err instanceof ConflictError) || (await s.read(path))?.text !== kept) throw err
-  }
 }
 
 /**
@@ -166,9 +155,11 @@ export type Attempt = { ok: true; version: number } | { ok: false; lockedFor: nu
 /**
  * One guess. It is written down before it is compared, and the fifth in the
  * window writes the lock down too, so guesses arriving together are counted one
- * by one and at most five are ever compared. A right one wipes the count.
+ * by one and at most five are ever compared. A right one wipes the count. An
+ * empty one is a slip of the finger, not a guess: refused, and not counted.
  */
 export async function tryPassphrase(s: FileStore, given: string, expected: string, now: number, matches: typeof passphraseMatches = passphraseMatches): Promise<Attempt> {
+  if (!given) return { ok: false, lockedFor: 0 }
   const { counted, until } = await change(s, now, (file) => {
     const { failed } = file
     if (failed.until > now) return { file, result: { counted: false, until: failed.until } }
@@ -179,6 +170,20 @@ export async function tryPassphrase(s: FileStore, given: string, expected: strin
   if (!counted || !matches(given, expected)) return { ok: false, lockedFor: Math.max(0, until - now) }
   const version = await change(s, now, (file) => ({ file: { ...file, failed: fresh().failed }, result: file.version }))
   return { ok: true, version }
+}
+
+/** When the lock on new sign-ins ends, 0 if there is none. */
+export async function lockedUntil(s: FileStore, now: number): Promise<number> {
+  const { until } = (await load(s, now)).file.failed
+  return until > now ? until : 0
+}
+
+/** Lifts the lock and forgets the wrong guesses behind it. For someone already signed in: a stranger's guesses must not keep Jake off a new phone. */
+export async function liftLock(s: FileStore, now: number): Promise<void> {
+  await change(s, now, (file) => {
+    const { at, locks, until } = file.failed
+    return at.length || locks || until ? { file: { ...file, failed: fresh().failed }, result: null } : { file, result: null }
+  })
 }
 
 /* ---------------------------------------------------------------- sign-ins */
@@ -231,11 +236,13 @@ export async function isSignedIn(s: FileStore, held: Held, now = Date.now()): Pr
   return held.v === file.version && file.signIns.some((x) => x.id === held.sid)
 }
 
-/** Notes that a sign-in was used. False if it has ended. */
+/** Notes that a sign-in was used, at most once a day, so many requests at once do not fight over the file. False if it has ended. */
 export async function touchSignIn(s: FileStore, held: Held, now: number): Promise<boolean> {
   return change(s, now, (file) => {
-    if (held.v !== file.version || !file.signIns.some((x) => x.id === held.sid)) return { file, result: false }
-    return { file: { ...file, signIns: file.signIns.map((x) => (x.id === held.sid ? { ...x, lastUsed: now } : x)) }, result: true }
+    const mine = held.v === file.version && file.signIns.find((x) => x.id === held.sid)
+    if (!mine) return { file, result: false }
+    if (now - mine.lastUsed < TOUCH_AFTER) return { file, result: true }
+    return { file: { ...file, signIns: file.signIns.map((x) => (x === mine ? { ...x, lastUsed: now } : x)) }, result: true }
   })
 }
 
