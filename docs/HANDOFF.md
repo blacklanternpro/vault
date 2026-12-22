@@ -9,7 +9,7 @@ Where VAULT stands on 22 Dec 2026, on branch `evolve/foundation`. Current state 
 **1. Trust.** A row keeps its number for good, through undo, reload and a merge. Two tabs, or a tab and the PC helper, put their changes together, and a field that loses goes to snapshots. Claude's rows end in a blue `←` and look like any other. A task typed with no folder goes to `unsorted/`. Below 900px the directory is the page.
 
 **2. One app.**
-- The five-lane board is gone. `/classic/` sends you to `/`; its last commit is tagged `classic-last`, in the lead's clone, not pushed.
+- The five-lane board is gone. `/classic/` sends you to `/`; its last commit is tagged `classic-last`.
 - One module, `src/model/verbs.ts`, decides what Claude may change, for the helper and the connector alike.
 - `inbox/` holds, top down: changes that want a `y` or `n`, reports agents left, pasted drafts, and notes written before there was an inbox (five show, then `+ 12 more`). A note opens in full, and files as a task or a subtask.
 - One page of law, and these docs.
@@ -77,6 +77,9 @@ In this order, on Jake's yes. He types the passphrase and the secret himself, on
 
 - **After a lost answer** from the online board, a task changed elsewhere in the same moment can show twice. Nothing is lost.
 - **An import while online** goes to every device. The server keeps the copy before it.
+
+- **One browser test is flaky on GitHub:** `journey.e2e.ts`, a click on the board right after a drag. It passes on retry. Nobody has seen the app itself miss that click.
+- The branch `lab/speed` on GitHub held measuring scripts and can be deleted.
 
 ## Parked
 
