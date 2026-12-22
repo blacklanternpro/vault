@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addNode, byId, highId, removeNode } from '../model/doc'
+import { addNode, byId, highId, removeNode, withSeq } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import type { Doc } from '../model/types'
 import { useHistory, type DocHistory } from './useHistory'
@@ -365,5 +365,20 @@ describe('useHistory', () => {
     act(() => void t.h.undo())
     act(() => void t.h.redo())
     expect(t.h.doc).toBe(a)
+  })
+
+  it('adopting the board already on screen changes nothing and keeps undo; only a higher counter is taken up', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const a = plus(d0, 'a')
+    act(() => t.h.commit(a))
+    act(() => t.h.adopt(JSON.parse(JSON.stringify(a)) as Doc))
+    expect(t.h.doc).toBe(a)
+    expect(t.h.canUndo).toBe(true)
+    act(() => t.h.adopt(withSeq(a, 90)))
+    expect(t.h.doc.nodes).toBe(a.nodes)
+    expect(t.h.doc.seq).toBe(90)
+    act(() => void t.h.undo())
+    expect(shown(t)).toBe(shown(d0))
   })
 })

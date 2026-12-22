@@ -491,12 +491,6 @@ export function eventsSince(doc: Doc, since: number): Event[] {
   return doc.events.filter((e) => e.at > since).slice().reverse()
 }
 
-export function markSeen(doc: Doc, at = Date.now()): Doc {
-  const next = clone(doc)
-  next.lastSeen = at
-  return freeze(next)
-}
-
 /** Cards with a `touched` stamp older than `days`, excluding DONE and DUSTED. */
 export function staleCards(doc: Doc, days: number, now = Date.now()): Node[] {
   const cutoff = now - days * 86_400_000

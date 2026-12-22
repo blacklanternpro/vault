@@ -49,7 +49,7 @@ test.describe('due dates', () => {
     await due.fill(await isoFromToday(page, 10))
     const chip = card(page, 8).getByTestId('due-chip')
     await expect(chip).toHaveAttribute('data-tone', 'far')
-    await expect(chip).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/)
+    await expect(chip).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?$/)
 
     await due.fill(await isoFromToday(page, 2))
     await expect(chip).toHaveAttribute('data-tone', 'near')
@@ -221,14 +221,14 @@ test.describe('since last time', () => {
     await ctx.close()
   })
 
-  test('leaving the page stamps lastSeen', async ({ page }) => {
+  test('leaving the page stamps when, beside the board and not in it', async ({ page }) => {
     await page.goto('/classic/')
     await card(page, 8).hover()
     await page.getByTestId('advance-8').click()
     await page.reload()
-    const doc = await page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc') ?? 'null')?.doc as { lastSeen?: number })
-    expect(typeof doc?.lastSeen).toBe('number')
-    expect(Date.now() - doc.lastSeen!).toBeLessThan(60_000)
+    const [seen, doc] = await page.evaluate(() => [Number(localStorage.getItem('vault:seen')), JSON.parse(localStorage.getItem('vault:doc') ?? 'null')?.doc] as const)
+    expect(Date.now() - seen).toBeLessThan(60_000)
+    expect(doc).not.toHaveProperty('lastSeen')
     await expect(page.getByTestId('since')).toHaveCount(0)
   })
 })

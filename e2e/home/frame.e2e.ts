@@ -178,3 +178,37 @@ test('Review Focus 1: an empty board draws, offers a new folder, and logs no err
   await expect(page.getByTestId('new-folder')).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test("hiding one tab leaves the other tab's undo alone", async ({ context, page: a }) => {
+  // Planted from the first tab only: the second opens on what is saved.
+  await a.goto('/')
+  await a.evaluate((body) => {
+    localStorage.setItem('vault:doc', body)
+    localStorage.setItem('vault:test', '1')
+  }, JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc: sample() }))
+  await a.reload()
+  await expect(a.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
+  const b = await context.newPage()
+  await b.goto('/')
+  await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
+
+  await b.evaluate(() => window.__vault!.exec('rename estate-os/ledger "KILN IMPORT"'))
+  await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'KILN IMPORT')
+  await expect(a.getByTestId('card-24')).toHaveAttribute('title', 'KILN IMPORT')
+  const saved = () => a.evaluate(() => localStorage.getItem('vault:doc'))
+  const before = await saved()
+  await a.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect.poll(() => a.evaluate(() => Number(localStorage.getItem('vault:seen')))).toBeGreaterThan(0)
+  expect(await saved()).toBe(before)
+  // The same board written again by the other tab is no change here either.
+  await a.evaluate(() => localStorage.setItem('vault:doc', localStorage.getItem('vault:doc')! + ' '))
+  await b.waitForTimeout(200)
+
+  await b.bringToFront()
+  await b.keyboard.press('Control+z')
+  await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
+  await expect(a.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
+})

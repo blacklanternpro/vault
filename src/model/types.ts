@@ -86,7 +86,7 @@ export type Doc = {
    * still hold it, and the trail may still name it.
    */
   seq?: number
-  /** When this board was last closed or left, ms since epoch. "Since last time" reads from here. */
+  /** When this board was last left, on boards from before `vault:seen`. Nothing writes it any more: read it through `readSeen` (store.ts). */
   lastSeen?: number
 }
 

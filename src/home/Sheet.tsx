@@ -4,7 +4,7 @@ import { dueWord } from '../model/dates'
 import { byId, projectOf } from '../model/doc'
 import { matchReport, parseReport, type PlanRow } from '../model/report'
 import { reviewOf, rotLine } from '../model/review'
-import { exportText, sizeLabel, snapStamp } from '../model/store'
+import { exportText, exportedWord, lastExport, sizeLabel, snapStamp } from '../model/store'
 import { hoursOf, monthOf, timesheetRows } from '../model/timesheet'
 import type { Doc, Node } from '../model/types'
 import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
@@ -55,9 +55,19 @@ function exportSize(doc: Doc): string {
   return size
 }
 
-/** What a settings row says on its right (`vault.json · 184 KB`, `on`), by action id. VOICE `size`. */
-const SETTING_VALUE: Partial<Record<string, (v: Vault) => string>> = {
-  'export-file': (v) => `vault.json · ${exportSize(v.doc)}`,
+/** The export row: the file's size and when one was last written. VOICE `size`, `last-export`; never is in the late colour, the file being the only real backup. */
+function exportValue(v: Vault): ReactNode {
+  const at = lastExport()
+  return (
+    <>
+      {exportSize(v.doc)} · <span className={at === null ? 'sh-late' : undefined}>{exportedWord(at, Date.now())}</span>
+    </>
+  )
+}
+
+/** What a settings row says on its right (`184 KB · exported today`, `on`), by action id. */
+const SETTING_VALUE: Partial<Record<string, (v: Vault) => ReactNode>> = {
+  'export-file': exportValue,
   snapshots: (v) => String(v.snaps().length),
   wire: (v) => (v.wire.on ? 'on' : 'off'),
 }
@@ -127,7 +137,7 @@ export function SheetFrame(p: { kind: Kind; name: string; title: string; childre
 }
 
 /** One row of a sheet's list: a button the list keys move among. */
-export function SheetRow(p: { id: string; label: string; value?: string; onPick: () => void }) {
+export function SheetRow(p: { id: string; label: string; value?: ReactNode; onPick: () => void }) {
   return (
     <button type="button" className="sh-row" data-row="1" data-testid={`sheet-${p.id}`} onClick={p.onPick}>
       <span className="sh-label">{p.label}</span>
@@ -157,7 +167,7 @@ function Snapshots() {
   const { snaps, run } = useVault()
   const list = snaps()
   return (
-    <SheetFrame kind="snapshots" name={SHEET_NAME.snapshots} title="snapshots · one per 10 min · last 30">
+    <SheetFrame kind="snapshots" name={SHEET_NAME.snapshots} title="snapshots · last 10 · daily · weekly">
       {list.length ? list.map((b, i) => <SheetRow key={b.at} id={`snap-${i + 1}`} label={`${i + 1}\u00a0\u00a0${snapStamp(b.at)}`} value={`${b.doc.nodes.length} rows`} onPick={() => run('snapshots', { at: b.at })} />) : <SheetEmpty />}
     </SheetFrame>
   )

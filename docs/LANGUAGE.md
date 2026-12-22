@@ -166,7 +166,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 ## 6. Raw seams: the marks
 
-Show real state where other apps show reassurance: `saved 21:14`, `3 unpushed`, `vault.json · 184 KB` in the settings sheet, exit codes in the shell.
+Show real state where other apps show reassurance: `saved 21:14`, `3 unpushed`, `184 KB · exported 9 days ago` in the settings sheet, exit codes in the shell.
 
 ### 6.1 The ASCII set (the icons)
 

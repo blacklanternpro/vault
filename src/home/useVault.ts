@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { byId, markSeen } from '../model/doc'
+import { byId, highId } from '../model/doc'
+import { sameDoc } from '../model/merge'
 import { bookSession, followSession, type Session } from '../model/session'
 import { reviewOffer } from '../model/review'
 import { runShell, type ShellResult } from '../model/shell'
-import { DOC_KEY, backupsStamp, listBackups, load, save, snapshot, subscribe, type Backup } from '../model/store'
+import { askToPersist, backupsStamp, listBackups, load, noteExport, save, snapshot, subscribe, writeSeen, type Backup } from '../model/store'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
@@ -150,18 +151,6 @@ function readClipboard(): Promise<string> {
 /** VOICE `no-paste`: `paste` (the command, the menu) could not read the clipboard; Ctrl+V still can. */
 const NO_PASTE: Say = { text: 'no clipboard access. press ctrl+v instead', code: 1 }
 
-/**
- * The same board, the last-seen stamp and the id counter aside: leaving the
- * tab stamps it (an amend, not an edit), and that must not stop the offered
- * `undo` working.
- */
-function sameBut(a: Doc, b: Doc): boolean {
-  if (a === b) return true
-  if (a.nodes.length !== b.nodes.length) return false
-  const said = (d: Doc) => JSON.stringify({ ...d, seq: 0, lastSeen: 0 })
-  return said(a) === said(b)
-}
-
 /** Called once, in Home. */
 export function useVaultSession(): Vault {
   const [boot] = useState(load)
@@ -217,58 +206,57 @@ export function useVaultSession(): Vault {
   /** What is already on disk, so a doc that came from another tab is not written straight back. */
   // An untouched seed is not written; a migrated or recovered board is, so the next load reads it directly.
   const lastSaved = useRef(boot.origin === 'saved' || boot.origin === 'seed' ? JSON.stringify(boot.doc) : '')
-  const seenAt = useRef(0)
 
   /* ---------------------------------------------------------- persistence */
 
+  const trimSaid = useRef(false)
+  /** Saves the board unless it is what is on disk already, and says what the person should know about it. */
+  const write = useCallback(
+    (d: Doc) => {
+      const json = JSON.stringify(d)
+      if (json === lastSaved.current) return
+      const saved = save(d)
+      if (!saved) {
+        send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
+        return
+      }
+      lastSaved.current = json
+      // An untouched sample is never written, so the first save is of a board worth keeping.
+      askToPersist()
+      if (saved !== 'trimmed' || trimSaid.current) return
+      trimSaid.current = true
+      send({ type: 'say', say: { text: 'snapshots trimmed to fit. export now', code: 1 } })
+    },
+    [send],
+  )
+
   useEffect(() => {
-    if (holdSave) return
-    const json = JSON.stringify(doc)
-    if (json === lastSaved.current) return
-    const ok = save(doc)
-    if (ok) lastSaved.current = json
-    else send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
-  }, [doc, holdSave, send])
+    if (!holdSave) write(doc)
+  }, [doc, holdSave, write])
 
   const { adopt, amend } = history
   useEffect(
     () =>
       subscribe((remote) => {
-        lastSaved.current = JSON.stringify(remote)
-        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack.
+        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change.
         adopt(remote)
+        // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
+        const now = history.ref.current
+        lastSaved.current = JSON.stringify(highId(now) > highId(remote) ? remote : now)
       }),
-    [adopt],
+    [adopt, history.ref],
   )
 
   /* -------------------------------------------------------- last seen */
   /*
-   * Leaving stamps the board as seen, synchronously: bookkeeping, not an edit,
-   * so no undo step, and an untouched seed is still not written over a save
-   * that is not there yet.
+   * Leaving stamps when, synchronously, beside the board and never in it: it
+   * is not an edit, and the other tabs' boards (and their undo) are left alone.
    */
   useEffect(() => {
     const mark = () => {
       // Whatever is on the board now is written as the page goes: the effect that usually saves may never run.
-      if (!holdSave) {
-        const json = JSON.stringify(history.ref.current)
-        if (json !== lastSaved.current && save(history.ref.current)) lastSaved.current = json
-      }
-      const t = Date.now()
-      if (t - seenAt.current < 1000) return
-      if (boot.origin === 'seed' && lastSaved.current === JSON.stringify(boot.doc)) return
-      try {
-        if (localStorage.getItem(DOC_KEY) == null) return
-      } catch {
-        return
-      }
-      seenAt.current = t
-      const next = markSeen(history.ref.current, t)
-      if (!holdSave) {
-        const json = JSON.stringify(next)
-        if (save(next)) lastSaved.current = json
-      }
-      amend(next)
+      if (!holdSave) write(history.ref.current)
+      writeSeen(Date.now())
     }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') mark()
@@ -279,7 +267,7 @@ export function useVaultSession(): Vault {
       window.removeEventListener('pagehide', mark)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [amend, boot, history.ref, holdSave])
+  }, [history.ref, holdSave, write])
 
   /* ------------------------------------------------------------ the bridge */
 
@@ -421,7 +409,7 @@ export function useVaultSession(): Vault {
       act: say.act ?? {
         label: 'undo',
         run: () => {
-          if (sameBut(history.ref.current, after)) undo()
+          if (sameDoc(history.ref.current, after)) undo()
           send({ type: 'say', say: null })
         },
       },
@@ -465,7 +453,10 @@ export function useVaultSession(): Vault {
         connecting.current = out.wire === 'on' ? (out.say ?? null) : null
       }
       if (out.offer) uiRef.current.offer?.act?.run()
-      if (out.file) downloadText(out.file.name, out.file.text, 'application/json')
+      if (out.file) {
+        downloadText(out.file.name, out.file.text, 'application/json')
+        noteExport(Date.now())
+      }
       if (out.pick) pickFile(out.pick)
       if (out.copy != null) {
         copyThenSay(out.copy, out.say ?? null)

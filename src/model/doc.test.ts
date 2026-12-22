@@ -18,7 +18,6 @@ import {
   eventsSince,
   linesOf,
   logEvent,
-  markSeen,
   MAX_DEPTH,
   MAX_ID,
   staleCards,
@@ -301,8 +300,7 @@ describe('night shift and handoff fields', () => {
     d = logEvent(d, 'note', 'board note', undefined, 3000)
     expect(trailOf(d, 2).map((e) => e.text)).toEqual(['to ACTIVE'])
     expect(eventsSince(d, 1500).map((e) => e.at)).toEqual([3000, 2000])
-    d = markSeen(d, 2500)
-    expect(eventsSince(d, d.lastSeen!).length).toBe(1)
+    expect(eventsSince(d, 2500).length).toBe(1)
     for (let i = 0; i < MAX_EVENTS + 5; i++) d = logEvent(d, 'note', `n${i}`, undefined, 5000 + i)
     expect(d.events.length).toBe(MAX_EVENTS)
     expect(sanitizeDoc(JSON.parse(JSON.stringify(d)))).toEqual(d)
@@ -591,7 +589,7 @@ describe('the id counter', () => {
   it('every kind of change carries the counter', () => {
     const d = withSeq(three(), 20)
     const after = [
-      updateNode(d, 2, { title: 'x' }), setStatus(d, 2, 'done'), logEvent(d, 'note', 'n'), markSeen(d, 5), addNote(d, 'n').doc,
+      updateNode(d, 2, { title: 'x' }), setStatus(d, 2, 'done'), logEvent(d, 'note', 'n'), addNote(d, 'n').doc,
       removeNode(d, 1), editRows(d, [{ id: 2, status: 'rnd' }], 1), reparentNode(d, 3, 2), restoreRemoved(removeNode(d, 3), d, [3]),
     ]
     for (const a of after) expect(highId(a)).toBe(20)

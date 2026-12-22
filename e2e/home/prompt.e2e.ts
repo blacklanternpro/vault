@@ -143,14 +143,13 @@ test.describe('the prompt line', () => {
     await type(page, 'rm ledger')
     await page.keyboard.press('Enter')
     await expect.poll(async () => await nodeOf(page, 24)).toBeUndefined()
-    await page.waitForTimeout(1100) // the last-seen stamp waits a second between stamps
     const flip = (state: 'hidden' | 'visible') =>
       page.evaluate((s) => {
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s })
         document.dispatchEvent(new Event('visibilitychange'))
       }, state)
     await flip('hidden')
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.lastSeen ?? 0)).toBeGreaterThan(0)
+    await expect.poll(() => page.evaluate(() => Number(localStorage.getItem('vault:seen')))).toBeGreaterThan(0)
     await flip('visible')
     await page.getByTestId('undo').click()
     await expect.poll(async () => (await nodeOf(page, 24))?.title).toBe('LEDGER IMPORT')

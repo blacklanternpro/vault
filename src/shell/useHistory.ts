@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { highId, withSeq } from '../model/doc'
+import { sameDoc } from '../model/merge'
 import type { Doc } from '../model/types'
 
 const LIMIT = 200
@@ -16,9 +17,9 @@ export type DocHistory = {
   commit: (next: Doc, coalesceKey?: string, windowMs?: number) => void
   /** A doc this tab chose to load (an import, a snapshot). Undo goes back to what was here. */
   replace: (next: Doc) => void
-  /** A doc another tab saved. Taken as is, and the undo history is cleared: those changes are not this tab's to undo. */
+  /** A doc another tab saved. Taken as is, and the undo history is cleared: those changes are not this tab's to undo. The board already on screen is no change, and keeps it. */
   adopt: (next: Doc) => void
-  /** Night shift: the same doc with a bookkeeping field changed (lastSeen). Not an edit, so not a step: past and future stay as they are. */
+  /** The same board with bookkeeping changed (a session's time booked before the change that ends it). Not an edit, so not a step: past and future stay as they are. */
   amend: (next: Doc) => void
   undo: () => boolean
   redo: () => boolean
@@ -82,6 +83,12 @@ export function useHistory(initial: Doc): DocHistory {
 
   const adopt = useCallback(
     (next: Doc) => {
+      const cur = stateRef.current
+      if (sameDoc(next, cur.present)) {
+        const present = withSeq(cur.present, highId(next))
+        if (present !== cur.present) set({ ...cur, present: counted(present) })
+        return
+      }
       last.current = null
       set({ past: [], present: counted(next), future: [] })
     },

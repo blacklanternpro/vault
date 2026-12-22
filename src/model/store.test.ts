@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, addNote, byId, nextId, removeNode, setNoteText } from './doc'
 import { parseLegacy } from './legacy'
-import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapStamp, snapshot } from './store'
+import { BACKUP_KEY, DOC_KEY, EXPORTED_KEY, SEEN_KEY, askToPersist, exportText, exportedWord, importText, keepSnapshots, lastExport, listBackups, load, noteExport, readSeen, save, sizeLabel, snapStamp, snapshot, writeSeen, type Backup } from './store'
 import { seedDoc } from './seed'
 
 const TRICKY = [
@@ -164,9 +164,13 @@ describe('when storage is full', () => {
     const size = JSON.stringify(localStorage).length
     quota = size + 3000
     const big = addNode(doc, { parent: 1, title: 'big', body: 'y'.repeat(6000) }).doc
-    expect(save(big)).toBe(true)
+    expect(save(big)).toBe('trimmed')
     expect(load().doc).toEqual(big)
-    expect(listBackups().length).toBeLessThan(8)
+    // Thinned, not cut off at the old end: the newest and the far reach both stay.
+    const left = listBackups().map((b) => b.doc.nodes.length)
+    expect(left.length).toBeLessThan(8)
+    expect(left[0]).toBeGreaterThanOrEqual(doc.nodes.length)
+    expect(left.at(-1)).toBeLessThan(doc.nodes.length - 4)
   })
 
   it('a save with room to spare never reads the snapshots; only one that must make room does', () => {
@@ -184,7 +188,7 @@ describe('when storage is full', () => {
     // Out of room: now it reads them, drops the older half, and the board is saved.
     quota = JSON.stringify(localStorage).length + 2000
     const big = addNode(doc, { parent: 1, title: 'big', body: 'y'.repeat(6000) }).doc
-    expect(save(big)).toBe(true)
+    expect(save(big)).toBe('trimmed')
     expect(snapshotReads()).toBeGreaterThan(0)
     expect(load().doc).toEqual(big)
     expect(listBackups().length).toBeLessThan(4)
@@ -213,5 +217,98 @@ describe('snapshot() says whether the doc is now the newest snapshot', () => {
     expect(snapshot(b, true)).toBe(true)
     expect(snapshot(b, true)).toBe(true)
     expect(listBackups()).toHaveLength(2)
+  })
+})
+
+describe('keepSnapshots: what is kept, and how far back it reaches', () => {
+  const doc = seedDoc()
+  const MIN = 60_000
+  const DAY = 86_400_000
+  const noon = new Date(2026, 10, 18, 12, 0).getTime()
+  const snap = (at: number): Backup => ({ at, doc })
+  const dayOf = (at: number) => new Date(at).toDateString()
+  /** Noon, `n` local days before (never a 24h step, so a clock change cannot shift it). */
+  const daysAgo = (n: number, from = noon) => {
+    const d = new Date(from)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, d.getHours(), d.getMinutes()).getTime()
+  }
+
+  it("60 snapshots ten minutes apart on top of 30 daily ones keep yesterday's", () => {
+    const busy = Array.from({ length: 60 }, (_, i) => snap(noon - i * 10 * MIN))
+    const daily = Array.from({ length: 30 }, (_, i) => snap(daysAgo(i + 1)))
+    const kept = keepSnapshots([...daily, ...busy], noon)
+    const at = kept.map((b) => b.at)
+    expect(at.slice(0, 10)).toEqual(busy.slice(0, 10).map((b) => b.at))
+    expect(at.some((t) => dayOf(t) === dayOf(daysAgo(1)))).toBe(true)
+    // Every one of the last 14 days, then one a week.
+    for (let n = 0; n < 14; n++) expect(at.some((t) => dayOf(t) === dayOf(daysAgo(n)))).toBe(true)
+    expect(at.at(-1)).toBeLessThanOrEqual(daysAgo(21))
+    expect(at).toEqual([...at].sort((a, b) => b - a))
+    expect(new Set(at).size).toBe(at.length)
+    expect(at.length).toBeLessThanOrEqual(32)
+  })
+
+  it('keeps the newest of a day and of a week', () => {
+    const list = [...Array.from({ length: 10 }, (_, i) => snap(noon - i * MIN)), snap(daysAgo(3) + 60 * MIN), snap(daysAgo(3)), snap(daysAgo(30) + 60 * MIN), snap(daysAgo(30)), snap(daysAgo(70))]
+    expect(keepSnapshots(list, noon).slice(10).map((b) => b.at)).toEqual([daysAgo(3) + 60 * MIN, daysAgo(30) + 60 * MIN])
+  })
+
+  it('pruned at every write for ten weeks of work, it still reaches back seven', () => {
+    let list: Backup[] = []
+    const start = new Date(2026, 8, 7, 9, 0).getTime()
+    for (let day = 0; day < 70; day++) {
+      const from = daysAgo(-day, start)
+      for (let i = 0; i < 24; i++) list = keepSnapshots([snap(from + i * 10 * MIN), ...list], from + i * 10 * MIN)
+      expect(list.length).toBeLessThanOrEqual(32)
+    }
+    const oldest = (list[0].at - list.at(-1)!.at) / DAY
+    expect(oldest).toBeGreaterThanOrEqual(48)
+    expect(oldest).toBeLessThan(57)
+  })
+
+  it('a short list is left alone, whatever its dates', () => {
+    const list = [snap(noon + DAY), snap(noon), snap(daysAgo(400))]
+    expect(keepSnapshots(list, noon)).toEqual(list)
+  })
+})
+
+describe('what a visit leaves behind, beside the board', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('last seen: the key, else the stamp an old board carries', () => {
+    const doc = { ...seedDoc(), lastSeen: 40 }
+    expect(readSeen(seedDoc())).toBeNull()
+    expect(readSeen(doc)).toBe(40)
+    writeSeen(90)
+    expect(localStorage.getItem(SEEN_KEY)).toBe('90')
+    expect(readSeen(doc)).toBe(90)
+    localStorage.setItem(SEEN_KEY, 'soon')
+    expect(readSeen(doc)).toBe(40)
+  })
+
+  it('the last export, and how the settings row says it', () => {
+    const now = new Date(2026, 10, 18, 0, 30).getTime()
+    expect(lastExport()).toBeNull()
+    expect(exportedWord(lastExport(), now)).toBe('never exported')
+    noteExport(now)
+    expect(localStorage.getItem(EXPORTED_KEY)).toBe(String(now))
+    expect(exportedWord(lastExport(), now)).toBe('exported today')
+    // By the calendar: an hour ago can be yesterday.
+    expect(exportedWord(now - 3_600_000, now)).toBe('exported yesterday')
+    expect(exportedWord(new Date(2026, 10, 9, 23, 0).getTime(), now)).toBe('exported 9 days ago')
+    expect(exportedWord(now + 86_400_000, now)).toBe('exported today')
+  })
+
+  it('asks the browser to keep the storage once, and never minds the answer', async () => {
+    const persist = vi.fn(() => Promise.reject(new Error('no')))
+    vi.stubGlobal('navigator', { storage: { persist } })
+    askToPersist()
+    askToPersist()
+    await Promise.resolve()
+    expect(persist).toHaveBeenCalledTimes(1)
+    localStorage.clear()
+    vi.stubGlobal('navigator', {})
+    expect(() => askToPersist()).not.toThrow()
   })
 })

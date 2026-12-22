@@ -150,3 +150,63 @@ test('a Sunday offers the review once, and `open` opens it', async ({ page, cont
   await expect(home(page)).toBeVisible()
   await expect(say(page)).not.toContainText('sunday')
 })
+
+test('the export row says when you last did: never (late), 9 days ago, today', async ({ page, context }) => {
+  await plant(context, sample())
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  await page.keyboard.press(',')
+  const row = page.getByTestId('sheet-export-file')
+  await expect(row).toContainText(/\d+ KB · never exported$/)
+  const never = row.getByText('never exported', { exact: true })
+  // The row opens under the keys, in reverse: the light red there, the late red at rest.
+  await expect(row).toBeFocused()
+  await expect(never).toHaveCSS('color', 'rgb(255, 185, 177)')
+  await page.getByTestId('sheet-import-file').focus()
+  await expect(never).toHaveCSS('color', 'rgb(196, 41, 29)')
+
+  const nine = new Date()
+  nine.setDate(nine.getDate() - 9)
+  await page.evaluate((at) => localStorage.setItem('vault:exported', String(at)), nine.getTime())
+  await page.reload()
+  await expect(home(page)).toBeVisible()
+  await page.keyboard.press(',')
+  await expect(row).toContainText(/\d+ KB · exported 9 days ago$/)
+
+  const download = page.waitForEvent('download')
+  await row.click()
+  await download
+  await expect(say(page)).toContainText(/wrote vault-.*\.json/)
+  await expect(row).toContainText(/\d+ KB · exported today$/)
+})
+
+test('a save that had to drop snapshots to fit says so, once', async ({ page, context }) => {
+  await plant(context, sample())
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  // Snapshots, then ballast up to the browser's limit, then a board that needs their room.
+  await page.evaluate(() => {
+    const { doc } = JSON.parse(localStorage.getItem('vault:doc')!)
+    const big = { ...doc, nodes: doc.nodes.map((n: object) => ({ ...n, body: 'x'.repeat(4000) })) }
+    const now = Date.now()
+    localStorage.setItem('vault:backups', JSON.stringify(Array.from({ length: 8 }, (_, i) => ({ at: now - i * 60_000, doc: big }))))
+    localStorage.setItem('vault:backups:at', String(now))
+    let size = 1 << 22
+    let fill = ''
+    while (size >= 256) {
+      try {
+        localStorage.setItem('ballast', fill + 'x'.repeat(size))
+        fill += 'x'.repeat(size)
+      } catch {
+        size >>= 1
+      }
+    }
+  })
+  const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault:backups') ?? '[]').length as number)
+  await page.evaluate(() => window.__vault!.exec(`touch vault/${'k'.repeat(3000)}`))
+  await expect(say(page)).toHaveText('snapshots trimmed to fit. export now')
+  expect(await count()).toBeLessThan(8)
+  expect(await count()).toBeGreaterThan(0)
+  await exec(page, 'touch vault/after')
+  await expect(say(page)).not.toHaveText(/trimmed/)
+})

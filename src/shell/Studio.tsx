@@ -26,7 +26,7 @@ import {
   updateNode,
 } from '../model/doc'
 import { paletteKind, runShell, type ShellResult } from '../model/shell'
-import { DOC_KEY, exportFileName, exportText, importText, listBackups, load, save, snapshot, subscribe } from '../model/store'
+import { exportFileName, exportText, importText, listBackups, load, noteExport, readSeen, save, snapshot, subscribe, writeSeen } from '../model/store'
 import type { Doc, Lane } from '../model/types'
 import { Board } from './Board'
 import { Directory } from './Directory'
@@ -58,7 +58,7 @@ import { useBridge } from './useBridge'
 import { useSession } from './useSession'
 /* --- end agent handoff --- */
 /* ----- night shift ----- */
-import { eventsSince, markSeen, tonightOf } from '../model/doc'
+import { eventsSince, highId, tonightOf } from '../model/doc'
 import { Review } from './Review'
 import { Since } from './Since'
 import { dueDate, weekKey } from './time'
@@ -159,7 +159,7 @@ export function Studio() {
   const [leftOffMs] = useState(leftOffThreshold)
   /** What happened since the board was last left, read once at boot. */
   const [since] = useState(() => {
-    const at = boot.doc.lastSeen
+    const at = readSeen(boot.doc)
     if (at == null) return null
     const events = eventsSince(boot.doc, at)
     return events.length ? { at, events } : null
@@ -167,7 +167,6 @@ export function Studio() {
   const [sinceShown, setSinceShown] = useState(true)
   /** The card the open drawer came from, so closing it can hand focus back. */
   const lastOpen = useRef<number | null>(null)
-  const seenAt = useRef(0)
   /* ======================================================= end night shift */
 
   /* ------------------------------------------------------------ persistence */
@@ -186,41 +185,19 @@ export function Studio() {
   useEffect(
     () =>
       subscribe((remote) => {
-        lastSaved.current = JSON.stringify(remote)
-        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack.
+        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change.
         adopt(remote)
+        // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
+        const now = history.ref.current
+        lastSaved.current = JSON.stringify(highId(now) > highId(remote) ? remote : now)
       }),
-    [adopt],
+    [adopt, history.ref],
   )
 
   /* ======================================================= night shift: last seen */
-  /*
-   * Leaving the board stamps it as seen, synchronously, since there is no later
-   * for a page that is going. It is bookkeeping, not an edit: it goes into the
-   * doc without a step on the undo stack, and an untouched seed is still not
-   * written over a save that is not there yet.
-   */
-  const { amend } = history
+  /* Leaving stamps when, synchronously, beside the board and never in it: it is not an edit, and the other tabs are left alone. */
   useEffect(() => {
-    const mark = () => {
-      const t = Date.now()
-      if (t - seenAt.current < 1000) return
-      // Nothing has been written yet and nothing has happened: a seed has no "since last time" to keep.
-      if (boot.origin === 'seed' && lastSaved.current === JSON.stringify(boot.doc)) return
-      // A board that is not on disk (never saved, or storage cleared under us) is not put there on the way out.
-      try {
-        if (localStorage.getItem(DOC_KEY) == null) return
-      } catch {
-        return
-      }
-      seenAt.current = t
-      const next = markSeen(history.ref.current, t)
-      if (!holdSave) {
-        const json = JSON.stringify(next)
-        if (save(next)) lastSaved.current = json
-      }
-      amend(next)
-    }
+    const mark = () => writeSeen(Date.now())
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') mark()
     }
@@ -230,7 +207,7 @@ export function Studio() {
       window.removeEventListener('pagehide', mark)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [amend, boot, history.ref, holdSave])
+  }, [])
   /* ======================================================= end night shift */
 
   /* ---------------------------------------------------------------- derived */
@@ -678,6 +655,7 @@ export function Studio() {
     a.download = exportFileName()
     a.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    noteExport(Date.now())
     toast(`Exported ${a.download}`)
   }
 

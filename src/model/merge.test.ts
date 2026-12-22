@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, addNote, byId, highId, logEvent, markSeen, moveCard, removeNode, removeNote, reparentNode, sanitizeDoc, setNoteText, setStatus, updateNode, withSeq } from './doc'
+import { addNode, addNote, byId, highId, logEvent, moveCard, removeNode, removeNote, reparentNode, sanitizeDoc, setNoteText, setStatus, updateNode, withSeq } from './doc'
 import { fingerprint, merge, mergeFresh } from './merge'
 import { seedDoc } from './seed'
 import type { Doc } from './types'
@@ -135,8 +135,8 @@ describe('merge: two writers', () => {
   })
 
   it('lastSeen takes the later stamp', () => {
-    const b = markSeen(board(), 10)
-    expect(merge(b, markSeen(b, 30), markSeen(b, 20)).doc.lastSeen).toBe(30)
+    const b = { ...board(), lastSeen: 10 }
+    expect(merge(b, { ...b, lastSeen: 30 }, { ...b, lastSeen: 20 }).doc.lastSeen).toBe(30)
   })
 })
 
@@ -414,6 +414,6 @@ describe('merge: the id counter', () => {
   it('a counter alone is not a change', () => {
     const b = base()
     expect(fingerprint(withSeq(b, 99))).toBe(fingerprint(b))
-    expect(fingerprint(markSeen(b, 5))).not.toBe(fingerprint(b))
+    expect(fingerprint({ ...b, lastSeen: 5 })).not.toBe(fingerprint(b))
   })
 })

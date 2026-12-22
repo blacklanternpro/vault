@@ -43,6 +43,9 @@
 .sh-row .sh-label { flex: none; max-width: 100%; }
 .sh-value { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
 .sh-row:hover .sh-value, .sh-row:focus .sh-value { color: #aeb3bc; }
+/* Never exported: late, and light enough to read on the row in reverse. */
+.sh-late { color: var(--late); }
+.sh-row:hover .sh-late, .sh-row:focus .sh-late { color: #ffb9b1; }
 .sh-empty { margin: 0; padding: 0 8px; font: 13px/30px var(--mono); color: var(--quiet); }
 /* A line of a sheet that says something (the wire's state, its token line), not a row to pick. */
 .sh-line { margin: 0; padding: 0 8px; font: 13px/30px var(--mono); overflow-wrap: anywhere; }
