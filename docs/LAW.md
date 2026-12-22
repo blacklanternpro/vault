@@ -77,7 +77,7 @@ A build that misses one of these doesn't ship.
 | Words | 4.5:1 on what is really behind them, measured by pixel over the shipped picture, shadows not counted |
 | Signs that carry meaning | 3:1 |
 | A key press at 1,000 rows, a batch on 200 of them too | drawn within 50 ms median, 100 ms at the 95th percentile |
-| The swap at 1,000 rows | a median frame of 17.5 ms or less, 3 long ones at most (6 on GitHub's machines) |
+| The swap at 1,000 rows | a median frame of 17.5 ms or less, 3 long ones at most |
 | Load | no request leaves our own address, bar the PC helper on this machine; no error in the console |
 | Keyboard | every action reachable, focus always visible, nothing traps Tab |
 | Names | every button has one a screen reader can say |
