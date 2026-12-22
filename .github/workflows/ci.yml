@@ -1,144 +1,24 @@
-# CI on every push and pull request, every branch (audit 12).
-# Three jobs in parallel: checks (lint, build, unit, agent), browser tests
-# (Playwright e2e incl. the accessibility check, the two-writer cases against a
-# real vault-agent, and narrow windows), and the speed harness.
-# Locally, `npm run ci` runs the same steps in order.
+# Scratch branch: the speed harness only, several builds side by side on one machine.
 name: CI
-
-on: [push, pull_request]
-
+on: [push]
 concurrency:
-  group: ci-${{ github.ref }}
+  group: lab-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
-env:
-  NODE_VERSION: '24' # matches Vercel
-  FORCE_COLOR: '1'
-
 jobs:
-  checks:
-    name: lint · build · unit · agent
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            agent/package-lock.json
-      - run: npm ci
-      - run: npm --prefix agent ci
-      - name: Lint
-        run: npm run lint
-      - name: Build (tsc -b + vite)
-        run: npm run build
-      - name: Unit tests (vitest)
-        run: npm test
-      - name: Typecheck e2e and scripts
-        run: npm run typecheck:e2e
-      - name: Agent typecheck
-        run: npm --prefix agent run typecheck
-      - name: Agent tests
-        run: npm --prefix agent test
-
-  e2e:
-    name: e2e · a11y · two writers
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            agent/package-lock.json
-      - run: npm ci
-      - run: npm --prefix agent ci
-      - id: pw
-        name: Playwright version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Install Chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system deps (browser cached)
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - name: Playwright e2e (incl. accessibility, two writers, below 1200px)
-        run: npm run e2e
-      - name: Upload report and traces
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 14
-
   perf:
-    name: speed harness (1,000 items)
+    name: speed lab
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            agent/package-lock.json
       - run: npm ci
-      - id: pw
-        name: Playwright version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Install Chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system deps (browser cached)
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      # The budget is hard (e2e/perf/home.perf.ts): every key a median under 50 ms and a p95 under 100 ms, and the swap at most 6 long frames here, 3 elsewhere.
-      - name: Speed harness
-        run: npm run perf
-      - name: Results to the job summary
-        if: always()
-        run: |
-          if [ -f e2e/perf/results.json ]; then
-            node -e '
-              const r = require("./e2e/perf/results.json");
-              const rows = Object.entries(r.keypress).map(([n, s]) => `| ${n} | ${s.median} | ${s.p95} | ${s.max} | ${s.longTasks} | ${s.verdict} |`);
-              const load = r.load ? `Load to interactive: median **${r.load.median}ms**, p95 ${r.load.p95}ms over ${r.load.runs} loads.` : "";
-              console.log([`### Speed harness — ${r.board.items} items (budget ${r.budgetMs}ms keypress-to-paint)`, "", load, "", "| keypress → paint | median ms | p95 ms | max ms | long tasks | verdict |", "|---|---:|---:|---:|---:|---|", ...rows].join("\n"));
-            ' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Upload perf results
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: perf-results
-          path: |
-            e2e/perf/results.json
-            playwright-report/
-          if-no-files-found: ignore
-          retention-days: 30
+      - run: npx playwright install --with-deps chromium
+      - run: bash lab/run.sh
