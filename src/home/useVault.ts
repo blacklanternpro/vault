@@ -268,7 +268,10 @@ export function useVaultSession(): Vault {
       const since = around.since()
       const plan = planTab({ mine, unsaved, theirs: remote, before: unsaved || since ? around.before() : null, since })
       if (plan.act === 'wait') return
-      if (plan.doc === remote) return show(remote)
+      if (plan.doc === remote) {
+        show(remote)
+        return followIds(plan.moved)
+      }
       // Two saves at once: this tab puts them together, and the other takes that.
       if (plan.clash) snapshot(remote, true)
       adopt(plan.doc)

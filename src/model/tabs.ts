@@ -1,3 +1,4 @@
+import { byId } from './doc.js'
 import { merge, mergeFresh, sameDoc } from './merge.js'
 import type { Doc } from './types.js'
 
@@ -29,9 +30,28 @@ export type TabSave = {
 /** `take`: show `doc`. `clash`: something of theirs lost to an edit here, so it belongs in snapshots. `wait`: a later save has word of its own coming. */
 export type TabPlan = { act: 'take'; doc: Doc; moved?: ReadonlyMap<number, number>; clash?: true } | { act: 'wait' }
 
+/**
+ * Rows the other tab's merge gave a new id: here the id names one task, there
+ * another, and the task it named here is there under an id not seen before.
+ * Without it, a card open here on that id would be showing the other task.
+ */
+function movedBetween(mine: Doc, theirs: Doc): Map<number, number> {
+  const moved = new Map<number, number>()
+  for (const n of mine.nodes) {
+    const there = byId(theirs, n.id)
+    if (!there || there.title === n.title) continue
+    const now = theirs.nodes.find((t) => t.title === n.title && !byId(mine, t.id))
+    if (now) moved.set(n.id, now.id)
+  }
+  return moved
+}
+
 export function planTab({ mine, unsaved, theirs, before, since }: TabSave): TabPlan {
   if (since && !sameDoc(since, mine)) return { act: 'wait' }
-  if (!since && !unsaved) return { act: 'take', doc: theirs }
+  if (!since && !unsaved) {
+    const moved = movedBetween(mine, theirs)
+    return { act: 'take', doc: theirs, ...(moved.size && { moved }) }
+  }
   const { doc, remapped, conflicts } = before ? merge(before, mine, theirs) : mergeFresh(mine, theirs)
   return { act: 'take', doc, ...(remapped.size && { moved: remapped }), ...(conflicts.some((c) => c.kept === 'mine') && { clash: true }) }
 }

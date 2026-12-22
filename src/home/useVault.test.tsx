@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readBridgeBase, writeBridgeBase, writeBridgeSettings } from '../model/bridge'
 import { DOC_SCHEMA, addNode, byId, sanitizeDoc, updateNode } from '../model/doc'
-import { sameDoc } from '../model/merge'
+import { merge, sameDoc } from '../model/merge'
 import { DOC_KEY, envelope, listBackups, load, snapshot } from '../model/store'
 import type { Doc } from '../model/types'
 import { Drawer } from './Drawer'
@@ -91,6 +91,21 @@ describe('two tabs writing at the same moment', () => {
     expect(titles(vault.doc)).toEqual(expect.arrayContaining(['theirs', 'ours']))
     expect(new Set(vault.doc.nodes.map((n) => n.id)).size).toBe(5)
     expect(sameDoc(onDisk(), vault.doc)).toBe(true)
+  })
+
+  it('words being typed here stay in their task when the other tab’s merge moved its id', async () => {
+    const mine = addNode(board(), { parent: 1, title: 'MINE' })
+    await open(mine.doc)
+    await act(async () => vault.send({ type: 'open', id: mine.id }))
+    const field = document.querySelector<HTMLTextAreaElement>('[data-testid="drawer-body"]')!
+    await act(async () => {
+      field.focus()
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'my words')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await otherTab(merge(board(), mine.doc, addNode(board(), { parent: 1, title: 'AGENT' }).doc).doc)()
+    await act(async () => field.blur())
+    expect(vault.doc.nodes.map((n) => [n.title, n.body])).toEqual(expect.arrayContaining([['AGENT', undefined], ['MINE', 'my words']]))
   })
 
   it('both changed one field: this one stands, theirs is in snapshots', async () => {
