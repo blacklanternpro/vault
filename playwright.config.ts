@@ -37,7 +37,8 @@ export default defineConfig({
     // Sync races get no retry: an intermittent loss must fail the job, not pass as "flaky".
     { name: 'e2e-races', testMatch: RACES, retries: 0 },
     // 30+ timed presses per test on a 1,000-item board: slow runners need more than the default 30s.
-    { name: 'perf', testMatch: 'perf/**/*.perf.ts', fullyParallel: false, retries: 0, timeout: 180_000 },
+    // Never traced: a trace copies the whole page round every key press, inside the time being measured (^ on 200 rows: 18 ms, and 83 with one).
+    { name: 'perf', testMatch: 'perf/**/*.perf.ts', fullyParallel: false, retries: 0, timeout: 180_000, use: { trace: 'off' } },
   ],
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
