@@ -312,3 +312,39 @@ describe('what a visit leaves behind, beside the board', () => {
     expect(() => askToPersist()).not.toThrow()
   })
 })
+
+describe('the clock put back a year', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** One board saved under a clock a year fast, then `n` more, eleven minutes apart, under the right one. */
+  const run = (n: number) => {
+    vi.setSystemTime(new Date(2027, 11, 22, 10))
+    let d = addNode(seedDoc(), { parent: 1, title: 'fast' }).doc
+    save(d)
+    vi.setSystemTime(new Date(2026, 11, 22, 10))
+    for (let i = 0; i < n; i++) {
+      vi.advanceTimersByTime(11 * 60_000)
+      d = addNode(d, { parent: 1, title: `b${i}` }).doc
+      save(d)
+    }
+    return d
+  }
+
+  it('snapshots go on, at the usual pace', () => {
+    const d = run(6)
+    expect(listBackups().length).toBe(7)
+    save(addNode(d, { parent: 1, title: 'a moment later' }).doc)
+    expect(listBackups().length).toBe(7)
+    expect(snapshot(addNode(d, { parent: 1, title: 'forced' }).doc, true)).toBe(true)
+  })
+
+  it('an unreadable save falls back on the newest real snapshot, not the one dated next year', () => {
+    const d = run(3)
+    localStorage.setItem(DOC_KEY, '{broken')
+    expect(load()).toMatchObject({ origin: 'backup', doc: d })
+  })
+})
