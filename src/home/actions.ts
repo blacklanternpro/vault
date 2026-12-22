@@ -1,7 +1,7 @@
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
 import { addressRefused } from '../model/bridge'
 import { briefOf, formatDuration } from '../model/brief'
-import { parseCapture } from '../model/capture'
+import { UNSORTED, folderNamed, parseCapture, splitFolder } from '../model/capture'
 import { clipOf } from '../model/clip'
 import { coworkHandoff } from '../model/cowork'
 import { NOT_A_DATE, parseDate } from '../model/dates'
@@ -309,20 +309,24 @@ const nextSibling = (doc: Doc, node: Node): number | null => {
   return sibs[sibs.findIndex((s) => s.id === node.id) + 1]?.id ?? null
 }
 
-type Place = { parent: number; before: number | null; lane?: Lane }
+/** `parent` null: no folder in scope, so the task goes to `unsorted/` (`lane` says it is a task, never a folder). */
+type Place = { parent: number; before: number | null; lane?: Lane } | { parent: null; before: null; lane: Lane }
 
-/** Where a new task goes: inside a folder, below a task, or into the folder in scope. */
-function taskPlace(ctx: Ctx, t: Target): Place | 'which' | null {
+/** Where a new task goes: inside a folder, below a task, into the folder in scope, or (none) loose. */
+function taskPlace(ctx: Ctx, t: Target): Place {
+  if (t.parent === null) return { parent: null, before: null, lane: t.lane ?? 'pending' }
   if (t.parent != null) return { parent: t.parent, before: t.before ?? null, ...(t.lane && { lane: t.lane }) }
   const node = nodeOf(ctx, t)
-  const lane = t.lane ?? (ctx.ui.zone === 'board' && node && isCard(ctx.doc, node) ? laneOf(node.status) : undefined)
-  const withLane = (p: Place): Place => (lane ? { ...p, lane } : p)
+  // A finished card's lane has no field to type in: its new neighbour is pending.
+  const onLane = ctx.ui.zone === 'board' && node && isCard(ctx.doc, node) ? BOARD_LANES.find((l) => l === laneOf(node.status)) ?? 'pending' : undefined
+  const lane = t.lane ?? onLane
+  const withLane = (p: { parent: number; before: number | null }): Place => (lane ? { ...p, lane } : p)
   if (t.lane && ctx.ui.cwd != null && byId(ctx.doc, ctx.ui.cwd)) return withLane({ parent: ctx.ui.cwd, before: null })
   if (isFolder(node)) return withLane({ parent: node.id, before: null })
   if (node && kindOf(ctx.doc, node.id) === 'task') return withLane({ parent: node.parent!, before: nextSibling(ctx.doc, node) })
   if (node) return withLane({ parent: projectOf(ctx.doc, node.id)!.id, before: null })
   if (ctx.ui.cwd != null && byId(ctx.doc, ctx.ui.cwd)) return withLane({ parent: ctx.ui.cwd, before: null })
-  return 'which'
+  return { parent: null, before: null, lane: lane ?? 'pending' }
 }
 
 /** Where a new subtask goes: inside a task, or below a subtask. */
@@ -334,16 +338,35 @@ function subtaskPlace(ctx: Ctx, t: Target): Place | null {
   return { parent: node.parent!, before: nextSibling(ctx.doc, node) }
 }
 
-function newRow(ctx: Ctx, t: Target, place: Place | 'which' | null): Outcome {
-  if (place === 'which') return refuse('which folder? cd into one first.')
+/**
+ * A new task's folder: the one its line names (`harbour/ SEND THE INVOICE`),
+ * else the one it was typed in, else `unsorted/`, made here in the same doc
+ * (one undo step) the first time.
+ */
+function fileTask(ctx: Ctx, t: Target): Outcome {
+  const place = taskPlace(ctx, t)
+  if (!t.text?.trim()) return newRow(ctx, t, place)
+  const named = splitFolder(ctx.doc, t.text.trim())
+  // The folder alone names no task: refused as any line with no name is, and the field stays.
+  if (!named.text) return refuse('needs a name.')
+  if (named.parent != null) return newRow(ctx, { ...t, text: named.text }, { parent: named.parent, before: null, ...(place.lane && { lane: place.lane }) })
+  if (place.parent !== null) return newRow(ctx, t, place)
+  const there = folderNamed(ctx.doc, UNSORTED)
+  if (there) return newRow(ctx, t, { ...place, parent: there.id })
+  const made = addNode(ctx.doc, { parent: null, title: UNSORTED })
+  return newRow({ ...ctx, doc: stamp(made.doc, made.id, 'created', 'created', ctx.now) }, t, { ...place, parent: made.id })
+}
+
+function newRow(ctx: Ctx, t: Target, place: Place | null): Outcome {
   if (!place) return NOTHING
   const parent = byId(ctx.doc, place.parent)
-  if (!parent) return NOTHING
-  if (t.text === undefined) {
+  if (t.text === undefined && (parent || place.parent === null)) {
     const edit: Edit = { kind: 'new', parent: place.parent, before: place.before, ...(place.lane && { lane: place.lane }) }
     return { ui: [{ type: 'edit', edit }] }
   }
+  if (t.text === undefined) return NOTHING
   if (!t.text.trim()) return { ui: [{ type: 'edit', edit: null }] }
+  if (!parent) return NOTHING
   const cap = parseCapture(t.text, new Date(ctx.now))
   if (!cap.ok) return refuse(cap.error)
   const status = parent.parent === null && place.lane ? place.lane : undefined
@@ -363,7 +386,7 @@ function newRow(ctx: Ctx, t: Target, place: Place | 'which' | null): Outcome {
 function capture(ctx: Ctx, t: Target): Outcome {
   const parent = t.parent != null ? byId(ctx.doc, t.parent) : nodeOf(ctx, t)
   const subtask = parent && (t.parent != null ? parent.parent !== null : kindOf(ctx.doc, parent.id) === 'subtask')
-  return newRow(ctx, t, subtask ? subtaskPlace(ctx, t) : taskPlace(ctx, t))
+  return subtask ? newRow(ctx, t, subtaskPlace(ctx, t)) : fileTask(ctx, t)
 }
 
 function rename(ctx: Ctx, t: Target): Outcome {
@@ -1412,6 +1435,8 @@ const aLine: When = (ctx, id) => {
   return isRow(n) && !isCard(ctx.doc, n)
 }
 const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id!) : null)
+/** No row under the keys, and no draft in inbox/ either. */
+const onNothing: When = (ctx, id) => id == null && ctx.ui.draft == null
 /** A key pressed while the task card has the keys. */
 const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
@@ -1453,8 +1478,8 @@ export const ACTIONS: readonly ActionDef[] = [
     keys: ['+', 'o'],
     focus: 'field',
     label: 'new task',
-    when: (ctx, id, key) => (key === '+' ? kind(ctx, id) === 'project' : key === 'o' ? kind(ctx, id) === 'task' : kind(ctx, id) === 'project' || kind(ctx, id) === 'task'),
-    run: (ctx, t) => newRow(ctx, t, taskPlace(ctx, t)),
+    when: (ctx, id, key) => (key === '+' ? kind(ctx, id) === 'project' || onNothing(ctx, id) : key === 'o' ? kind(ctx, id) === 'task' || onNothing(ctx, id) : kind(ctx, id) === 'project' || kind(ctx, id) === 'task'),
+    run: fileTask,
   },
   {
     id: 'new-subtask',

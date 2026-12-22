@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, doneThisWeek, pulledFrom, type DoneDay } from '../model/board'
+import { UNSORTED, folderNamed } from '../model/capture'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
@@ -82,6 +83,8 @@ type LaneProps = {
   dim: (c: CardView) => boolean
   today: string
   editing: boolean
+  /** No folder in scope for the field: it says how to name one. */
+  loose: boolean
   projectOfId: (id: number) => number | undefined
   acts: BoardActs
 }
@@ -113,7 +116,7 @@ const BoardLaneView = memo(function BoardLaneView(p: LaneProps) {
             className="bk-field"
             data-testid="lane-field"
             aria-label={`New task in ${HEAD[p.lane]}`}
-            placeholder="new task"
+            placeholder={p.loose ? 'name it, or folder/ name it' : 'new task'}
             autoFocus
             onKeyDown={(e) => {
               if (e.key === 'Enter') p.acts.name(p.lane, e.currentTarget.value)
@@ -318,6 +321,9 @@ export function Board() {
   )
 
   const editing = ui.edit?.kind === 'new' && ui.edit.lane ? ui.edit.lane : null
+  // `unsorted/` is where a task goes for want of a folder, so being in it is still having none in scope.
+  const into = ui.edit?.kind === 'new' ? ui.edit.parent : null
+  const loose = editing != null && (into == null || into === folderNamed(doc, UNSORTED)?.id)
   const tree = ui.face === 'tree'
   const where = cwd == null ? '' : (byId(doc, cwd)?.title.trim() ?? '')
   const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0)
@@ -349,6 +355,7 @@ export function Board() {
               dim={dim}
               today={today}
               editing={editing === lane && !tree}
+              loose={loose && editing === lane}
               projectOfId={projectOfId}
               acts={acts}
             />

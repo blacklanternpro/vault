@@ -117,14 +117,16 @@ function rowOf({ t, node, kind }: Shape) {
   )
 }
 
-/** A new line being typed: a folder, a task in a folder, or a subtask in a task. */
+/** A new line being typed: a folder, a task in a folder, a subtask in a task, or (no parent, a lane) a task with no folder in scope. */
 function NewLine({ acts, parent, before, lane, doc }: { acts: Acts; parent: number | null; before: number | null; lane?: Lane; doc: Doc }) {
-  const where = parent == null ? 'new-folder' : kindOf(doc, parent) === 'project' ? 'new-task' : 'new-subtask'
+  const loose = parent == null && lane !== undefined
+  const where = loose ? 'new-task' : parent == null ? 'new-folder' : kindOf(doc, parent) === 'project' ? 'new-task' : 'new-subtask'
   return (
     <Field
       acts={acts}
-      label={parent == null ? 'New folder name' : 'New row'}
-      onEnter={(text) => acts.run(where, parent == null ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
+      label={where === 'new-folder' ? 'New folder name' : 'New row'}
+      placeholder={loose ? 'name it, or folder/ name it' : undefined}
+      onEnter={(text) => acts.run(where, where === 'new-folder' ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
     />
   )
 }
@@ -400,7 +402,8 @@ export function Directory() {
   const roots = (special ? 2 : 0) + folders.length
   const onFolder = folders.findIndex((f) => path.has(f.id))
   const on = onFolder >= 0 ? onFolder + (special ? 2 : 0) : -1
-  const newFolder = ui.edit?.kind === 'new' && ui.edit.parent === null
+  // Typed at the foot: a new folder, or a task with no folder in scope (the open board draws that one in its lane).
+  const atFoot = edit?.kind === 'new' && edit.parent === null && !(edit.lane && ui.face === 'board') ? edit : null
 
   return (
     <section
@@ -480,8 +483,8 @@ export function Directory() {
             </div>
           </div>
           <div className="dr-foot">
-            {newFolder ? (
-              <NewLine acts={acts} parent={null} before={ui.edit?.kind === 'new' ? ui.edit.before : null} doc={doc} />
+            {atFoot ? (
+              <NewLine acts={acts} parent={null} before={atFoot.before} lane={atFoot.lane} doc={doc} />
             ) : (
               <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')} {...draftDrop(run, null)}>
                 + new folder

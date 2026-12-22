@@ -5,6 +5,8 @@
  */
 
 import { NOT_A_DATE, parseDate } from './dates.js'
+import { childrenOf } from './doc.js'
+import type { Doc, Node } from './types.js'
 
 export type Capture =
   | { ok: true; title: string; due?: string; urgent?: boolean; next?: string }
@@ -42,4 +44,24 @@ export function parseCapture(text: string, now: Date): Capture {
     ...(urgent && { urgent }),
     ...(next && { next }),
   }
+}
+
+/** Where a task with no folder goes: an ordinary folder of this name, made on first use. */
+export const UNSORTED = 'unsorted'
+
+/** The top folder of that name, compared without case; the first when two share it. */
+export function folderNamed(doc: Doc, name: string): Node | undefined {
+  const want = name.trim().toLowerCase()
+  return want ? childrenOf(doc, null).find((f) => f.title.trim().toLowerCase() === want) : undefined
+}
+
+/**
+ * `harbour/ SEND THE INVOICE`: a leading `name/ ` that names an existing
+ * folder is where the task goes, the rest is its line. Anything else is all
+ * title (`fix a/b test`, `nosuch/ x`), returned as typed with parent null.
+ */
+export function splitFolder(doc: Doc, text: string): { parent: number | null; text: string } {
+  const m = /^([^/]+)\/(?:\s+|$)/.exec(text)
+  const folder = m ? folderNamed(doc, m[1]) : undefined
+  return m && folder ? { parent: folder.id, text: text.slice(m[0].length) } : { parent: null, text }
 }

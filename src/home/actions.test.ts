@@ -392,6 +392,65 @@ describe('move, focus, pivot, prompt', () => {
   })
 })
 
+describe('a task with no folder', () => {
+  const loose = { type: 'edit', edit: { kind: 'new', parent: null, before: null, lane: 'rnd' } }
+  const folders = (doc: Doc) => childrenOf(doc, null).map((f) => f.title)
+  const made = (doc: Doc, title: string) => doc.nodes.find((n) => n.title === title)!
+
+  it('the lane + opens a field on an empty board', () => {
+    const empty = sanitizeDoc({ nodes: [], notes: [] })
+    expect(perform('new-task', ctx(empty), { lane: 'rnd' })).toEqual({ ui: [loose] })
+    expect(perform('new-task', ctx(), { lane: 'rnd' })).toEqual({ ui: [loose] })
+  })
+  it('o and + open it with no row under the cursor, in pending, or in the folder in scope; never over a draft', () => {
+    for (const k of [key('o'), key('+', { shiftKey: true })]) {
+      expect(actionForKey(k, ctx())?.id).toBe('new-task')
+      expect(actionForKey(k, ctx(seedDoc(), { face: 'tree', zone: 'tree' }))?.id).toBe('new-task')
+      expect(actionForKey(k, ctx(seedDoc(), { draft: 'd1' }))).toBeUndefined()
+    }
+    expect(perform('new-task', ctx()).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: null, before: null, lane: 'pending' } }])
+    expect(perform('new-task', ctx(seedDoc(), { cwd: 9 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 9, before: null } }])
+  })
+  it('a loose task lands in unsorted/ in the lane it was typed in, one undo step', () => {
+    const out = perform('new-task', ctx(), { parent: null, lane: 'rnd', text: 'CALL THE BANK !fri' })
+    const task = made(out.doc!, 'CALL THE BANK')
+    expect(task).toMatchObject({ status: 'rnd', due: '2026-12-11', touched: NOW })
+    expect(byId(out.doc!, task.parent)).toMatchObject({ title: 'unsorted', status: 'none', parent: null, touched: NOW })
+    expect(folders(out.doc!)).toEqual([...folders(seedDoc()), 'unsorted'])
+    // The folder and the task come in one doc (one undo step); the folder the board is on stays as it was.
+    expect(out.say).toEqual({ text: 'touch unsorted/CALL THE BANK', code: 0 })
+    expect(out.ui).toEqual([{ type: 'edit', edit: null }, { type: 'cursor', id: task.id }])
+  })
+  it('a second loose task reuses unsorted/; renamed, the next one makes a new one', () => {
+    const one = perform('new-task', ctx(), { parent: null, lane: 'rnd', text: 'A' }).doc!
+    const two = perform('new-task', ctx(one), { parent: null, text: 'B' }).doc!
+    expect(made(two, 'B')).toMatchObject({ parent: made(two, 'A').parent, status: 'pending' })
+    const renamed = updateNode(two, made(two, 'A').parent!, { title: 'money' })
+    const three = perform('new-task', ctx(renamed), { parent: null, text: 'C' }).doc!
+    expect(folders(three).slice(-2)).toEqual(['money', 'unsorted'])
+    expect(byId(three, made(three, 'C').parent)!.title).toBe('unsorted')
+  })
+  it('homepage/ SEND THE INVOICE !fri files into homepage, over the folder in scope and the row it was typed under', () => {
+    for (const t of [{ parent: null }, { parent: 9 }, { parent: 1, before: 8 }]) {
+      const out = perform('new-task', ctx(), { ...t, lane: 'active', text: 'Homepage/ SEND THE INVOICE !fri' })
+      expect(made(out.doc!, 'SEND THE INVOICE')).toMatchObject({ parent: 1, status: 'active', due: '2026-12-11' })
+      expect(folders(out.doc!)).not.toContain('unsorted')
+      expect(out.say).toEqual({ text: 'touch homepage/SEND THE INVOICE', code: 0 })
+    }
+  })
+  it('fix a/b test is a title', () => {
+    expect(perform('new-task', ctx(), { parent: null, text: 'fix a/b test' }).say).toEqual({ text: 'touch unsorted/fix a/b test', code: 0 })
+  })
+  it('the folder of the row under the cursor is still where a lane + goes', () => {
+    expect(perform('new-task', ctx(seedDoc(), { cursor: 10 }), { lane: 'rnd' }).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 9, before: 11, lane: 'rnd' } }])
+  })
+  it('nothing is made, folder included, when the line is refused or empty', () => {
+    expect(perform('new-task', ctx(), { parent: null, text: 'x !5/12' })).toEqual({ say: { text: NOT_A_DATE, code: 1 } })
+    expect(perform('new-task', ctx(), { parent: null, text: 'homepage/ ' })).toEqual({ say: { text: 'needs a name.', code: 1 } })
+    expect(perform('new-task', ctx(), { parent: null, text: '  ' })).toEqual({ ui: [{ type: 'edit', edit: null }] })
+  })
+})
+
 describe('copying', () => {
   it('cowork copies the text and opens the link', () => {
     const doc = seedDoc()
@@ -411,10 +470,6 @@ describe('copying', () => {
 })
 
 describe('drops that mean nothing (Review Focus 1 and 5)', () => {
-  it('new-task in a lane with no folder in scope asks which folder', () => {
-    expect(perform('new-task', ctx(), { lane: 'pending' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
-    expect(perform('new-task', ctx(), { lane: 'pending', text: 'X' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
-  })
   it('a row onto itself', () => {
     expect(perform('move', ctx(), { id: 8, parent: 8 }).doc).toBeUndefined()
     expect(perform('dock', ctx(), { id: 5, parent: 5 }).doc).toBeUndefined()
