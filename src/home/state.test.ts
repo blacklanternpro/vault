@@ -17,6 +17,7 @@ describe('INITIAL_UI', () => {
       cursor: null,
       cwd: null,
       open: null,
+      card: 0,
       folded: [],
       dusted: false,
       edit: null,
@@ -288,5 +289,25 @@ describe('reduce', () => {
       const ui = run(INITIAL_UI, { type: 'cursor', id: 8 }, { type: 'fold', id: 1, folded: true })
       expect(reduce(ui, { type: 'settle', doc: seedDoc() })).toBe(ui)
     })
+  })
+  it('when a merge moves ids, everything that points at those rows follows, and the open card is the same opening', () => {
+    const ids = new Map([[6, 12], [1, 11]])
+    const ui = run(
+      INITIAL_UI,
+      { type: 'open', id: 6 },
+      { type: 'fold', id: 1, folded: true },
+      { type: 'marks', ids: [6, 8] },
+      { type: 'cwd', id: 1 },
+      { type: 'picker', id: 6 },
+      { type: 'confirm', confirm: { id: 6, count: 2 } },
+      { type: 'menu', menu: { id: 6, x: 1, y: 1 } },
+      { type: 'edit', edit: { kind: 'new', parent: 1, before: 6 } },
+    )
+    const moved = reduce(ui, { type: 'moved', ids })
+    expect(moved).toMatchObject({ open: 12, cursor: 12, folded: [11], marks: [12, 8], cwd: 11, picker: 12, confirm: { id: 12, count: 2 }, menu: { id: 12 }, edit: { kind: 'new', parent: 11, before: 12 } })
+    expect(moved.card).toBe(ui.card)
+    // Another task under the old id is another opening.
+    expect(reduce(moved, { type: 'open', id: 6 }).card).not.toBe(ui.card)
+    expect(reduce(ui, { type: 'open', id: 6 }).card).toBe(ui.card)
   })
 })

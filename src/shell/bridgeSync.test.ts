@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BridgeAuthError, type PullResult, type PushResult } from '../model/bridge'
-import { addNode, byId, removeNode, sanitizeDoc, setStatus, updateNode } from '../model/doc'
+import { addNode, byId, removeNode, sanitizeDoc, setStatus, updateNode, withSeq } from '../model/doc'
 import { sameDoc } from '../model/merge'
 import type { Agreed } from '../model/sync'
 import type { Doc } from '../model/types'
@@ -349,5 +349,16 @@ describe('bridge sync: every contact compares', () => {
     await Promise.all([sync.run(), sync.run(), sync.run()])
     expect(server.puts).toBe(1)
     expect(server.refused).toBe(0)
+  })
+  it('ids the helper’s side has used up stay used up, though the boards read the same when they are compared', async () => {
+    // Another browser made row 4 and deleted it; an agent may still hold the 4. This browser has never heard of it.
+    const spent = withSeq(removeNode(board(), 3), 4)
+    const server = fakeServer(spent, 6)
+    const { b, sync } = browser(removeNode(board(), 3), server, { agreed: { rev: 4, doc: board() } })
+    await sync.run()
+    b.edit((d) => addNode(d, { parent: 1, title: 'mine' }).doc)
+    await sync.run()
+    expect(server.doc.nodes.find((n) => n.title === 'mine')?.id).toBe(5)
+    expect(b.doc.nodes.find((n) => n.title === 'mine')?.id).toBe(5)
   })
 })

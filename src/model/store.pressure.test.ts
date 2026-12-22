@@ -87,6 +87,17 @@ describe('save and load near the quota', () => {
     expect(load().doc).toEqual(small)
   })
 
+  it('a refused save leaves the snapshots as they were', () => {
+    const small = fillSnapshots(6, 500)
+    expect(save(small)).toBe(true)
+    const before = listBackups()
+    expect(before.length).toBe(6)
+    quota = used(localStorage) + 500
+    expect(save(board(5, 20_000, 'h'))).toBe(false)
+    expect(listBackups()).toEqual(before)
+    expect(load().doc).toEqual(small)
+  })
+
   it('trims snapshots to nothing when only the board fits, and says it trimmed', () => {
     fillSnapshots(8, 2000)
     expect(listBackups().length).toBe(8)

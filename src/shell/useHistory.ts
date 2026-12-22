@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { highId, withSeq } from '../model/doc'
-import { sameDoc } from '../model/merge'
+import { byId, highId, withSeq } from '../model/doc'
+import { moveIds, sameDoc } from '../model/merge'
 import type { Doc } from '../model/types'
 
 const LIMIT = 200
@@ -17,6 +17,13 @@ export type DocHistory = {
   commit: (next: Doc, coalesceKey?: string, windowMs?: number) => void
   /** A doc this tab chose to load (an import, a snapshot). Undo goes back to what was here. */
   replace: (next: Doc) => void
+  /**
+   * A copy another writer changed (the bridge's), as one step. Undo must not
+   * bring a row back under an id that now names a row of theirs, so the boards
+   * behind it move with the merge: `moved` is the merge's old → new. Returns
+   * the board undo goes back to.
+   */
+  receive: (next: Doc, moved?: ReadonlyMap<number, number>) => Doc
   /** A doc another tab saved. Taken as is, and the undo history is cleared: those changes are not this tab's to undo. The board already on screen is no change, and keeps it. */
   adopt: (next: Doc) => void
   /** The same board with bookkeeping changed (a session's time booked before the change that ends it). Not an edit, so not a step: past and future stay as they are. */
@@ -81,6 +88,27 @@ export function useHistory(initial: Doc): DocHistory {
     [counted, set],
   )
 
+  const receive = useCallback(
+    (next: Doc, moved?: ReadonlyMap<number, number>) => {
+      const cur = stateRef.current
+      const behind = [...cur.past, cur.present].slice(-LIMIT)
+      high.current = Math.max(high.current!, highId(next))
+      const map = new Map(moved)
+      // A new row of theirs can also have an id that only an undone or deleted row of yours had: that one moves too.
+      // The same name is the same row (deleted here, kept by them): it stays.
+      for (const n of next.nodes) {
+        if (map.has(n.id) || byId(cur.present, n.id)) continue
+        const was = behind.flatMap((d) => byId(d, n.id) ?? [])
+        if (was.length && was.every((w) => w.title !== n.title)) map.set(n.id, ++high.current)
+      }
+      const past = map.size ? behind.map((d) => moveIds(d, map)) : behind
+      last.current = null
+      set({ past, present: counted(next), future: [] })
+      return past[past.length - 1]
+    },
+    [counted, set],
+  )
+
   const adopt = useCallback(
     (next: Doc) => {
       const cur = stateRef.current
@@ -128,6 +156,7 @@ export function useHistory(initial: Doc): DocHistory {
     ref: docRef,
     commit,
     replace,
+    receive,
     adopt,
     amend,
     undo,

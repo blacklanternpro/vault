@@ -1,4 +1,5 @@
 import { BridgeAuthError, type PullResult, type PushResult } from '../model/bridge'
+import { highId } from '../model/doc'
 import { sameDoc, type MergeResult } from '../model/merge'
 import { planSync, pushLanded, type Agreed, type Theirs } from '../model/sync'
 import type { Doc } from '../model/types'
@@ -48,11 +49,22 @@ export type SyncDeps = {
    */
   loadAgreed?: () => Agreed | null
   saveAgreed: (agreed: Agreed) => void
-  /** Show `next` instead of what is on screen. Called only when it differs. */
-  adopt: (next: Doc, how: Adoption) => void
+  /** Show `next` instead of what is on screen. Called only when it differs. False when it was not shown (the bridge was turned off meanwhile): then nothing was agreed. */
+  adopt: (next: Doc, how: Adoption) => boolean | void
 }
 
 const MAX_ROUNDS = 4
+
+/**
+ * The agreed doc, its id counter no further than the one on screen. A counter
+ * of theirs that is ahead never reaches the screen by itself, and remembered
+ * as agreed it would hide that the ids up to it are spent: a new row here
+ * would take one an agent still holds.
+ */
+function countedNoFurther(doc: Doc, mine: number): Doc {
+  if (highId(doc) <= mine) return doc
+  return Object.freeze({ ...doc, seq: Math.max(mine, highId({ ...doc, seq: 0 })) })
+}
 
 export function createBridgeSync(deps: SyncDeps) {
   let agreed = deps.agreed
@@ -68,7 +80,7 @@ export function createBridgeSync(deps: SyncDeps) {
 
   const agree = (next: Agreed) => {
     if (agreed && agreed.rev === next.rev && agreed.doc === next.doc) return
-    agreed = { ...next, at: Date.now() }
+    agreed = { ...next, doc: countedNoFurther(next.doc, highId(deps.mine())), at: Date.now() }
     deps.saveAgreed(agreed)
   }
 
@@ -116,13 +128,16 @@ export function createBridgeSync(deps: SyncDeps) {
         return 'online'
       } else if (plan.act === 'take') {
         const unsaved = !agreed && deps.mineUnsaved()
+        // Shown first, agreed after: agreed on a copy that never reached the board, the next contact would push the old board over it.
+        const shown = sameDoc(plan.doc, mine) || deps.adopt(plan.doc, { kind: 'take', before: mine, rev: plan.rev, changes: plan.changes, ...(unsaved ? { unsaved } : {}) })
+        if (shown === false) return 'offline'
         agree({ rev: plan.rev, doc: plan.doc })
-        if (!sameDoc(plan.doc, mine)) deps.adopt(plan.doc, { kind: 'take', before: mine, rev: plan.rev, changes: plan.changes, ...(unsaved ? { unsaved } : {}) })
         return 'online'
       } else if (plan.act === 'push') {
         next = await push(plan.doc, plan.base)
       } else {
-        if (!sameDoc(plan.doc, mine)) deps.adopt(plan.doc, { kind: 'merge', before: mine, rev: theirs.rev, theirs: theirs.doc, result: plan.result })
+        const shown = sameDoc(plan.doc, mine) || deps.adopt(plan.doc, { kind: 'merge', before: mine, rev: theirs.rev, theirs: theirs.doc, result: plan.result })
+        if (shown === false) return 'offline'
         // Their copy is now the common ancestor of what is on screen and of whatever they write next.
         agree({ rev: theirs.rev, doc: theirs.doc })
         if (sameDoc(plan.doc, theirs.doc)) return 'online'

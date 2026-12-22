@@ -586,6 +586,22 @@ describe('the id counter', () => {
     expect(sanitizeDoc(JSON.parse(JSON.stringify(made)))).toEqual(made)
   })
 
+  it('a row with a huge id does not leave a board that cannot be read back after its next row', () => {
+    for (const id of [MAX_ID, MAX_ID - 1, 1_766_000_000_000]) {
+      const raw = {
+        nodes: [{ id, title: 'F', status: 'none', parent: null }, { id: 2, title: 'kid', status: 'pending', parent: id }],
+        notes: [{ id: 'n', date: '', text: 'x', node: id }],
+        events: [{ at: 1, kind: 'note', text: 'l', node: id }],
+      }
+      const d = sanitizeDoc(raw)
+      // Renumbered, and what pointed at it follows.
+      const f = d.nodes[0].id
+      expect([f, d.nodes[1].id, d.nodes[1].parent, d.notes[0].node, d.events[0].node]).toEqual([3, 2, f, f, f])
+      const made = addNode(addNode(d, { parent: f, title: 'b' }).doc, { parent: f, title: 'c' }).doc
+      expect(sanitizeDoc(JSON.parse(JSON.stringify(made)))).toEqual(made)
+    }
+  })
+
   it('every kind of change carries the counter', () => {
     const d = withSeq(three(), 20)
     const after = [
