@@ -1,7 +1,7 @@
-import { sanitizeDoc } from './doc'
-import { looksLikeSpeck, parseLegacy } from './legacy'
-import { seedDoc } from './seed'
-import type { Doc } from './types'
+import { sanitizeDoc } from './doc.js'
+import { looksLikeSpeck, parseLegacy } from './legacy.js'
+import { seedDoc } from './seed.js'
+import type { Doc } from './types.js'
 
 /*
  * Persistence. The board is one JSON document in localStorage, wrapped in a

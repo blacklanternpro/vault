@@ -1,6 +1,6 @@
-import { byId, childrenOf, topRows, type Seed } from './doc'
-import { treeText } from './tree'
-import type { Doc, Node } from './types'
+import { byId, childrenOf, topRows, type Seed } from './doc.js'
+import { treeText } from './tree.js'
+import type { Doc, Node } from './types.js'
 
 /*
  * What a yank holds: the rows as copies to make again (seeds, never ids, so a

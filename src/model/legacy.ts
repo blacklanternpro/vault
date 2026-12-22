@@ -1,5 +1,5 @@
-import { sanitizeDoc } from './doc'
-import type { Doc, Node, Note } from './types'
+import { sanitizeDoc } from './doc.js'
+import type { Doc, Node, Note } from './types.js'
 
 /*
  * Reads the old SPECK save text (localStorage `speck-os-v2`, and `speck-os-v1`

@@ -1,5 +1,5 @@
-import { searchIds, byId } from './doc'
-import { isHomeVerb, runShell, tokenize, type ShellCall, type ShellContext } from './shell'
+import { searchIds, byId } from './doc.js'
+import { isHomeVerb, runShell, tokenize, type ShellCall, type ShellContext } from './shell.js'
 
 /*
  * What a typed line will do before Enter, for the prompt's hint. Pure: a

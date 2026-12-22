@@ -1,6 +1,6 @@
-import { sessionsByProject, spentByProject } from './brief'
-import { projectsOf } from './doc'
-import type { Doc, Node } from './types'
+import { sessionsByProject, spentByProject } from './brief.js'
+import { projectsOf } from './doc.js'
+import type { Doc, Node } from './types.js'
 
 /*
  * The timesheet's month and its rows, lifted from the old board's modal: the

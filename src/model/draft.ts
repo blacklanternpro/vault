@@ -1,5 +1,5 @@
-import { addTrees, byId, removeNote, tapeDate, type Seed } from './doc'
-import type { Doc, Note } from './types'
+import { addTrees, byId, removeNote, tapeDate, type Seed } from './doc.js'
+import type { Doc, Note } from './types.js'
 
 /*
  * The drop: a tree that arrived (pasted) and waits in inbox/ as a draft until

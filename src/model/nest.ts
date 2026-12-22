@@ -1,5 +1,5 @@
-import { byId, childrenOf, projectsOf } from './doc'
-import type { Doc } from './types'
+import { byId, childrenOf, projectsOf } from './doc.js'
+import type { Doc } from './types.js'
 
 export type NestOpts = { folded: readonly number[]; tucked: boolean; dusted: boolean; keep?: ReadonlySet<number> }
 

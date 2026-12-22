@@ -1,5 +1,5 @@
-import { addNode, byId, linesOf, logEvent, removeNode, setStatus, updateNode } from './doc'
-import type { Doc } from './types'
+import { addNode, byId, linesOf, logEvent, removeNode, setStatus, updateNode } from './doc.js'
+import type { Doc } from './types.js'
 
 /*
  * The handoff, inbound: an agent's report read back into the task it was

@@ -1,6 +1,6 @@
-import { byId, highId, sanitizeDoc, withSeq } from './doc'
-import { canonical, countChanges, merge, mergeFresh, sameDoc, type Conflict, type MergeResult } from './merge'
-import type { Doc } from './types'
+import { byId, highId, sanitizeDoc, withSeq } from './doc.js'
+import { canonical, countChanges, merge, mergeFresh, sameDoc, type Conflict, type MergeResult } from './merge.js'
+import type { Doc } from './types.js'
 
 /*
  * What to do on one contact with the agent bridge. Pure: the shell does the

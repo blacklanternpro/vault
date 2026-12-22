@@ -192,7 +192,7 @@ test("hiding one tab leaves the other tab's undo alone", async ({ context, page:
   await b.goto('/')
   await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
 
-  await b.evaluate(() => window.__vault!.exec('rename estate-os/ledger "KILN IMPORT"'))
+  await b.evaluate(() => window.__vault!.exec('rename ledger/ledger "KILN IMPORT"'))
   await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'KILN IMPORT')
   await expect(a.getByTestId('card-24')).toHaveAttribute('title', 'KILN IMPORT')
   const saved = () => a.evaluate(() => localStorage.getItem('vault:doc'))

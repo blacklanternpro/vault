@@ -1,5 +1,5 @@
-import { byId, childrenOf, depthOf, projectsOf } from './doc'
-import type { Doc, Node } from './types'
+import { byId, childrenOf, depthOf, projectsOf } from './doc.js'
+import type { Doc, Node } from './types.js'
 
 /** A name on one line: breaks and runs of spaces are one space; an empty name is `_`. */
 const oneLine = (title: string): string => title.replace(/\s+/g, ' ').trim() || '_'

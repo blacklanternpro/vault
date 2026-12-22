@@ -1,9 +1,9 @@
-import { briefOf } from './brief'
-import { coworkHandoff } from './cowork'
-import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
-import { draftsOf } from './draft'
-import { monthOf } from './timesheet'
-import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types'
+import { briefOf } from './brief.js'
+import { coworkHandoff } from './cowork.js'
+import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc.js'
+import { draftsOf } from './draft.js'
+import { monthOf } from './timesheet.js'
+import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
 
 /*
  * The shell: a one-line grammar over the graph, pure like the rest of the

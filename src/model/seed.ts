@@ -1,5 +1,5 @@
-import { sanitizeDoc } from './doc'
-import type { Doc, Lane, Node } from './types'
+import { sanitizeDoc } from './doc.js'
+import type { Doc, Lane, Node } from './types.js'
 
 /** First-run content, so an empty install shows what the board and directory are for. */
 

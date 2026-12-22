@@ -4,7 +4,7 @@
  * stays a name. The first standalone `>` takes the rest of the line verbatim.
  */
 
-import { NOT_A_DATE, parseDate } from './dates'
+import { NOT_A_DATE, parseDate } from './dates.js'
 
 export type Capture =
   | { ok: true; title: string; due?: string; urgent?: boolean; next?: string }

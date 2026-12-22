@@ -1,5 +1,5 @@
-import { byId, hostOf, isSafeUrl, laneOf, linesOf, projectOf, projectsOf, subtreeIds, trailOf } from './doc'
-import { LANE_LABEL, type Doc, type Node } from './types'
+import { byId, hostOf, isSafeUrl, laneOf, linesOf, projectOf, projectsOf, subtreeIds, trailOf } from './doc.js'
+import { LANE_LABEL, type Doc, type Node } from './types.js'
 
 /*
  * The handoff, outbound: a task written out as a markdown brief an agent can

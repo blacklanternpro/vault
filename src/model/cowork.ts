@@ -1,6 +1,6 @@
-import { briefOf, type BriefOptions } from './brief'
-import { byId, progressOf, projectOf } from './doc'
-import type { Doc } from './types'
+import { briefOf, type BriefOptions } from './brief.js'
+import { byId, progressOf, projectOf } from './doc.js'
+import type { Doc } from './types.js'
 
 /*
  * The "open in cowork" button: the full brief of a task plus a fixed grill-me

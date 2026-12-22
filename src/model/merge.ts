@@ -1,5 +1,5 @@
-import { highId, sanitizeDoc } from './doc'
-import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types'
+import { highId, sanitizeDoc } from './doc.js'
+import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.js'
 
 /*
  * Three-way merge of the board, for the agent bridge: `base` is the last doc

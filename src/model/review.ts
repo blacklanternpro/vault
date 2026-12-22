@@ -1,6 +1,6 @@
-import { lastLaneMoves } from './board'
-import { boardCards, byId, daysUntil, staleCards } from './doc'
-import type { Doc, Node } from './types'
+import { lastLaneMoves } from './board.js'
+import { boardCards, byId, daysUntil, staleCards } from './doc.js'
+import type { Doc, Node } from './types.js'
 
 /*
  * The weekly review's four lists, lifted from the old board's Review: what got

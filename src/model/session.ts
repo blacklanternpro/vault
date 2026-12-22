@@ -1,6 +1,6 @@
-import { sessionText } from './brief'
-import { byId, logEvent, updateNode } from './doc'
-import type { Doc } from './types'
+import { sessionText } from './brief.js'
+import { byId, logEvent, updateNode } from './doc.js'
+import type { Doc } from './types.js'
 
 /*
  * The session clock's booking: one task at a time, from when it was started.

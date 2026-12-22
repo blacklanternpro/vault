@@ -1,6 +1,6 @@
-import { byId, childrenOf, isCard, isWaiting, laneOf, progressOf, projectOf, projectsOf } from './doc'
-import { LANES, LANE_LABEL } from './types'
-import type { Doc, Lane, Node } from './types'
+import { byId, childrenOf, isCard, isWaiting, laneOf, progressOf, projectOf, projectsOf } from './doc.js'
+import { LANES, LANE_LABEL } from './types.js'
+import type { Doc, Lane, Node } from './types.js'
 
 /** The most cards the ACTIVE lane is meant to hold at once. */
 export const ACTIVE_CAP = 3

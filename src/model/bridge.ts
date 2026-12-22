@@ -1,6 +1,6 @@
-import { DOC_SCHEMA, sanitizeDoc } from './doc'
-import type { Agreed } from './sync'
-import type { Doc } from './types'
+import { DOC_SCHEMA, sanitizeDoc } from './doc.js'
+import type { Agreed } from './sync.js'
+import type { Doc } from './types.js'
 
 /*
  * The browser side of the local agent bridge. `vault-agent serve` keeps the
