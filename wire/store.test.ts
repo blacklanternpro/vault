@@ -286,6 +286,12 @@ describe('updateBoard', () => {
 })
 
 describe('putBoard', () => {
+  it('never lowers the id counter: a copy without the newest rows still knows their ids are spent', async () => {
+    const s = new MemoryStore()
+    await putBoard(s, doc('a', 'b', 'c'), 0, T0)
+    await putBoard(s, doc('a'), 1, T0 + 1)
+    expect((await readBoard(s)).doc.seq).toBe(3)
+  })
   it('saves a copy made from the stored rev', async () => {
     const s = new MemoryStore()
     expect(await putBoard(s, doc('a'), 0, T0)).toEqual({ ok: true, rev: 1 })
