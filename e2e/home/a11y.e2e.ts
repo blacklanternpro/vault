@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 import type { Doc } from '../../src/model/types'
 
 /*
@@ -316,6 +316,7 @@ test.describe('keyboard only, with a cursor set', () => {
       }
       expect([...seen]).toEqual(expect.arrayContaining(['spine', 'directory', 'board', 'prompt']))
       // Tab moved focus only: nothing changed on the way.
+      await settled(page)
       expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe(before)
     })
   }
@@ -328,6 +329,7 @@ test.describe('keyboard only, with a cursor set', () => {
     await page.getByRole('button', { name: 'Find', exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Go to the inbox', exact: true })).toBeFocused()
+    await settled(page)
     expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe(before)
   })
 

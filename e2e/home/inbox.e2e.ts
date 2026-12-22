@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * Paste a tree, inbox drafts, copy as tree. Ctrl+V of a list makes a draft in
@@ -16,8 +16,8 @@ const dir = (page: Page) => page.getByTestId('dir')
 const picker = (page: Page) => page.getByTestId('picker')
 
 type Saved = { id: number; title: string; parent: number | null; status: string }
-const count = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length)
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[])
+const count = async (page: Page) => (await settled(page), page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length))
+const saved = async (page: Page) => (await settled(page), page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]))
 
 /** A paste event as the browser sends one after Ctrl+V, carrying `text`. */
 const paste = (page: Page, text: string) =>

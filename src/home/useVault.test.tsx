@@ -61,6 +61,7 @@ function otherTab(doc: Doc) {
 const titles = (d: Doc) => d.nodes.map((n) => n.title)
 const onDisk = () => load().doc
 const exec = (line: string) => act(async () => vault.exec(line))
+const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
 
 beforeEach(() => {
   localStorage.clear()
@@ -136,7 +137,99 @@ describe('two tabs writing at the same moment', () => {
     otherTab(updateNode(board(), 3, { title: 'edited at /classic/' }))
     await act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     await exec('rename kiln/site "site 2"')
+    await wait(300) // the save comes a moment after the change
     expect(titles(onDisk())).toEqual(['KILN', 'site 2', 'edited at /classic/'])
+  })
+})
+
+describe('saving, a moment after the change', () => {
+  const hide = (state: 'hidden' | 'visible') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  afterEach(() => hide('visible'))
+
+  it.each([
+    ['closes', () => window.dispatchEvent(new Event('pagehide'))],
+    ['is hidden', () => (hide('hidden'), document.dispatchEvent(new Event('visibilitychange')))],
+  ])('an edit made 10 ms before the page %s is on disk', async (_, leave) => {
+    await open()
+    await exec('rename kiln/site "just in time"')
+    await wait(10)
+    act(() => void leave())
+    expect(titles(onDisk())).toContain('just in time')
+  })
+
+  it('a run of edits is one save, within 300 ms of the first', async () => {
+    await open()
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    for (const name of ['a', 'b', 'c']) await act(async () => vault.run('rename', { id: 2, text: name }))
+    await wait(300)
+    expect(titles(onDisk())).toContain('c')
+    expect(writes.mock.calls.filter(([k]) => k === DOC_KEY)).toHaveLength(1)
+  })
+
+  it('edits that keep coming do not put the save off', async () => {
+    await open()
+    await act(async () => vault.run('rename', { id: 2, text: 'first' }))
+    for (let i = 0; i < 6; i++) {
+      await wait(50)
+      await act(async () => vault.run('rename', { id: 3, text: `deck ${i}` }))
+    }
+    expect(titles(onDisk())).toContain('first')
+  })
+
+  it('a change that arrives in a hidden page is saved at once: its timers may not run', async () => {
+    await open()
+    hide('hidden')
+    await act(async () => vault.run('rename', { id: 2, text: 'while hidden' }))
+    expect(titles(onDisk())).toContain('while hidden')
+  })
+
+  it('the first save of a board never saved is not put off', async () => {
+    const el = document.body.appendChild(document.createElement('div'))
+    root = createRoot(el)
+    await act(async () => root!.render(<Home />))
+    await wait(300)
+    expect(localStorage.getItem(DOC_KEY)).toBeNull()
+    await act(async () => vault.run('new-folder', { text: 'mine now' }))
+    expect(titles(onDisk())).toContain('mine now')
+  })
+
+  it('a board exported or replaced is on disk first', async () => {
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => {}
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    await open()
+    await act(async () => vault.run('rename', { id: 2, text: 'in the file' }))
+    await act(async () => vault.run('export-file'))
+    expect(titles(onDisk())).toContain('in the file')
+    await act(async () => vault.run('rename', { id: 2, text: 'going' }))
+    await act(async () => vault.run('import-file', { text: envelope(updateNode(board(), 2, { title: 'imported' })), name: 'b.json' }))
+    expect(titles(onDisk())).toContain('going')
+    await wait(300)
+    expect(titles(onDisk())).toContain('imported')
+  })
+
+  it('moving about turns no board to text', async () => {
+    await open()
+    const text = vi.spyOn(JSON, 'stringify')
+    await act(async () => vault.send({ type: 'cursor', id: 3, zone: 'tree' }))
+    await wait(300)
+    expect(text.mock.calls.filter(([v]) => v && typeof v === 'object' && ('nodes' in v || 'doc' in v))).toEqual([])
+  })
+
+  it('an edit not saved yet, when the other tab puts two others together, keeps all three', async () => {
+    // Saved here; saved over by the other tab before it had word of it; edited again here; then the other tab's merge comes.
+    await open()
+    const e1 = updateNode(board(), 2, { title: 'site (here)' })
+    const e2 = updateNode(board(), 3, { title: 'deck (there)' })
+    await act(async () => vault.run('rename', { id: 2, text: 'site (here)' }))
+    act(() => void window.dispatchEvent(new Event('pagehide')))
+    const over = otherTab(e2)
+    const merged = otherTab(merge(board(), e2, e1).doc)
+    await act(async () => vault.run('rename', { id: 1, text: 'KILN 2' }))
+    await over()
+    await merged()
+    expect(titles(vault.doc)).toEqual(['KILN 2', 'site (here)', 'deck (there)'])
+    expect(sameDoc(onDisk(), vault.doc)).toBe(true)
   })
 })
 

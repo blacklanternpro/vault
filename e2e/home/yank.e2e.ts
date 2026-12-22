@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * Yank and put: `y` copies a row and what is in it (and puts its tree text on
@@ -14,7 +14,7 @@ const row = (page: Page, id: number) => page.getByTestId(`row-${id}`)
 const rowName = (page: Page, id: number) => row(page, id).locator('[data-part="name"]')
 
 type Saved = { id: number; title: string; parent: number | null; status: string }
-const count = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length)
+const count = async (page: Page) => (await settled(page), page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length))
 
 async function openDir(page: Page) {
   await page.goto('/')

@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import type { Doc, Node } from '../../src/model/types'
 
 /*
@@ -100,6 +100,9 @@ export async function plant(ctx: BrowserContext, doc: Doc): Promise<void> {
     { body: JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc }) },
   )
 }
+
+/** Waits out the moment between a change and its save (useVault's SAVE_AFTER_MS), so what is read from the disk next is all there. */
+export const settled = (page: Page): Promise<void> => page.waitForTimeout(250)
 
 /** The home's test hook (on while localStorage vault:test is 1; `plant` sets it). */
 type VaultHook = {

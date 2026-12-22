@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * The directory: a sideways unix tree of folders, tasks and subtasks that is
@@ -15,7 +15,7 @@ const say = (page: Page) => page.getByTestId('say')
 
 type Saved = { id: number; title: string; parent: number | null; status: string; due?: string; urgent?: boolean; next?: string }
 /** The doc as the page last saved it. */
-const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).map((n) => n))
+const saved = async (page: Page) => (await settled(page), page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).map((n) => n)))
 const nodeOf = async (page: Page, id: number) => (await saved(page)).find((n) => n.id === id)
 /** Row ids in screen order. */
 const rowOrder = (page: Page) =>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 import { GRILL } from '../../src/model/cowork'
 import { NOT_A_DATE, dueWord } from '../../src/model/dates'
 
@@ -351,6 +351,7 @@ test('d on a focused subtask line ticks that line, never the open task', async (
   await page.keyboard.press('d')
   await expect(page.getByTestId('drawer-tick-8')).toHaveAttribute('aria-checked', 'true')
   await expect(card(page, 4)).toBeVisible()
+  await settled(page)
   const status = await page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; status: string }>).find((n) => n.id === 4)!.status)
   expect(status).toBe('active')
 })

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 import type { Doc } from '../../src/model/types'
 
 /*
@@ -20,9 +20,8 @@ const menu = (page: Page) => page.getByTestId('menu')
 const picker = (page: Page) => page.getByTestId('picker')
 
 type Saved = { id: number; title: string; parent: number | null; status: string }
-const nodeOf = (page: Page, id: number) =>
-  page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id)
-const count = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length)
+const nodeOf = async (page: Page, id: number) => (await settled(page), page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id))
+const count = async (page: Page) => (await settled(page), page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).length))
 
 async function open(page: Page) {
   await page.goto('/')

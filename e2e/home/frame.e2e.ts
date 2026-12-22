@@ -179,6 +179,35 @@ test('Review Focus 1: an empty board draws, offers a new folder, and logs no err
   expect(errors).toEqual([])
 })
 
+test('an edit made 10 ms before the page is reloaded, or its tab closed, is saved', async ({ context }) => {
+  // Planted by hand, once: `plant` would clear the second tab's first load.
+  const page = await context.newPage()
+  await page.goto('/')
+  await page.evaluate((body) => (localStorage.setItem('vault:doc', body), localStorage.setItem('vault:test', '1')), JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc: sample() }))
+  await page.reload()
+  const folder = (p: Page, name: string) => p.locator('[data-kind="folder"]', { hasText: `${name}/` })
+  /** Makes a folder, waits 10 ms, and says whether it was on disk by then: it was not, so the way out is what saves it. */
+  const make = (name: string, then: 'reload' | 'stay') =>
+    page.evaluate(
+      async ([name, then]) => {
+        window.__vault!.exec(`mkdir ${name}`)
+        await new Promise((r) => setTimeout(r, 10))
+        const early = localStorage.getItem('vault:doc')!.includes(name)
+        if (then === 'reload') location.reload()
+        return early
+      },
+      [name, then],
+    )
+  await expect(folder(page, 'harbour')).toBeVisible()
+  expect(await make('reloaded', 'reload')).toBe(false)
+  await expect(folder(page, 'reloaded')).toBeVisible()
+  await make('closed', 'stay')
+  await page.close()
+  const next = await context.newPage()
+  await next.goto('/')
+  await expect(folder(next, 'closed')).toBeVisible()
+})
+
 test("hiding one tab leaves the other tab's undo alone", async ({ context, page: a }) => {
   // Planted from the first tab only: the second opens on what is saved.
   await a.goto('/')

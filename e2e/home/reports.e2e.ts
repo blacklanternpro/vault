@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { startAgent, type Agent } from '../helpers/agent'
-import { sample } from '../helpers/home'
+import { sample, settled } from '../helpers/home'
 
 /*
  * Reports an agent leaves with the PC helper, at `/`: a REAL vault-agent, the
@@ -24,7 +24,7 @@ const lines = (page: Page) => page.locator('[data-inbox="report"]')
 const dot = (page: Page) => page.locator('.spine-dot')
 
 type Saved = { id: number; title: string; status: string; parent: number | null }
-const nodes = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[])
+const nodes = async (page: Page) => (await settled(page), page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]))
 const titled = async (page: Page, title: string) => (await nodes(page)).filter((n) => n.title === title).length
 const statusOf = async (page: Page, id: number) => (await nodes(page)).find((n) => n.id === id)?.status
 

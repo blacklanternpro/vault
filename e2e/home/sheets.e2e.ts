@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * The timesheet and the weekly review, in the one sheet: `T` shows the month
@@ -16,8 +16,7 @@ const card = (page: Page, id: number) => page.getByTestId(`card-${id}`)
 const exec = (page: Page, line: string) => page.evaluate((l) => window.__vault!.exec(l), line)
 
 type Saved = { id: number; status: string }
-const nodeOf = (page: Page, id: number) =>
-  page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id)
+const nodeOf = async (page: Page, id: number) => (await settled(page), page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id))
 
 test('T shows this month by folder; a bad month is refused', async ({ page, context }) => {
   const doc = sample()

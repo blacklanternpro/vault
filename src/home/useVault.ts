@@ -4,7 +4,7 @@ import { sameDoc } from '../model/merge'
 import { bookSession, followSession, type Session } from '../model/session'
 import { reviewOffer } from '../model/review'
 import { runShell, type ShellResult } from '../model/shell'
-import { askToPersist, backupsStamp, listBackups, load, noteExport, onDisk, readDoc, save, snapshot, subscribe, writeSeen, type Backup, type SavedAround } from '../model/store'
+import { askToPersist, backupsStamp, listBackups, load, noteExport, onDisk, save, snapshot, subscribe, writeSeen, type Backup, type SavedAround } from '../model/store'
 import { planTab } from '../model/tabs'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
@@ -85,6 +85,9 @@ function snaps(): readonly Backup[] {
   }
   return snapsList
 }
+
+/** How long a change waits to be saved: past the frames that draw it, short of anything a person would call lost. */
+const SAVE_AFTER_MS = 200
 
 /** What the home keeps between visits besides the doc. */
 const HOME_KEY = 'vault:home'
@@ -208,24 +211,30 @@ export function useVaultSession(): Vault {
   // The lines read the marks from marks.ts: only the rows whose answer changed repaint (`send` tells it first; this keeps it true after a render).
   useEffect(() => setMarks(ui.marks), [ui.marks])
 
-  /** What is already on disk, so a doc that came from another tab is not written straight back. */
+  /** The board already on disk (null: none this tab knows of), so one that came from another tab is not written straight back. Told by the object, never by its text: a board never changes once made. */
   // An untouched seed is not written; a migrated or recovered board is, so the next load reads it directly.
-  const lastSaved = useRef(boot.origin === 'saved' || boot.origin === 'seed' ? JSON.stringify(boot.doc) : '')
+  const lastSaved = useRef<Doc | null>(boot.origin === 'saved' || boot.origin === 'seed' ? boot.doc : null)
+  /** True once a board of ours is on disk. */
+  const everSaved = useRef(boot.origin === 'saved')
 
   /* ---------------------------------------------------------- persistence */
 
   const trimSaid = useRef(false)
+  /** The save that waits (`SAVE_AFTER_MS`), or null. */
+  const waiting = useRef<number | null>(null)
   /** Saves the board unless it is what is on disk already, and says what the person should know about it. True when it is on disk. */
   const write = useCallback(
     (d: Doc): boolean => {
-      const json = JSON.stringify(d)
-      if (json === lastSaved.current) return true
+      if (waiting.current !== null) window.clearTimeout(waiting.current)
+      waiting.current = null
+      if (d === lastSaved.current) return true
       const saved = save(d)
       if (!saved) {
         send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
         return false
       }
-      lastSaved.current = json
+      lastSaved.current = d
+      everSaved.current = true
       // An untouched sample is never written, so the first save is of a board worth keeping.
       askToPersist()
       if (saved !== 'trimmed' || trimSaid.current) return true
@@ -236,9 +245,27 @@ export function useVaultSession(): Vault {
     [send],
   )
 
+  /*
+   * A change is drawn first and saved a moment later, so no key waits for the
+   * disk. The wait runs from the first change not saved, however many follow.
+   * Whatever needs the board on disk calls `write` itself: leaving the page
+   * (below), the bridge before it remembers what was agreed, another tab's
+   * change, an export, a board about to be replaced. Two saves never wait: a
+   * hidden page's (its timers may not run), and the first of a board never
+   * saved (until then the bridge takes it for the sample).
+   */
   useEffect(() => {
-    if (!holdSave) write(doc)
-  }, [doc, holdSave, write])
+    if (holdSave || doc === lastSaved.current) return
+    if (!everSaved.current || document.visibilityState === 'hidden') write(doc)
+    else waiting.current ??= window.setTimeout(() => write(history.ref.current), SAVE_AFTER_MS)
+  }, [doc, history.ref, holdSave, write])
+  // Taken off the page with a save still waiting: it is not dropped.
+  useEffect(
+    () => () => {
+      if (waiting.current !== null) write(history.ref.current)
+    },
+    [history.ref, write],
+  )
 
   /**
    * Both sides minted the same new id and yours moved: whatever holds it here
@@ -263,14 +290,17 @@ export function useVaultSession(): Vault {
       adopt(doc)
       // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
       const now = history.ref.current
-      lastSaved.current = JSON.stringify(highId(now) > highId(doc) ? doc : now)
+      lastSaved.current = highId(now) > highId(doc) ? doc : now
+      everSaved.current = true
     }
     const heard = (remote: Doc, around: SavedAround) => {
       const mine = history.ref.current
       // A board whose saving is held was never this tab's to put on disk.
-      const unsaved = !holdSave && JSON.stringify(mine) !== lastSaved.current
+      const unsaved = !holdSave && mine !== lastSaved.current
       const since = around.since()
-      const plan = planTab({ mine, unsaved, theirs: remote, before: unsaved || since ? around.before() : null, since })
+      const before = unsaved || since ? around.before() : null
+      // An edit not on disk yet was made on the board last on disk here, which the other tab may have saved over before this.
+      const plan = planTab({ mine, unsaved, theirs: remote, before: unsaved && before && !since ? (lastSaved.current ?? before) : before, since })
       if (plan.act === 'wait') return
       if (plan.doc === remote) {
         show(remote)
@@ -280,14 +310,14 @@ export function useVaultSession(): Vault {
       if (plan.clash) snapshot(remote, true)
       adopt(plan.doc)
       followIds(plan.moved)
-      lastSaved.current = ''
+      lastSaved.current = null
       if (!holdSave) write(history.ref.current)
     }
     const stop = subscribe(heard)
     // Brought back by the Back button, a page was told nothing of what was saved while it was away.
     const onShow = (e: PageTransitionEvent) => {
       const saved = e.persisted && !holdSave ? onDisk() : null
-      if (saved) heard(saved, { before: () => (lastSaved.current ? readDoc(lastSaved.current) : null), since: () => null })
+      if (saved) heard(saved, { before: () => lastSaved.current, since: () => null })
     }
     window.addEventListener('pageshow', onShow)
     return () => {
@@ -328,7 +358,7 @@ export function useVaultSession(): Vault {
     saved: () => !holdSave && write(history.ref.current),
     // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
     adopt: (d, how) => {
-      lastSaved.current = ''
+      lastSaved.current = null
       const back = how.undoable ? history.receive(d, how.remapped) : undefined
       if (!back) history.adopt(d)
       followIds(how.remapped)
@@ -428,6 +458,7 @@ export function useVaultSession(): Vault {
   const swap = useCallback(
     (next: Doc | undefined): boolean => {
       if (!next) return false
+      if (!holdSave) write(history.ref.current)
       const running = clockRef.current
       if (running) {
         const booked = bookSession(history.ref.current, running, Date.now()).doc
@@ -443,7 +474,7 @@ export function useVaultSession(): Vault {
       send({ type: 'reset' })
       return true
     },
-    [commit, history.ref, replace, send, setSession],
+    [commit, history.ref, holdSave, replace, send, setSession, write],
   )
 
   /** The say after a change: its `undo` takes back that change, while nothing has happened since. */
@@ -500,6 +531,7 @@ export function useVaultSession(): Vault {
       }
       if (out.offer) uiRef.current.offer?.act?.run()
       if (out.file) {
+        if (!holdSave) write(history.ref.current)
         downloadText(out.file.name, out.file.text, 'application/json')
         noteExport(Date.now())
       }

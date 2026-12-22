@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { startAgent, type Agent } from '../helpers/agent'
-import { sample } from '../helpers/home'
+import { sample, settled } from '../helpers/home'
 import type { Doc } from '../../src/model/types'
 
 /*
@@ -30,7 +30,7 @@ function board(): Doc {
 }
 
 type Saved = { id: number; title: string; start?: string; prompt?: string; by?: string }
-const pageNodes = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).map((n) => n))
+const pageNodes = async (page: Page) => (await settled(page), page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).map((n) => n)))
 const fileNodes = () => agent.read().doc.nodes as unknown as Saved[]
 const kept = (nodes: Saved[]) => {
   const four = nodes.find((n) => n.id === 4)

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * The session clock: `s` (or `clock PATH`, or the task card's `start clock`)
@@ -20,8 +20,7 @@ const card = (page: Page, id: number) => page.getByTestId(`card-${id}`)
 const exec = (page: Page, line: string) => page.evaluate((l) => window.__vault!.exec(l), line)
 
 type Saved = { id: number; title: string; parent: number | null; status: string; spent?: number }
-const nodeOf = (page: Page, id: number) =>
-  page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id)
+const nodeOf = async (page: Page, id: number) => (await settled(page), page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id))
 
 /** A clock on `id` started `ago` ms before the tab's first load, as a reload (or /classic/) leaves it. */
 const running = (ctx: BrowserContext, id: number, ago: number) =>
