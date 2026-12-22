@@ -311,3 +311,20 @@ describe('reduce', () => {
     expect(reduce(ui, { type: 'open', id: 6 }).card).toBe(ui.card)
   })
 })
+
+describe('a report waiting in inbox/', () => {
+  const key = 'report:1:2:x'
+  const at = (ui: Partial<Ui>): Ui => ({ ...INITIAL_UI, ...ui })
+  it('settle: the keys stay on it while it waits, and leave it when it goes', () => {
+    const ui = at({ draft: key })
+    expect(reduce(ui, { type: 'settle', doc: seedDoc(), reports: [key] })).toBe(ui)
+    expect(reduce(ui, { type: 'settle', doc: seedDoc(), reports: [] }).draft).toBeNull()
+  })
+  it('settle: its sheet outlives its task, and closes when it is answered elsewhere', () => {
+    const ui = at({ sheet: { kind: 'report', id: 2, report: key } })
+    expect(reduce(ui, { type: 'settle', doc: removeNode(seedDoc(), 2), reports: [key] })).toBe(ui)
+    expect(reduce(ui, { type: 'settle', doc: seedDoc(), reports: [] }).sheet).toBeNull()
+    const pasted = at({ sheet: { kind: 'report', id: 2 } })
+    expect(reduce(pasted, { type: 'settle', doc: removeNode(seedDoc(), 2), reports: [key] }).sheet).toBeNull()
+  })
+})

@@ -46,6 +46,7 @@ import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import type { BridgeStatus } from '../shell/useBridge'
+import { inboxLines, nextLine, taskOf, type Report } from './inbox'
 import { keyName, matches, type KeyLike } from './keys'
 import type { Edit, Say, Ui, UiEvent } from './state'
 
@@ -74,12 +75,12 @@ import type { Edit, Say, Ui, UiEvent } from './state'
  *     its row, so the keys' "tree only" rule does not hold it back.
  *   - The side effects an outcome asks for (`copy`, `open`, `file`, `pick`,
  *     `swap`, `wire`, `offer`, `paste`, `clock`, `booked`) are `apply`'s to carry out (src/home/useVault.ts).
- *   - The inbox actions name their draft (a note id) by `t.text`, the draft
- *     the keys are on (`ui.draft`) by default.
+ *   - The inbox actions name their line (a draft's note id, a report's key) by
+ *     `t.text`, the line the keys are on (`ui.draft`) by default.
  */
 
-/** `name`: a file's name, with `text` its contents (import-file). */
-export type Target = { rows?: PlanRow[]; at?: number; id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
+/** `name`: a file's name, with `text` its contents (import-file). `report`: the waiting report the `rows` came from. */
+export type Target = { rows?: PlanRow[]; report?: string; at?: number; id?: number | null; parent?: number | null; before?: number | null; lane?: Lane; text?: string; name?: string; command?: true }
 export type Ctx = {
   doc: Doc
   ui: Ui
@@ -91,6 +92,8 @@ export type Ctx = {
   wire?: WireState
   /** The session clock running now (`vault:session`, shared with /classic/); null or absent: none. */
   clock?: Session | null
+  /** The reports waiting in inbox/, oldest first, as they are now; read only when an action asks. */
+  reports?: () => readonly Report[]
 }
 
 /** The bridge as the wire sheet tells it. `token` says only whether one is saved: the token itself is never shown. */
@@ -114,6 +117,8 @@ export type Outcome = {
   offer?: 'take'
   /** Read the clipboard and paste what it holds as a tree (`paste-tree` with its text); refused, say so. */
   paste?: true
+  /** This waiting report is answered: once `doc` is saved (or at once, with no `doc`) it leaves inbox/ and the helper. */
+  answered?: Report
   /** The session clock from here on: a session starts (or moves) it, null stops it; absent leaves it as it is. */
   clock?: Session | null
   /**
@@ -129,7 +134,7 @@ export type ActionDef = {
   id: string
   /** As ACTIONS.md writes them. */
   keys: readonly string[]
-  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a draft. */
+  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a line in inbox/. */
   focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox'
   /** The verb column, for the menu. */
   label: string
@@ -978,16 +983,21 @@ function clock(ctx: Ctx, t: Target): Outcome {
  * the person left ticked) it applies them as one doc through `mine`, so it is
  * one undo step, and opens the task card again to show the ticks. The report
  * text is only ever read as ticks, new lines and a left-off note: a command
- * in it is a note. VOICE `report-applied`, `report-empty`.
+ * in it is a note. With `t.report` the rows came from a report waiting in
+ * inbox/, which is then answered; one answered already (another tab, a second
+ * press) is refused, so it lands once. VOICE `report-applied`, `report-empty`,
+ * `report-gone`.
  */
 function report(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   if (!isRow(node)) return NOTHING
   const card = cardOf(ctx.doc, node.id) ?? node
   if (!t.rows) return { ui: [{ type: 'sheet', sheet: { kind: 'report', id: card.id } }] }
+  const waiting = t.report === undefined ? undefined : waitingReport(ctx, t.report)
+  if (t.report !== undefined && !waiting) return { ...refuse(REPORT_GONE), ui: [{ type: 'sheet', sheet: null }] }
   const applied = applyPlan(ctx.doc, card.id, t.rows, ctx.now)
   if (applied.doc === ctx.doc) return refuse(applied.summary || 'report: nothing to apply')
-  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }] }
+  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
 }
 
 /* ------------------------------------------------------------ yank, put */
@@ -1054,9 +1064,11 @@ const draftNote = (ctx: Ctx, t: Target) => {
   return id == null ? undefined : ctx.doc.notes.find((n) => n.id === id && isDraft(n))
 }
 
-/** `i`: the directory opens and the keys go to the first draft waiting (or to none). */
+const linesNow = (ctx: Ctx) => inboxLines(ctx.doc, ctx.reports?.() ?? [])
+
+/** `i`: the directory opens and the keys go to the first line waiting (or to none). */
 function jumpInbox(ctx: Ctx): Outcome {
-  return { ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: ctx.doc.notes.find(isDraft)?.id ?? null }] }
+  return { ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: linesNow(ctx)[0]?.id ?? null }] }
 }
 
 /**
@@ -1105,15 +1117,38 @@ function fileDraftRun(ctx: Ctx, t: Target): Outcome {
   }
 }
 
-/** The draft goes, one undo step; when the keys were on it, they go to the next draft (else the one before). VOICE `draft-dropped`. */
+/** The draft goes, one undo step; when the keys were on it, they go to the next line (else the one before). VOICE `draft-dropped`. */
 function discardDraft(ctx: Ctx, t: Target): Outcome {
   const note = draftNote(ctx, t)
   if (!note) return NOTHING
-  const all = ctx.doc.notes.filter(isDraft)
-  const at = all.indexOf(note)
-  const next = all[at + 1] ?? all[at - 1]
-  const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: next?.id ?? null }] : []
+  const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: nextLine(linesNow(ctx), note.id) }] : []
   return { doc: removeNote(ctx.doc, note.id), say: ok('draft dropped. undo'), ...(keys.length && { ui: keys }) }
+}
+
+/** VOICE `report-gone`. */
+export const REPORT_GONE = 'that report is no longer waiting.'
+
+/** The report waiting under this key, else the one the keys are on; undefined once it is answered. */
+const waitingReport = (ctx: Ctx, key: string | null | undefined): Report | undefined => ctx.reports?.().find((r) => r.key === (key ?? ctx.ui.draft))
+
+/** A waiting report on the report sheet, its words already in: on its task, or (no task) the words alone. */
+function openReport(ctx: Ctx, t: Target): Outcome {
+  const r = waitingReport(ctx, t.text)
+  if (!r) return refuse(REPORT_GONE)
+  return {
+    ui: [
+      { type: 'draft', id: r.key },
+      { type: 'sheet', sheet: { kind: 'report', id: taskOf(ctx.doc, r)?.id ?? null, report: r.key } },
+    ],
+  }
+}
+
+/** The report goes and no row changes, so it is no undo step: `put it back` is its way back. VOICE `report-dismissed`. */
+function dismissReport(ctx: Ctx, t: Target): Outcome {
+  const r = waitingReport(ctx, t.text)
+  if (!r) return refuse(REPORT_GONE)
+  const keys: UiEvent[] = ctx.ui.draft === r.key ? [{ type: 'draft', id: nextLine(linesNow(ctx), r.key) }] : []
+  return { answered: r, say: ok('report dismissed. put it back'), ui: [{ type: 'sheet', sheet: null }, ...keys] }
 }
 
 /** The row as tree text on the clipboard (what paste reads): `t.id`, else the cursor, else the folder in scope, else the whole board. VOICE `copied-tree`. */
@@ -1417,6 +1452,8 @@ const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.u
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 /** The keys are on a draft that is still there. */
 const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft)
+/** The keys are on a report that is still waiting. */
+const onReport: When = (ctx) => ctx.ui.draft != null && waitingReport(ctx, ctx.ui.draft) !== undefined
 const toLane =
   (lane: Lane): When =>
   (ctx, id) => {
@@ -1539,6 +1576,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
   { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
   { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  { id: 'open-report', keys: ['Enter'], focus: 'inbox', label: 'open', when: onReport, run: openReport },
+  { id: 'dismiss-report', keys: ['x'], focus: 'inbox', label: 'dismiss', when: onReport, run: dismissReport },
   {
     id: 'export-tree',
     keys: ['E'],
@@ -1567,7 +1606,7 @@ export const LATER: readonly string[] = [
 ]
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'open-report', 'dismiss-report'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {
@@ -1596,7 +1635,7 @@ export function fits(focus: ActionDef['focus'], ui: Ui): boolean {
 const OVER_SHEET = new Set(['undo', 'redo'])
 const fitsNow = (def: ActionDef, ui: Ui): boolean => fits(def.focus, ui) || (ui.sheet != null && OVER_SHEET.has(def.id) && fits(def.focus, { ...ui, sheet: null }))
 
-/** A BATCH def whose `when` holds for any marked row: it acts on them all. Not while the keys are on a draft: they are the draft's. */
+/** A BATCH def whose `when` holds for any marked row: it acts on them all. Not while the keys are on a line in inbox/: they are its. */
 const forMarks = (def: ActionDef, ctx: Ctx, key?: string): boolean => BATCH.has(def.id) && ctx.ui.draft == null && ctx.ui.marks.some((id) => def.when!(ctx, id, key))
 
 /**

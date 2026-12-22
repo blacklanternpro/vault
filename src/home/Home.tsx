@@ -36,13 +36,13 @@ const typing = (el: EventTarget | null) =>
 /**
  * A focused link or button that is not a directory row's name or a board card:
  * Enter and Space are its own (follow the link, press the button), never the
- * cursor's. A draft's name in inbox/ is no row: Enter and Space press it, as a
- * click does, and the keys go to the draft, never to the cursor row.
+ * cursor's. A line's name in inbox/ is no row: Enter and Space press it, as a
+ * click does, never the cursor row.
  */
 const ownControl = (el: EventTarget | null) => {
   if (!(el instanceof Element)) return false
   const control = el.closest('a[href], button, [role="button"], [role="checkbox"], [role="menuitem"]')
-  return control !== null && (!control.matches('[data-part="name"], [data-card]') || control.closest('[data-testid^="draft-"]') !== null)
+  return control !== null && (!control.matches('[data-part="name"], [data-card]') || control.closest('[data-inbox]') !== null)
 }
 
 /** Text selected on the page (a description, the trail): Ctrl+C copies it, as the browser does, and never yanks over it. */
@@ -118,7 +118,9 @@ function Frame() {
         e.preventDefault()
         return
       }
-      if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
+      // `inbox/` itself has focus after a click on it or on the spine's icon: Enter opens the report the keys went to, not `inbox/` again.
+      const onInbox = def?.id === 'open-report' && e.target instanceof Element && e.target.closest('[data-place="inbox"]') !== null
+      if ((e.key === 'Enter' || e.key === ' ') && !onInbox && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
       if (!def) return
       // One pane: there is no other side to swap to.
@@ -136,7 +138,10 @@ function Frame() {
       // A row that moved in the directory takes focus with it; the browser drops focus from a moved element.
       if (inDirectory(e.target)) {
         requestAnimationFrame(() => {
-          if (document.activeElement && document.activeElement !== document.body) return
+          const at = document.activeElement
+          // Focus left on a line in inbox/ after the keys went to a row goes with them, or Enter would press that line again.
+          const behind = at?.closest('[data-inbox]') != null && latest().ui.cursor != null
+          if (at && at !== document.body && !behind) return
           document.querySelector<HTMLElement>('[data-testid="dir"] [data-cursor] [data-part="name"]')?.focus()
         })
       }

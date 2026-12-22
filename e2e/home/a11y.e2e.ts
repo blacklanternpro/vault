@@ -32,7 +32,21 @@ function full(): Doc {
   return doc
 }
 
+/** Reports left in this browser's inbox, one for NETWORK MAP and one for no task; the nth line's sheet open. */
+const report = (nth: number) => async (page: Page) => {
+  await page.evaluate(() => {
+    const at = Date.now() - 7_300_000
+    localStorage.setItem('vault:inbox', JSON.stringify([{ at, taskId: 4, text: '- [x] motion pass\n- [ ] QA pass\nran it twice' }, { at: at + 1, text: 'Nothing was changed.' }]))
+    window.dispatchEvent(new Event('vault:inbox'))
+  })
+  await page.keyboard.press('i')
+  await page.locator('[data-inbox="report"] [data-part="name"]').nth(nth).click()
+  await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'report')
+}
+
 const SCREENS: Screen[] = [
+  { name: 'a waiting report on its task', open: report(0) },
+  { name: 'a waiting report with no task', open: report(1) },
   { name: 'board open, directory tucked', open: async () => {} },
   {
     name: 'directory open, board tucked',

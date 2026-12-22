@@ -87,6 +87,9 @@ export function actionFor(call: ShellCall, ctx: Ctx): { id: string; target: Targ
       return { id: 'file-draft', target: { text: call.draft, parent: call.dest } }
     case 'discard-draft':
       return { id: 'discard-draft', target: { text: call.draft } }
+    case 'open-report':
+    case 'dismiss-report':
+      return { id: call.verb, target: { text: call.report } }
     case 'export-tree':
       // No path at `~` is the whole board, never the cursor row.
       return { id: 'export-tree', target: { id: call.row } }
@@ -106,7 +109,7 @@ const closesField = (e: UiEvent) => e.type === 'edit' && e.edit === null
  * Closing a field is not doing something.
  */
 function empty(out: Outcome): boolean {
-  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history || out.wire || out.offer || out.paste || out.clock !== undefined
+  const asks = out.file || out.pick || out.swap || out.copy != null || out.open || out.history || out.wire || out.offer || out.paste || out.answered || out.clock !== undefined
   return !out.doc && !out.say && !asks && (out.ui ?? []).every(closesField)
 }
 
