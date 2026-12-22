@@ -210,19 +210,46 @@ describe('refresh tokens', () => {
   it('end the whole sign-in when one is used twice, and only that one', async () => {
     const a = (await redeemCode(s, code('c1'), T0))!
     const b = (await redeemCode(s, code('c2'), T0))!
-    const next = (await rotateRefresh(s, a, T0 + 1))!
-    expect(await rotateRefresh(s, a, T0 + 2)).toBeNull()
+    const next = (await rotateRefresh(s, a, T0))!
+    expect(await rotateRefresh(s, a, T0 + MIN + 1)).toBeNull()
     expect(await isSignedIn(s, a)).toBe(false)
-    expect(await rotateRefresh(s, { ...a, rid: next }, T0 + 3)).toBeNull()
+    expect(await rotateRefresh(s, { ...a, rid: next }, T0 + MIN + 2)).toBeNull()
     expect(await isSignedIn(s, b)).toBe(true)
   })
-  it('used twice at the same moment, end it too', async () => {
+  it('may be sent again within a minute by a phone that lost the answer, and get the same one', async () => {
     const a = (await redeemCode(s, code(), T0))!
-    interleave(s, 2)
-    const both = await Promise.all([rotateRefresh(s, a, T0 + 1), rotateRefresh(s, a, T0 + 1)])
-    expect(both.filter(Boolean)).toHaveLength(1)
-    s.before = null
+    const next = (await rotateRefresh(s, a, T0))!
+    const file = s.files.get(AUTH_PATH)!.text
+    expect(await rotateRefresh(s, a, T0 + 1)).toBe(next)
+    expect(await rotateRefresh(s, a, T0 + MIN)).toBe(next)
+    // Asking again wrote nothing, so it cannot stretch its own minute.
+    expect(s.files.get(AUTH_PATH)!.text).toBe(file)
+    expect(await rotateRefresh(s, { ...a, rid: next }, T0 + 2 * MIN)).toEqual(expect.any(String))
+  })
+  it('older than the last one end the sign-in, however soon', async () => {
+    const a = (await redeemCode(s, code(), T0))!
+    const second = (await rotateRefresh(s, a, T0))!
+    await rotateRefresh(s, { ...a, rid: second }, T0 + 1)
+    expect(await rotateRefresh(s, a, T0 + 2)).toBeNull()
     expect(await isSignedIn(s, a)).toBe(false)
+  })
+  it('sent again after the sign-in was ended get nothing', async () => {
+    const a = (await redeemCode(s, code('c1'), T0))!
+    const b = (await redeemCode(s, code('c2'), T0))!
+    await rotateRefresh(s, a, T0)
+    await rotateRefresh(s, b, T0)
+    await endSignIn(s, a.sid, T0)
+    expect(await rotateRefresh(s, a, T0 + 1)).toBeNull()
+    await endEverySignIn(s, T0)
+    expect(await rotateRefresh(s, b, T0 + 1)).toBeNull()
+  })
+  it('sent to several instances at the same moment rotate once, and all get that one', async () => {
+    const a = (await redeemCode(s, code(), T0))!
+    interleave(s, 5)
+    const all = await Promise.all(Array.from({ length: 5 }, () => rotateRefresh(s, a, T0 + 1)))
+    s.before = null
+    expect(new Set(all)).toEqual(new Set([stored().signIns[0].refresh]))
+    expect(await rotateRefresh(s, { ...a, rid: all[0]! }, T0 + HOUR)).toEqual(expect.any(String))
   })
   it('do not mistake a write whose answer was lost for a second use', async () => {
     const a = (await redeemCode(s, code(), T0))!
@@ -235,6 +262,38 @@ describe('refresh tokens', () => {
     const next = (await rotateRefresh(s, a, T0 + 1))!
     expect(next).toEqual(expect.any(String))
     expect(await rotateRefresh(s, { ...a, rid: next }, T0 + 2)).toEqual(expect.any(String))
+  })
+})
+
+/** The next write lands, its answer is lost, and a stranger's guess is written over it before anyone looks. */
+function loseAnswer() {
+  const write = s.write.bind(s)
+  s.write = async (...args) => {
+    await write(...args)
+    s.write = write
+    await guess()
+    throw new ConflictError('refused on the retry')
+  }
+}
+
+describe('a write that landed, was answered "refused", and was written over', () => {
+  it('still redeems its code, once', async () => {
+    loseAnswer()
+    const held = (await redeemCode(s, code(), T0))!
+    expect(await redeemCode(s, code(), T0)).toBeNull()
+    expect(await listSignIns(s)).toHaveLength(1)
+    expect(await rotateRefresh(s, held, T0 + HOUR)).toEqual(expect.any(String))
+  })
+  it('still rotates', async () => {
+    const a = (await redeemCode(s, code(), T0))!
+    loseAnswer()
+    const next = (await rotateRefresh(s, a, T0))!
+    expect(await rotateRefresh(s, { ...a, rid: next }, T0 + HOUR)).toEqual(expect.any(String))
+  })
+  it('starts one session, not two', async () => {
+    loseAnswer()
+    await startSession(s, 1, 'x', T0)
+    expect(await listSignIns(s)).toHaveLength(1)
   })
 })
 

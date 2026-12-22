@@ -25,6 +25,8 @@ const LONGEST_LOCK = DAY
 const IDLE = Math.max(REFRESH_TTL, SESSION_TTL) * 1000 + 60 * MIN
 /** Used codes are remembered well past their minute, for the same reason. */
 const CODE_MEMORY = 15 * MIN
+/** How long the token just swapped may be sent again. A phone that lost the answer tries once more. */
+const RETRY = MIN
 /** Enough to watch five racing guesses land and then see the lock. */
 const TRIES = 6
 
@@ -40,8 +42,8 @@ type AuthFile = {
   /** Attempts in the window, how many locks in a row, and when the current one ends. */
   failed: { at: number[]; locks: number; until: number }
   codes: { id: string; at: number }[]
-  /** `refresh` is the id of the one refresh token that still works; a browser has none. */
-  signIns: (SignIn & { refresh: string | null })[]
+  /** `refresh` is the id of the one refresh token that still works; a browser has none. `was` is the one it took over from, and when. */
+  signIns: (SignIn & { refresh: string | null; was?: { id: string; at: number } })[]
 }
 
 const fresh = (): AuthFile => ({ version: 1, failed: { at: [], locks: 0, until: 0 }, codes: [], signIns: [] })
@@ -61,7 +63,7 @@ function isAuthFile(raw: unknown): raw is AuthFile & { mark: string } {
     isNum(f.failed.locks) &&
     isNum(f.failed.until) &&
     f.codes.every((c) => isStr(c.id) && isNum(c.at)) &&
-    f.signIns.every((x) => isStr(x.id) && isStr(x.label) && isNum(x.createdAt) && isNum(x.lastUsed) && (x.refresh === null || isStr(x.refresh)))
+    f.signIns.every((x) => isStr(x.id) && isStr(x.label) && isNum(x.createdAt) && isNum(x.lastUsed) && (x.refresh === null || isStr(x.refresh)) && (x.was === undefined || (isStr(x.was.id) && isNum(x.was.at))))
   )
 }
 
@@ -138,6 +140,8 @@ export async function redeemCode(s: FileStore, code: { jti: string; v: number; l
   const sid = randomUUID()
   const rid = randomUUID()
   return change(s, now, (file) => {
+    // Already there: this very call wrote it, and was told it had not.
+    if (file.signIns.some((x) => x.id === sid)) return { file, result: { sid, rid, v: file.version } }
     if (code.v !== file.version || file.codes.some((c) => c.id === code.jti)) return { file, result: null }
     const signIn = { id: sid, label: code.label, createdAt: now, lastUsed: now, refresh: rid }
     return { file: { ...file, codes: [...file.codes, { id: code.jti, at: now }], signIns: [...file.signIns, signIn] }, result: { sid, rid, v: file.version } }
@@ -145,16 +149,21 @@ export async function redeemCode(s: FileStore, code: { jti: string; v: number; l
 }
 
 /**
- * Swaps a refresh token for the next one, returning the new id. A token that was
- * already swapped means two parties hold it, so that whole sign-in ends.
+ * Swaps a refresh token for the next one, returning the new id. The token just
+ * swapped may come again for a minute and gets the same new id: nothing is
+ * written, so two instances cannot disagree and the minute cannot be stretched.
+ * After that, or for any token before it, two parties hold it, so that whole
+ * sign-in ends. A thief who gets in within the minute shares one token with the
+ * owner, and the first of them to be a step behind ends it for both.
  */
 export async function rotateRefresh(s: FileStore, held: Held & { rid: string }, now: number): Promise<string | null> {
   const rid = randomUUID()
   return change<string | null>(s, now, (file) => {
     const mine = held.v === file.version && file.signIns.find((x) => x.id === held.sid)
     if (!mine) return { file, result: null }
+    if (mine.was?.id === held.rid && now - mine.was.at <= RETRY) return { file, result: mine.refresh }
     if (mine.refresh !== held.rid) return { file: { ...file, signIns: file.signIns.filter((x) => x !== mine) }, result: null }
-    return { file: { ...file, signIns: file.signIns.map((x) => (x === mine ? { ...x, refresh: rid, lastUsed: now } : x)) }, result: rid }
+    return { file: { ...file, signIns: file.signIns.map((x) => (x === mine ? { ...x, refresh: rid, was: { id: held.rid, at: now }, lastUsed: now } : x)) }, result: rid }
   })
 }
 
@@ -163,6 +172,7 @@ export async function startSession(s: FileStore, version: number, label: string,
   const sid = randomUUID()
   return change<Held | null>(s, now, (file) => {
     if (version !== file.version) return { file, result: null }
+    if (file.signIns.some((x) => x.id === sid)) return { file, result: { sid, v: version } }
     return { file: { ...file, signIns: [...file.signIns, { id: sid, label, createdAt: now, lastUsed: now, refresh: null }] }, result: { sid, v: version } }
   })
 }

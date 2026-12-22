@@ -240,9 +240,22 @@ describe('token', () => {
     const t2 = (await (await refresh(cid, t.refresh_token)).json()) as Tokens
     expect(await checkAccess(t.access_token, wire)).not.toBeNull()
     expect(await checkAccess(t2.access_token, wire)).not.toBeNull()
+    now += 61_000
     expect((await refresh(cid, t.refresh_token)).status).toBe(400)
     expect(await checkAccess(t2.access_token, wire)).toBeNull()
     expect((await refresh(cid, t2.refresh_token)).status).toBe(400)
+  })
+  it('a refresh sent again within the minute gets an answer that works, and ends nothing', async () => {
+    const { cid, t } = await connect()
+    const lost = (await (await refresh(cid, t.refresh_token)).json()) as Tokens
+    now += 30_000
+    const res = await refresh(cid, t.refresh_token)
+    expect(res.status).toBe(200)
+    const again = (await res.json()) as Tokens
+    expect(await checkAccess(again.access_token, wire)).not.toBeNull()
+    expect(await checkAccess(lost.access_token, wire)).not.toBeNull()
+    now += 3_600_000
+    expect((await refresh(cid, again.refresh_token)).status).toBe(200)
   })
   it('answers 503, not a verdict, when the state cannot be read', async () => {
     const { cid, t } = await connect()
