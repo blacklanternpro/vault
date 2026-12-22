@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBest, isTypo, nameKey, pairUp, rank, sameName } from './match'
+import { findBest, findSure, isTypo, nameKey, pairUp, rank, sameName } from './match'
 
 describe('findBest, forgiving', () => {
   it('ranks exact, near, prefix, contained and misses', () => {
@@ -60,6 +60,8 @@ describe('pairUp, strict', () => {
       ['Include tax', 'Exclude tax'],
       ['Nav map', 'Nav mpa'],
       ['Site redesign', 'Site redesign v2'],
+      ['Call Mark back', 'Call Mary back'],
+      ['Write the test page', 'Write the text page'],
     ])
       expect(isTypo(a, b), `${a} / ${b}`).toBe(false)
   })
@@ -69,5 +71,35 @@ describe('pairUp, strict', () => {
     expect(pair(['Network mpa'], ['NETWORK MAP', 'NETWORK MAPS'])).toEqual([null])
     expect(pair(['Network mpa'], ['NETWORK MAP', 'SITE'])).toEqual(['NETWORK MAP'])
     expect(pair(['Site'], ['Site redesign'])).toEqual([null])
+  })
+})
+
+describe('findSure, for a row about to be written to', () => {
+  const find = (query: string, ...titles: string[]) => findSure(query, titles, (t) => t)
+
+  it('takes the name, a typo in a long one, or its first whole words when one row has them', () => {
+    expect(find('site  REDESIGN', 'Site redesign', 'Site redesign v2')).toEqual({ hit: 'Site redesign' })
+    expect(find('site redesgin', 'Site redesign', 'Nav')).toEqual({ hit: 'Site redesign' })
+    expect(find('design high', 'Design high-fidelity mockups', 'Redesign')).toEqual({ hit: 'Design high-fidelity mockups' })
+  })
+
+  it('is not talked into a neighbour', () => {
+    for (const [query, title] of [
+      ['phase 2', 'phase 1'],
+      ['phase 1', 'phase 10'],
+      ['CD', 'CI'],
+      ['Launch plan v2', 'Launch plan'],
+      ['plan', 'Launch plan'],
+      ['des', 'Design'],
+      ['', 'Design'],
+    ]) {
+      expect(find(query, title), `${query} / ${title}`).toEqual({ closest: title })
+    }
+  })
+
+  it('names what it could be when that is more than one, and never a long list', () => {
+    expect(find('design', 'Design A', 'Design B')).toEqual({ ambiguous: ['Design A', 'Design B'] })
+    expect(find('Site', 'site', 'Site ')).toEqual({ ambiguous: ['site', 'Site '] })
+    expect(find('line', ...Array.from({ length: 900 }, (_, i) => `line ${i}`)).ambiguous).toHaveLength(5)
   })
 })

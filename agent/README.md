@@ -204,7 +204,7 @@ JSON text block, and `structuredContent`):
 | --- | --- | --- |
 | `vault_list_tasks` | `project?`, `status?`, `tonight?` | cards as a compact table plus rows |
 | `vault_get_task` | `id` or `title` | the task's markdown brief (below) plus a JSON summary |
-| `vault_tick` | `id`, `subtask` | marks an open subtask done (title match: case-insensitive, Levenshtein ≤ 2, or prefix; or its id) |
+| `vault_tick` | `id`, `subtask` | marks an open subtask done (by its title or its id) |
 | `vault_add_subtask` | `id`, `title`, `done?` | adds a line; refuses an exact duplicate |
 | `vault_set_status` | `id`, `status` | `pending`, `rnd`, `active`, `done`, `dusted` |
 | `vault_set_next` | `id`, `next` | the one next action; `""` clears. Written by the person: waits for their yes |
@@ -215,7 +215,9 @@ JSON text block, and `structuredContent`):
 | `vault_search` | `q` | projects, tasks and subtasks whose title or goal contains `q` |
 
 `id` is a number (`5`), a string (`"5"`, `"#5"`), or a title. Titles are matched
-forgivingly: exact, a typo or two, a prefix, or a phrase only one title contains.
+forgivingly by the tools that read: exact, a typo or two, a prefix, or a phrase
+only one title contains. The tools that write want it surer: the title, a typo in
+a long one, or its first whole words, and one row only that fits.
 A miss is an error that names the nearest thing:
 `No task matches 'navv'; closest: NAV RESTRUCTURE (#8)`. A tie is an error that
 lists the candidates and asks for the id.
@@ -363,11 +365,11 @@ What `vault_report`, `vault-agent report` and the web app's **Paste report** rea
 Left off: halfway through the pricing section
 ```
 
-- `- [x] title`: the open subtask whose title matches (same forgiving match as
-  `vault_tick`) is ticked. When none matches and none of the ticked ones does
-  either, the line is **added as a done subtask** — work the agent did that was
-  not on the list. A line that matches an already ticked subtask is skipped.
-- `- [ ] title`: added as an open subtask, unless a subtask with a matching title
+- `- [x] title`: the open subtask with that title (or a typo of it, or `#12`,
+  its id) is ticked. A line that only begins like one is skipped and says which.
+  When nothing matches, the line is **added as a done subtask**: work the agent
+  did that was not on the list. A line that matches an already ticked subtask is skipped.
+- `- [ ] title`: added as an open subtask, unless a subtask with that title
   already exists (skipped).
 - `Left off: ...`: becomes the task's left-off note (the last such line wins).
 - The `## Report` heading is optional; with it, only the lines up to the next

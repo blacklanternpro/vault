@@ -466,13 +466,19 @@ export function tonightOf(doc: Doc): Node[] {
 
 /* ------------------------------------------------------------------ trail */
 
-/** Appends to the trail. Oldest entries fall off past MAX_EVENTS. */
+/** A trail at most MAX_EVENTS long. What goes to make room is Claude's oldest lines, then the oldest of any: Jake's notes and booked hours are on it too. */
+export function trimTrail(events: Event[]): Event[] {
+  let over = events.length - MAX_EVENTS
+  return over <= 0 ? events : events.filter((e) => !(over > 0 && /^(claude|agent): /.test(e.text) && over--)).slice(-MAX_EVENTS)
+}
+
+/** Appends to the trail, trimmed when it is full. */
 export function logEvent(doc: Doc, kind: EventKind, text: string, node?: number, at = Date.now()): Doc {
   const next = clone(doc)
   const ev: Event = { at, kind, text }
   if (node != null) ev.node = node
   next.events.push(ev)
-  if (next.events.length > MAX_EVENTS) next.events = next.events.slice(next.events.length - MAX_EVENTS)
+  next.events = trimTrail(next.events)
   return freeze(next)
 }
 
@@ -924,7 +930,8 @@ export function sanitizeDoc(raw: unknown): Doc {
   if (maxId) doc.seq = maxId
   const lastSeenRaw = (raw as { lastSeen?: unknown }).lastSeen
   if (typeof lastSeenRaw === 'number' && Number.isFinite(lastSeenRaw) && lastSeenRaw > 0) doc.lastSeen = Math.round(lastSeenRaw)
-  return freeze(normalize(doc))
+  // Frozen first, so normalizing reads by the index: a big board must not take a minute.
+  return normalize(freeze(doc))
 }
 
 function isSafeId(value: unknown): value is number {

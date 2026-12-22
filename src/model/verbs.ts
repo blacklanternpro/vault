@@ -1,6 +1,6 @@
-import { byId, cardOf, childrenOf, daysUntil, highId, isCard, isIsoDate, kindOf, linesOf, progressOf, projectOf, projectsOf, sanitizeDoc, subtreeIds, tapeDate, tonightOf, trailOf } from './doc.js'
+import { byId, cardOf, childrenOf, daysUntil, depthOf, highId, isCard, isIsoDate, kindOf, linesOf, MAX_DEPTH, progressOf, projectOf, projectsOf, sanitizeDoc, subtreeIds, tapeDate, tonightOf, trailOf, trimTrail } from './doc.js'
 import { isMemory, markOf, prune, recalls, remember, TREE } from './memory.js'
-import { findBest, nameKey, pairUp, sameName, type Found } from './match.js'
+import { findBest, findSure, isTypo, nameKey, pairUp, sameName, sureOf, type Found } from './match.js'
 import { isLane, LANE_LABEL, LANES, MAX_PROMPT, type Doc, type EventKind, type Lane, type Node, type Note, type Status } from './types.js'
 
 /*
@@ -66,9 +66,16 @@ export const LIMITS = { tasks: 30, subtasks: 40, title: 200, line: 500, body: 80
 
 /* ---------------------------------------------------------------- reading in */
 
+/**
+ * Characters nobody sees, or that show a line in another order than it is in:
+ * what Jake says yes to, or pastes from a saved prompt, is what he can read.
+ * Joiners stay: emoji and some scripts are written with them.
+ */
+const UNSEEN = /[\u0080-\u009f\u200b\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu
+
 /** One line: control characters and runs of space are one space. */
 function oneLine(s: string): string {
-  return Array.from(s, (c) => (c < ' ' || c === '\u007f' ? ' ' : c))
+  return Array.from(s.replace(UNSEEN, ''), (c) => (c < ' ' || c === '\u007f' ? ' ' : c))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
@@ -79,14 +86,21 @@ function within(text: string, max: number, what: string): string {
   return text
 }
 
+/** A text of many lines: tabs and line ends stay, no other control character does. */
+function manyLines(s: string): string {
+  return Array.from(s.replace(/\r\n?/g, '\n').replace(UNSEEN, ''), (c) => ((c < ' ' && c !== '\n' && c !== '\t') || c === '\u007f' ? '' : c))
+    .join('')
+    .trim()
+}
+
 /** A field's value as it is kept. Empty is empty; a date that is not one, or a text too long, is refused. */
-function fieldValue(field: TextField, raw: string): string {
+export function fieldValue(field: TextField, raw: string): string {
   if (field === 'due' || field === 'start') {
     const date = raw.trim()
     if (date && !isIsoDate(date)) throw new VerbError(`'${oneLine(raw).slice(0, 40)}' is not a date; use YYYY-MM-DD`)
     return date
   }
-  if (field === 'body' || field === 'prompt') return within(raw.replace(/\r\n?/g, '\n').trim(), field === 'body' ? LIMITS.body : MAX_PROMPT, field === 'body' ? 'The description' : 'The prompt')
+  if (field === 'body' || field === 'prompt') return within(manyLines(raw), field === 'body' ? LIMITS.body : MAX_PROMPT, field === 'body' ? 'The description' : 'The prompt')
   return field === 'next' ? within(oneLine(raw), LIMITS.line, 'The next step') : within(oneLine(raw), LIMITS.body, 'The left off note')
 }
 
@@ -115,7 +129,8 @@ const joinTasks = (a: readonly Task[], b: readonly Task[]) =>
     return { ...was, fields: { ...was.fields, ...now.fields }, ...(status && { status }), subtasks: joinSubs(was.subtasks, now.subtasks) }
   })
 
-function heading(raw: unknown, what: string): string {
+/** A title as it is kept: one line, of a length, and not empty. */
+export function heading(raw: unknown, what: string): string {
   const title = within(oneLine(typeof raw === 'string' ? raw : ''), LIMITS.title, what)
   if (!title) throw new VerbError(`${what} needs a name`)
   return title
@@ -172,11 +187,15 @@ function close(b: Open): Doc {
   if (!b.changed) return b.was
   const live = new Set(b.doc.nodes.map((n) => n.id))
   const notes = b.doc.notes.filter((n) => !isAsk(n) || (n.node != null && live.has(n.node)))
-  return sanitizeDoc({ ...b.doc, notes: prune(notes, (id) => live.has(id)) })
+  return sanitizeDoc({ ...b.doc, events: trimTrail(b.doc.events), notes: prune(notes, (id) => live.has(id)) })
 }
 
+/** The most of a text the trail repeats; the row has it whole. */
+const TRAIL_TEXT = 600
+
 function log(b: Open, kind: EventKind, text: string, node: number): void {
-  b.doc.events.push({ at: b.at, kind, text: b.signer ? `${b.signer}: ${text}` : text, node })
+  const said = b.signer ? `${b.signer}: ${text}` : text
+  b.doc.events.push({ at: b.at, kind, text: said.length > TRAIL_TEXT ? `${said.slice(0, TRAIL_TEXT)}…` : said, node })
 }
 
 /** Something changed on this row: it and its card are stamped. */
@@ -590,6 +609,8 @@ export type Reported = {
   added: { id: number; title: string; done: boolean }[]
   /** Lines that changed nothing, and why. */
   skipped: { line: string; reason: string }[]
+  /** Of those, the ones said to be done that name no line surely: nothing was ticked for them. */
+  unsure: string[]
   /** What became of each of the two fields, when given. */
   leftOff?: Done
   prompt?: Done
@@ -599,43 +620,59 @@ export type Reported = {
 
 const label = (n: Node) => `${n.title} (#${n.id})`
 
-/** A report applied to one row: ticks and additions land, a filled field asks. */
+/** `#12`, a row by its number. */
+const numberIn = (ref: string): number | null => Number(/^\s*#(\d+)\s*$/.exec(ref)?.[1]) || null
+
+/**
+ * A report applied to one row: ticks and additions land, a filled field asks.
+ * A line is one that is there when it has its name, or a typo of it, as in a
+ * push; a done one may give its number. One that only begins like another is
+ * not ticked: it is `unsure`.
+ */
 export function applyReport(doc: Doc, id: number, r: ReportIn, at: number, signer: string = 'claude'): Reported {
   const b = open(doc, at, signer)
   const task = byId(b.doc, id)
   if (!task || task.parent == null) throw new VerbError(`No task #${id}`)
-  const out: Omit<Reported, 'doc'> = { ticked: [], added: [], skipped: [], waiting: [], refused: [] }
-  const lines = () => linesOf(b.doc, id).map((l) => l.node)
-  const find = (line: string, rows: readonly Node[]) => findBest(line, rows, (n) => n.title)
+  const out: Omit<Reported, 'doc'> = { ticked: [], added: [], skipped: [], unsure: [], waiting: [], refused: [] }
+  const lines = linesOf(b.doc, id).map((l) => l.node)
+  /** `hit`: the line this one is. `maybe`: the ones it could be the beginning, or a typo, of. */
+  const nearest = (line: string): { hit?: Node; maybe?: Node[] } => {
+    const same = lines.filter((n) => sameName(n.title, line))
+    if (same.length) return { hit: same.find((n) => !isFinished(n.status)) ?? same[0] }
+    const { hit, ambiguous } = sureOf(line, lines, (n) => n.title)
+    return hit && isTypo(line, hit.title) ? { hit } : { maybe: hit ? [hit] : ambiguous }
+  }
   const add = (raw: string, done: boolean) => {
-    const title = oneLine(raw)
+    const title = heading(raw, 'A subtask')
+    if (depthOf(b.doc, id) >= MAX_DEPTH) throw new VerbError(`${label(task)} is as deep as the board goes; report on the task above it`)
     const node = addRow(b, { title, parent: id, status: done ? 'done' : 'pending' })
+    lines.push(node)
     log(b, 'created', `added subtask "${title}"${done ? ' (done)' : ''}`, id)
     out.added.push({ id: node.id, title, done })
   }
-  for (const line of r.done ?? []) {
-    if (!oneLine(line)) continue
-    const hit = find(line, lines().filter((n) => !isFinished(n.status)))
-    if (hit.hit) {
-      hit.hit.status = 'done'
-      touch(b, hit.hit)
-      log(b, 'ticked', `ticked "${hit.hit.title}"`, id)
-      out.ticked.push({ id: hit.hit.id, title: hit.hit.title })
-      continue
+  for (const raw of r.done ?? []) {
+    const line = oneLine(raw)
+    if (!line) continue
+    const number = numberIn(line)
+    const found = number ? { hit: lines.find((n) => n.id === number) } : nearest(line)
+    const could = found.maybe ?? []
+    if (could.length || (number && !found.hit)) {
+      out.skipped.push({ line, reason: could.length ? `could be ${could.map(label).join(' or ')}` : 'is no line of this task' })
+      out.unsure.push(line)
+    } else if (!found.hit) add(line, true)
+    else if (isFinished(found.hit.status)) out.skipped.push({ line, reason: `"${found.hit.title}" (#${found.hit.id}) was already ticked` })
+    else {
+      found.hit.status = 'done'
+      touch(b, found.hit)
+      log(b, 'ticked', `ticked "${found.hit.title}"`, id)
+      out.ticked.push({ id: found.hit.id, title: found.hit.title })
     }
-    if (hit.ambiguous) {
-      out.skipped.push({ line, reason: `could be ${hit.ambiguous.map(label).join(' or ')}` })
-      continue
-    }
-    const already = find(line, lines().filter((n) => isFinished(n.status))).hit
-    if (already) out.skipped.push({ line, reason: `"${already.title}" (#${already.id}) was already ticked` })
-    else add(line, true)
   }
-  for (const line of r.todo ?? []) {
-    if (!oneLine(line)) continue
-    const twin = find(line, lines())
-    if (twin.hit) out.skipped.push({ line, reason: `already listed as "${twin.hit.title}" (#${twin.hit.id}${twin.hit.status === 'done' ? ', ticked' : ''})` })
-    else if (twin.ambiguous) out.skipped.push({ line, reason: `already listed (${twin.ambiguous.map(label).join(' or ')})` })
+  for (const raw of r.todo ?? []) {
+    const line = oneLine(raw)
+    if (!line) continue
+    const { hit } = nearest(line)
+    if (hit) out.skipped.push({ line, reason: `already listed as "${hit.title}" (#${hit.id}${hit.status === 'done' ? ', ticked' : ''})` })
     else add(line, false)
   }
   for (const field of ['leftOff', 'prompt'] as const) {
@@ -656,31 +693,53 @@ export function applyReport(doc: Doc, id: number, r: ReportIn, at: number, signe
   return { doc: close(b), ...out }
 }
 
-/** A row by number (`5`, `#5`) or by title, forgivingly: a card first, then a line inside one. Folders are not found. */
-export function findRow(doc: Doc, ref: string): Found<Node> {
+/**
+ * A row by number (`5`, `#5`) or by title: a card first, then a line inside
+ * one. Folders are not found. Forgiving, for reading; `sure`, for writing to:
+ * a near title is no title (`findSure`), and of several with one name only the
+ * one still open is meant.
+ */
+export function findRow(doc: Doc, ref: string, sure = false): Found<Node> {
   const id = /^\s*#?(\d+)\s*$/.exec(ref)
   const numbered = id ? byId(doc, Number(id[1])) : undefined
   if (numbered && numbered.parent != null) return { hit: numbered }
   const title = ref.trim()
   if (!title) return {}
+  const look = (rows: Node[]): Found<Node> => {
+    if (!sure) return findBest(title, rows, (n) => n.title)
+    const open = rows.filter((n) => sameName(n.title, title) && !isFinished(n.status))
+    return open.length === 1 ? { hit: open[0] } : findSure(title, rows, (n) => n.title)
+  }
   const rows = doc.nodes.filter((n) => n.parent != null)
-  const cards = findBest(title, rows.filter((n) => isCard(doc, n)), (n) => n.title)
+  const cards = look(rows.filter((n) => isCard(doc, n)))
   if (cards.hit || cards.ambiguous) return cards
-  const inside = findBest(title, rows.filter((n) => !isCard(doc, n)), (n) => n.title)
-  return inside.hit ? { hit: inside.hit } : cards
+  const inside = look(rows.filter((n) => !isCard(doc, n)))
+  return inside.hit || (sure && inside.ambiguous) ? inside : cards
+}
+
+/** Several rows a title could mean, told apart: `Invoice (#5, harbour/) or Invoice (#6, kiln/)`. */
+export function couldBe(doc: Doc, rows: readonly Node[]): string {
+  const twins = new Set(rows.map((n) => nameKey(n.title))).size < rows.length
+  return rows.map((n) => (twins ? `${n.title} (#${n.id}, ${folderName(projectOf(doc, n.id)?.title ?? '')}/)` : label(n))).join(' or ')
 }
 
 /** `applyReport` on the row `ref` names, with the line Claude answers with. */
 export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: string = 'claude', today: Date = new Date(at)): { doc: Doc; receipt: Receipt } {
-  const found = findRow(doc, ref)
-  if (found.ambiguous) throw new VerbError(`'${ref}' could be ${found.ambiguous.map(label).join(' or ')}; use the id`)
+  const found = findRow(doc, ref, true)
+  if (found.ambiguous) throw new VerbError(`'${ref}' could be ${couldBe(doc, found.ambiguous)}; use the id`)
   if (!found.hit) throw new VerbError(`No task matches '${ref}'${found.closest ? `; closest: ${label(found.closest)}` : ''}`)
   const node = found.hit
   const out = applyReport(doc, node.id, r, at, signer)
   const fields = (['leftOff', 'prompt'] as const).filter((f) => out[f] === 'done')
   const landed: Landed = { id: node.id, title: node.title, created: false, fields, subtasks: { added: out.added.length, ticked: out.ticked.length } }
-  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, out.refused, { doc: out.doc, was: doc, today }, out.doc === doc ? undefined : 'noted')
+  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, out.refused, { doc: out.doc, was: doc, today }, out.unsure.length ? '' : out.doc === doc ? undefined : 'noted') + (out.unsure.length ? ` · not ticked: ${out.unsure.slice(0, 2).join(', ')}${out.unsure.length > 2 ? ` +${out.unsure.length - 2} more` : ''}` : '')
   return { doc: out.doc, receipt: { text, landed: [landed], waiting: out.waiting, refused: out.refused, proposal: null } }
+}
+
+const FOLDERS_NAMED = 20
+const foldersIn = (doc: Doc) => {
+  const all = projectsOf(doc).map((p) => folderName(p.title))
+  return all.slice(0, FOLDERS_NAMED).join(', ') + (all.length > FOLDERS_NAMED ? ` and ${all.length - FOLDERS_NAMED} more` : '') || 'none yet'
 }
 
 /**
@@ -690,7 +749,7 @@ export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: s
 export function tidy(doc: Doc, folder: string, at: number, signer: string = 'claude'): { doc: Doc; text: string; dusted: number } {
   const b = open(doc, at, signer)
   const home = findFolder(b.doc, folder)
-  if (!home) throw new VerbError(`No folder is called '${oneLine(folder).slice(0, 80)}'. The folders: ${projectsOf(doc).map((p) => folderName(p.title)).join(', ') || 'none yet'}`)
+  if (!home) throw new VerbError(`No folder is called '${oneLine(folder).slice(0, 80)}'. The folders: ${foldersIn(doc)}`)
   const done = childrenOf(b.doc, home.id).filter((n) => n.status === 'done')
   for (const node of done) writeLane(b, node, 'dusted')
   return { doc: close(b), text: `→ ${folderName(home.title)}/ · ${done.length ? `${done.length} dusted` : 'nothing to dust'}`, dusted: done.length }
@@ -732,7 +791,7 @@ function receiptText(folder: string, landed: readonly Landed[], waiting: readonl
   const moved = has('status')
   if (moved.length) parts.push(landed.length > 1 ? `${moved.length} moved` : LANE_LABEL[byId(b.doc, moved[0].id)!.status as Lane].toLowerCase())
   if (!fresh) for (const field of TEXT_FIELDS) if (field !== 'due' && has(field).length) parts.push(`${FIELD_WORD[field]} set`)
-  if (!parts.length && !fresh && !waiting.length && !refused.length) parts.push(quiet)
+  if (quiet && !parts.length && !fresh && !waiting.length && !refused.length) parts.push(quiet)
   if (waiting.length) {
     const words = [...new Set(waiting.map((w) => FIELD_WORD[w.field]))]
     const one = new Set(waiting.map((w) => w.id)).size === 1
