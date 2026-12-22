@@ -12,7 +12,7 @@ import { useBridge } from './useBridge'
 /*
  * The hook end to end against a fake vault-agent behind `fetch`: rev/base,
  * 409 on a stale base, the token, /health, inbox ids. The harness keeps a
- * small undo history the way Studio's useHistory does (replace = a step,
+ * small undo history the way useHistory does (replace = a step,
  * adopt = a fresh stack), with a live ref that runs ahead of the render.
  */
 
@@ -338,7 +338,7 @@ describe('useBridge', () => {
     await until(() => h.toasts.length > 0)
     expect(readBridgeSettings()).toMatchObject({ enabled: false, token: 'fresh' })
     expect(window.location.hash).toBe('#keep')
-    expect(h.toasts[0].text).toBe('bridge token saved. turn the bridge on in the menu to connect')
+    expect(h.toasts[0].text).toBe('bridge token saved. press w to turn the bridge on')
     expect(h.bridge.status).toBe('off')
     expect(localStorage.getItem(BRIDGE_KEY)).toContain('fresh')
   })

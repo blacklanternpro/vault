@@ -5,7 +5,7 @@ import type { Doc, Node, Note } from './types.js'
  * Reads the old SPECK save text (localStorage `speck-os-v2`, and `speck-os-v1`
  * before it) so existing boards come across on first load. It understands the
  * graph and the notes and ignores the canvas-era lines (PIPE, COL, PLACE,
- * GLYPH, INV, GRAIN, SCAN). The full language lives in /speck.
+ * GLYPH, INV, GRAIN, SCAN). The full language is at the tag classic-last, in speck/.
  */
 
 type Tok = { t: 'WORD' | 'NUM' | 'STR' | 'DATE'; v: string }

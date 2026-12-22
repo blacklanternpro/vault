@@ -28,7 +28,7 @@ import { createBridgeSync, type Adoption } from './bridgeSync'
  * shortly after every local change, and on `syncNow()`.
  *
  * Taking in an outside copy (a take, or a merge that changes what is on screen):
- *   - is ONE undo step (`adopt` with `undoable`; Studio uses history.replace),
+ *   - is ONE undo step (`adopt` with `undoable`; the home uses history.receive),
  *     except over the never-saved sample, which is simply replaced;
  *   - is announced in the notice slot with `restore mine` (not over the
  *     sample: that would push the sample over the real board). `restore mine`
@@ -67,7 +67,7 @@ export type AdoptHow = {
 
 type Options = {
   doc: Doc
-  /** The live board, ahead of the render (Studio: history.ref). Falls back to `doc`. */
+  /** The live board, ahead of the render (the home: history.ref). Falls back to `doc`. */
   live?: { readonly current: Doc }
   /** Show a doc that came from the bridge. Returns the board undo goes back to (the old one, any ids that moved moved with it), if there is one. */
   adopt: (doc: Doc, how: AdoptHow) => Doc | void
@@ -170,7 +170,7 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
 
   useEffect(() => {
     if (!tokenFromLink) return
-    notifyRef.current(readBridgeSettings().enabled ? 'bridge token saved' : 'bridge token saved. turn the bridge on in the menu to connect')
+    notifyRef.current(readBridgeSettings().enabled ? 'bridge token saved' : 'bridge token saved. press w to turn the bridge on')
   }, [tokenFromLink])
 
   const setSettings = useCallback((next: BridgeSettings) => {

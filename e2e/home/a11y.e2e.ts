@@ -330,17 +330,13 @@ test.describe('keyboard only, with a cursor set', () => {
     expect(await page.evaluate(() => localStorage.getItem('vault:doc'))).toBe(before)
   })
 
-  test('Enter on a spine button presses it; the old board is reachable by keyboard', async ({ page }) => {
+  test('Enter on a spine button presses it', async ({ page }) => {
     await ready(page)
     await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14 }))
     await page.getByRole('button', { name: 'Find', exact: true }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('prompt-input')).toBeFocused()
     await expect(page.getByTestId('drawer')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await page.getByRole('link', { name: 'Open the old board', exact: true }).focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/classic\/$/)
   })
 
   test('Enter on a link in the task card follows it', async ({ page, context }) => {

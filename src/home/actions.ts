@@ -90,7 +90,7 @@ export type Ctx = {
   snaps?: () => readonly Backup[]
   /** The PC helper's bridge: switched on or not, how it answers, where, and whether a token is saved. */
   wire?: WireState
-  /** The session clock running now (`vault:session`, shared with /classic/); null or absent: none. */
+  /** The session clock running now (`vault:session`); null or absent: none. */
   clock?: Session | null
   /** The reports waiting in inbox/, oldest first, as they are now; read only when an action asks. */
   reports?: () => readonly Report[]
@@ -174,7 +174,7 @@ const onTree = (ui: Ui): boolean => ui.zone === 'tree' || (ui.face === 'tree' &&
 /** The card a change is written against: the row itself when it is one, else its card. */
 const cardIdOf = (doc: Doc, id: number): number => cardOf(doc, id)?.id ?? id
 
-/** The classic screen's trail stamp: the line goes on the row's card, and the row and its card are touched. */
+/** The trail stamp: the line goes on the row's card, and the row and its card are touched. */
 function stamp(doc: Doc, id: number, kind: EventKind, text: string, at: number): Doc {
   const target = cardIdOf(doc, id)
   let next = byId(doc, id) ? updateNode(doc, id, { touched: at }) : doc
@@ -184,7 +184,7 @@ function stamp(doc: Doc, id: number, kind: EventKind, text: string, at: number):
 
 type Line = { kind: EventKind; text: string; on?: number }
 
-/** A row Jake changed: his now (no `by`), touched now, with the classic's trail line when it writes one. */
+/** A row Jake changed: his now (no `by`), touched now, with a trail line when it writes one. */
 function mine(doc: Doc, id: number, at: number, line?: Line): Doc {
   let next = claim(doc, id)
   if (line) next = stamp(next, line.on ?? id, line.kind, line.text, at)
@@ -490,8 +490,8 @@ function samePlace(v: View, node: Node, lane: Lane, before: number | null): bool
 }
 
 /**
- * A row sent to a lane (placed above `before` when given), as the classic
- * screen writes it: a card changes lane (done again on a done card is
+ * A row sent to a lane (placed above `before` when given), always the
+ * same way: a card changes lane (done again on a done card is
  * undone, back to pending); a line inside a task is ticked or unticked for
  * done, else pulled out as its own card. Null: nothing would change.
  */

@@ -5,8 +5,7 @@ import { seedDoc } from './seed'
 import { bookSession, clockFace, followSession } from './session'
 
 /*
- * The session clock's booking, lifted from the old board's stopSession so the
- * home and /classic/ write a stop the same way. Seed ids: homepage 1,
+ * The session clock's booking. Seed ids: homepage 1,
  * SITE REDESIGN 2, NAV RESTRUCTURE 8.
  */
 
@@ -20,7 +19,7 @@ describe('bookSession', () => {
     expect(out.doc.events[out.doc.events.length - 1]).toEqual({ at: at(21, 2), kind: 'note', node: 2, text: 'session 1h 02m' })
   })
 
-  it('adds to what was already spent, rounded to the nearest second as /classic/’s stop rounds it', () => {
+  it('adds to what was already spent, rounded to the nearest second', () => {
     const once = bookSession(seedDoc(), { id: 2, startedAt: at(20, 0) }, at(20, 1)).doc
     const twice = bookSession(once, { id: 2, startedAt: at(21, 0) }, at(21, 0) + 30_900)
     expect(byId(twice.doc, 2)!.spent).toBe(91)

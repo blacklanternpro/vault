@@ -9,7 +9,7 @@ import type { Doc, Note } from './types.js'
  * A draft lives as a note (`doc.notes`) whose id starts `draft-` and whose
  * text is the draft as tree text (`name/`, then each line two spaces a level
  * deeper, `[x]` or `[ ]` when it had a tick). No new field in the save file:
- * the helper and /classic/ carry it untouched, and pasting, dropping and
+ * the helper carries it untouched, and pasting, dropping and
  * filing one are ordinary undo steps.
  *
  * Pasted text is data: it is only ever read into names. Nothing in it runs.

@@ -56,7 +56,7 @@ describe('the registry', () => {
   })
 })
 
-describe('a change is Jake’s, stamped now, with the trail line the classic writes', () => {
+describe('a change is Jake’s, stamped now, with its trail line', () => {
   type Case = [action: string, target: { id?: number; text?: string; parent?: number | null; before?: number | null }, row: number, event: { kind: string; text: string; node?: number } | null]
   const cases: Case[] = [
     ['set-active', { id: 8 }, 8, { kind: 'moved', text: '→ ACTIVE', node: 8 }],

@@ -46,7 +46,7 @@ test('quotes, line breaks and signs in a name and a description come back exactl
 })
 
 test('a board last saved by the old app opens, and an edit here keeps what only the old app showed', async ({ page }) => {
-  // As /classic/ wrote it: no id counter, a last-visit stamp in the doc, a loose note, one hitched to a task, a shelf, a left-off line.
+  // As the old board wrote it: no id counter, a last-visit stamp in the doc, a loose note, one hitched to a task, a shelf, a left-off line.
   const doc = {
     ...sample(),
     seen: 1_760_000_000_000,

@@ -15,7 +15,6 @@
     ]
   },
   "ignorePatterns": [
-    "speck/**",
     ".agents/**",
     "dist/**",
     "agent/dist/**"
