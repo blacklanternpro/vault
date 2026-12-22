@@ -2,6 +2,7 @@ import { briefOf } from './brief.js'
 import { coworkHandoff } from './cowork.js'
 import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc.js'
 import { draftsOf } from './draft.js'
+import { noteRow, plainNotes } from './note.js'
 import { monthOf } from './timesheet.js'
 import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
 
@@ -42,7 +43,7 @@ export type ShellContext = {
   now?: Date
   /** The new home: its verbs and loose names. Without it the shell is the old board's. */
   home?: boolean
-  /** Home: the reports waiting in inbox/, oldest first, each by the name `inbox/NAME` gives it (they are not in the doc; the drafts are). */
+  /** Home: the reports waiting in inbox/, oldest first, each by the name `inbox/NAME` gives it (they are not in the doc; the drafts and notes are). */
   waiting?: ReadonlyArray<{ id: string; name: string }>
 }
 
@@ -110,6 +111,10 @@ export type ShellCall =
   | { verb: 'file-draft'; draft: string; dest: number | null }
   /** `rm inbox/NAME`: the draft dropped. */
   | { verb: 'discard-draft'; draft: string }
+  /** `mv inbox/NAME DEST/`: the note as a task in a folder, or a subtask in a task. */
+  | { verb: 'file-line'; note: string; dest: number }
+  /** `open inbox/NAME`, `rm inbox/NAME`: a note, read in full or removed. */
+  | { verb: 'open-note' | 'remove-note'; note: string }
   /** `open inbox/NAME`, `rm inbox/NAME`: a report waiting, shown on its sheet or dismissed. */
   | { verb: 'open-report' | 'dismiss-report'; report: string }
   /** `export --tree [PATH]`: the row as tree text on the clipboard; null, the whole board. */
@@ -406,7 +411,7 @@ export const HOME_HELP = [
   'review             the week: done, stuck, due, rotting',
   "report path        paste an agent's report; see the plan, then apply it",
   'take NAME          yes to what claude asks in inbox/ · drop NAME no · take all',
-  'open inbox/name    a report waiting for that task · rm inbox/name dismisses it',
+  'open inbox/name    a report or a note, in full · rm inbox/name drops it · open inbox/ shows every note',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
@@ -489,18 +494,20 @@ function exec(line: string, ctx: ShellContext): Out {
     return calls({ verb, row: hit.node.id, text: t.text })
   }
   /**
-   * Home: `inbox/NAME` names a draft or a report when the path names no real
+   * Home: `inbox/NAME` names a draft, a report or a note when the path names no real
    * row: the one whose name NAME starts (letters and digits, any case; an exact
    * name wins). Null when it is not such a path or nothing fits; several are
    * refused, but of several reports for one task it is the oldest.
    */
-  const inboxAt = (path: string, kinds: ReadonlyArray<'draft' | 'report'>): { ok: true; kind: 'draft' | 'report'; id: string } | { ok: false; error: string } | null => {
+  type Waits = 'draft' | 'report' | 'note'
+  const inboxAt = (path: string, kinds: ReadonlyArray<Waits>): { ok: true; kind: Waits; id: string } | { ok: false; error: string } | null => {
     const at = /^(?:~\/|\/)?inbox\/(.*?)\/*$/i.exec(path.trim())
     const want = at ? fold(at[1]) : ''
     if (!home || !want || find(path).ok) return null
     const all = [
       ...(ctx.waiting ?? []).map((r) => ({ ...r, kind: 'report' as const })),
       ...draftsOf(doc).map((d) => ({ id: d.id, name: d.draft.name, kind: 'draft' as const })),
+      ...plainNotes(doc).map((n) => ({ id: n.id, name: noteRow(n.text).title, kind: 'note' as const })),
     ].filter((l) => kinds.includes(l.kind))
     const exact = all.filter((l) => fold(l.name) === want)
     const fits = exact.length ? exact : all.filter((l) => fold(l.name).startsWith(want))
@@ -508,6 +515,7 @@ function exec(line: string, ctx: ShellContext): Out {
     if (fits.length > 1 && !fits.every((l) => l.kind === 'report' && l.name === fits[0].name)) return { ok: false, error: `which one? ${[...new Set(fits.map((l) => l.name))].join(', ')}` }
     return { ok: true, kind: fits[0].kind, id: fits[0].id }
   }
+  const isInbox = (path: string) => home && /^(?:~\/|\/)?inbox\/?$/i.test(path.trim()) && !childrenOf(doc, null).some((f) => fold(f.title) === 'inbox')
   const setDate = (verb: 'due' | 'defer'): Out => {
     const t = pathAndText(`${word} path DATE — or ${word} path - to clear`)
     if (!t.ok) return fail(t.error)
@@ -681,8 +689,8 @@ function exec(line: string, ctx: ShellContext): Out {
       return { ok: true, text: listing(doc, hit.node ? hit.node.id : null) }
     }
     case 'cd': {
-      // `cd inbox/`: the drafts, unless a real folder has that name.
-      if (home && /^(?:~\/|\/)?inbox\/?$/i.test(rest.trim()) && !childrenOf(doc, null).some((f) => fold(f.title) === 'inbox')) return calls({ verb: 'do', action: 'jump-inbox' })
+      // `cd inbox/`: what waits, unless a real folder has that name.
+      if (isInbox(rest)) return calls({ verb: 'do', action: 'jump-inbox' })
       const hit = node(rest || '/')
       if (!hit.ok) return fail(hit.error)
       const target = hit.node ? projectOf(doc, hit.node.id) ?? null : null
@@ -729,11 +737,12 @@ function exec(line: string, ctx: ShellContext): Out {
       }
       const destWord = args[args.length - 1]
       const path = args.slice(0, -1).join(' ')
-      const draft = inboxAt(path, ['draft'])
+      const draft = inboxAt(path, ['draft', 'note'])
       if (draft) {
         if (!draft.ok) return fail(draft.error)
         const to = node(destWord)
         if (!to.ok) return fail(to.error)
+        if (draft.kind === 'note') return to.node ? calls({ verb: 'file-line', note: draft.id, dest: to.node.id }) : fail('a note goes into a folder or a task')
         return calls({ verb: 'file-draft', draft: draft.id, dest: to.node ? to.node.id : null })
       }
       if (home && !destWord.includes('/') && !['.', '..'].includes(destWord)) {
@@ -771,8 +780,9 @@ function exec(line: string, ctx: ShellContext): Out {
       const recursive = args.includes('-r') || args.includes('-rf')
       const path = args.filter((a) => a !== '-r' && a !== '-rf').join(' ')
       if (!path.trim()) return fail('rm what? rm [-r] path')
-      const line = inboxAt(path, ['report', 'draft'])
-      if (line) return !line.ok ? fail(line.error) : calls(line.kind === 'draft' ? { verb: 'discard-draft', draft: line.id } : { verb: 'dismiss-report', report: line.id })
+      const line = inboxAt(path, ['report', 'draft', 'note'])
+      if (line && !line.ok) return fail(line.error)
+      if (line) return calls(line.kind === 'draft' ? { verb: 'discard-draft', draft: line.id } : line.kind === 'note' ? { verb: 'remove-note', note: line.id } : { verb: 'dismiss-report', report: line.id })
       const hit = need(path, 'something to delete')
       if (!hit.ok) return fail(hit.error)
       const inside = subtreeIds(doc, hit.node.id).length - 1
@@ -825,8 +835,10 @@ function exec(line: string, ctx: ShellContext): Out {
       return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: updateNode(doc, hit.node.id, { title }), select: hit.node.id }
     }
     case 'open': {
-      const report = inboxAt(rest, ['report'])
-      if (report) return report.ok ? calls({ verb: 'open-report', report: report.id }) : fail(report.error)
+      if (isInbox(rest)) return calls({ verb: 'do', action: 'more-notes' })
+      const line = inboxAt(rest, ['report', 'note'])
+      if (line && !line.ok) return fail(line.error)
+      if (line) return calls(line.kind === 'note' ? { verb: 'open-note', note: line.id } : { verb: 'open-report', report: line.id })
       const hit = need(rest, 'a task to open')
       if (!hit.ok) return fail(hit.error)
       const card = cardOf(doc, hit.node.id)

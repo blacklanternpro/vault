@@ -99,7 +99,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | delete-inside | `rm -r SITE REDESIGN (+4) · gone. undo` | a task with subtasks | prompt line | same |
 | delete-batch | `rm 6 rows · gone. undo` | marked rows | prompt line | — |
 | delete-clock | `rm SITE REDESIGN · clock off · gone. undo` (`rm -r SITE REDESIGN (+4) · …`, `rm 6 rows · …` the same way) | a delete that takes the running clock's task, or its folder: the time is booked to the task first and the clock stops; undo brings the task back with its time | prompt line | — |
-| note-delete | `rm note · gone. undo` | a line in `inbox/` | prompt line | `Note removed` + Undo |
+| note-delete | `rm note · gone. undo` | `x` on a note in `inbox/`, `remove` in its sheet, `rm inbox/NAME` | prompt line | `Note removed` + Undo |
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
 | nothing-to-undo | `nothing to undo.` | Ctrl+Z on an empty stack | prompt line | — |
@@ -196,7 +196,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
 | no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
 | draft-pushed | `← claude pushed a draft → inbox/ · 9 lines` | `vault_push` to an unknown place, or a paste from a chat | prompt line |
-| filed | `filed 9 rows → harbour/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
+| filed | `filed 9 rows → harbour/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made; a note, `filed 1 row → harbour/ · undo` | prompt line |
 | draft-dropped | `draft dropped. undo` | `x` / discard on a draft, `rm inbox/NAME` | prompt line |
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
 | draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
@@ -206,6 +206,10 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
 | report-line | `report · NETWORK MAP · 2h` · `report · no task · 3d` (`now`, `4m`, `2h`, `3d`; tucked, no age) | a report an agent left waits: the task it is for, or none (it named no task, or that task is gone), and how long ago | `inbox/` |
 | report-dismissed | `report dismissed. put it back` | `x` on its line, `dismiss` in its sheet, `rm inbox/NAME`. `put it back` is the way back: no row changed, so undo is not | prompt line |
+| note-line | `note · call the printer about proofs` · `note · call petra · NETWORK MAP` | a note Jake wrote before there was an `inbox/`: its first line (cut at 80 characters with `…`), and the row it was about | `inbox/`, below drafts |
+| notes-more | `+ 12 more` | more than five notes: the rest are counted | under the notes in `inbox/` |
+| note-place | `a note goes into a folder or a task` | `mv inbox/NAME /` on a note | prompt line |
+| trail-note | `created from a note of 09.09.26` · `added “call petra” from a note of 09.09.26` (no date: `from a note`) | a note was filed: the task's own trail, or its task's | the trail |
 | report-gone | `that report is no longer waiting.` | it was applied or dismissed in another tab while its sheet stood open here (the sheet closes), or just before the press | prompt line |
 
 ### 3.5 Sync: the local bridge (Phase 1) and the Wire (Phase 3) — data: plain, no jokes
@@ -347,7 +351,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox`; while anything waits, `Go to the inbox, 3 waiting` (every line: changes for a yes, reports and drafts; and a small dot on the icon, drawn and hidden from screen readers) | same |
+| spine: inbox | `Go to the inbox`; while anything waits, `Go to the inbox, 3 waiting` (every line: changes for a yes, reports, drafts and notes; and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
@@ -404,6 +408,8 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
 | a change in inbox/ | the task (reverse video while the keys are on it), then the `ask` or `proposal` words; `y` and `n` on hover or focus. Tucked, its name alone and no answers: a click opens the directory on it | `Yes to NETWORK MAP due` · `No to NETWORK MAP due` · `Yes to harbour/` | directory, `inbox/` |
 | a report in inbox/ | `report · NETWORK MAP · 2h` (`report-line`; reverse video while the keys are on it), `x` on hover or focus | the line is its words; the `x` is `Dismiss the report for NETWORK MAP` · `Dismiss the report with no task` | directory, `inbox/` |
+| a note in inbox/ | `note-line` (reverse video while the keys are on it), `x` on hover or focus; after five, `notes-more` | the line is its words; the `x` is `Remove the note call petra` | directory, `inbox/` |
+| a note's sheet | `note · 09.09.26`, the note in full, `file`, `remove` | `Note` | sheet |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |

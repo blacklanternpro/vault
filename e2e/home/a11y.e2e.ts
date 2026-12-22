@@ -46,6 +46,15 @@ const report = (nth: number) => async (page: Page) => {
 const SCREENS: Screen[] = [
   { name: 'a waiting report on its task', open: report(0) },
   { name: 'a waiting report with no task', open: report(1) },
+  {
+    name: 'a note read in full, more of them behind it',
+    doc: () => ({ ...sample(), notes: Array.from({ length: 7 }, (_, i) => ({ id: `n${i}`, date: '', text: `call petra ${i}\nabout the kiln`, node: 14 })) }),
+    open: async (page) => {
+      await page.keyboard.press('i')
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-sheet', 'note')
+    },
+  },
   { name: 'board open, directory tucked', open: async () => {} },
   {
     name: 'directory open, board tucked',

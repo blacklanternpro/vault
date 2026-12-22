@@ -1,5 +1,6 @@
 import { byId, cardOf } from '../model/doc'
 import { isDraft, readDraft } from '../model/draft'
+import { noteRow, plainNotes } from '../model/note'
 import type { Doc, Node, Note } from '../model/types'
 import { asksOf, FIELD_WORD, proposalsOf, type Ask, type Proposal } from '../model/verbs'
 
@@ -21,6 +22,10 @@ export type InboxLine =
   | { kind: 'proposal'; id: string; proposal: Proposal }
   | { kind: 'report'; id: string; report: Report; task: Node | undefined }
   | { kind: 'draft'; id: string; note: Note }
+  | { kind: 'note'; id: string; note: Note; about: Node | undefined }
+
+/** How many notes show until the rest are asked for (`+ 12 more`): old ones must not flood the directory. */
+export const NOTES_SHOWN = 5
 
 const REPORT = 'report:'
 
@@ -53,19 +58,27 @@ export function taskOf(doc: Doc, r: Report): Node | undefined {
   return node && node.parent !== null ? (cardOf(doc, node.id) ?? node) : undefined
 }
 
-/** The lines of inbox/, top down: what waits for a yes, then reports (a line each), then drafts (which show what they hold). */
+/** The lines of inbox/, top down: what waits for a yes, then reports (a line each), drafts (which show what they hold), then the notes Jake wrote, every one. */
 export function inboxLines(doc: Doc, reports: readonly Report[]): InboxLine[] {
   return [
     ...asksOf(doc).map((ask): InboxLine => ({ kind: 'ask', id: ask.id, ask })),
     ...proposalsOf(doc).map((proposal): InboxLine => ({ kind: 'proposal', id: proposal.id, proposal })),
     ...reports.map((report): InboxLine => ({ kind: 'report', id: report.key, report, task: taskOf(doc, report) })),
     ...doc.notes.filter(isDraft).map((note): InboxLine => ({ kind: 'draft', id: note.id, note })),
+    ...plainNotes(doc).map((note): InboxLine => ({ kind: 'note', id: note.id, note, about: byId(doc, note.node ?? null) })),
   ]
+}
+
+/** The lines the directory draws: the first notes, unless all of them are asked for. They are last, so what is hidden is the end. */
+export function shownLines(lines: readonly InboxLine[], allNotes: boolean): readonly InboxLine[] {
+  const first = lines.findIndex((l) => l.kind === 'note')
+  return allNotes || first < 0 ? lines : lines.slice(0, first + NOTES_SHOWN)
 }
 
 /** What the prompt line calls it: `inbox/NAME`, `take NAME`. VOICE `report-line`, `ask`. */
 export function lineName(line: InboxLine): string {
   if (line.kind === 'draft') return readDraft(line.note.text).name
+  if (line.kind === 'note') return noteRow(line.note.text).title
   if (line.kind === 'ask') return `${line.ask.title.trim() || '_'} ${FIELD_WORD[line.ask.field]}`
   if (line.kind === 'proposal') return `${line.proposal.folder}/`
   return line.task ? line.task.title.trim() || '_' : 'no task'

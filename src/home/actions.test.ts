@@ -1197,6 +1197,47 @@ describe('paste a tree, inbox drafts, copy as tree', () => {
   })
 })
 
+describe('a note in inbox/', () => {
+  const notes = [
+    { id: 'n1', date: '09.09.26', text: 'call petra\nabout the kiln', node: 8 },
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, date: '', text: `old ${i}` })),
+  ]
+  const doc = sanitizeDoc({ ...seedDoc(), notes })
+  const on = (draft: string, more: Partial<Ui> = {}) => ctx(doc, { face: 'tree', zone: 'tree', draft, marks: [8], ...more })
+  it('its keys: Enter reads it, m files it, x removes it, + shows the rest', () => {
+    expect(['Enter', 'm', 'x', '+'].map((k) => actionForKey(key(k), on('n1'))?.id)).toEqual(['open-note', 'file-line', 'remove-note', 'more-notes'])
+    expect(actionForKey(key('+'), on('n1', { notes: true }))).toBeUndefined()
+    for (const id of ['open-note', 'file-line', 'remove-note', 'more-notes']) expect(menuFor(on('n1'), 8).map((a) => a.id)).not.toContain(id)
+  })
+  it('open-note: the sheet, the keys on its line; a hidden one shows them all', () => {
+    expect(perform('open-note', on('n1')).ui).toEqual([{ type: 'draft', id: 'n1' }, { type: 'sheet', sheet: { kind: 'note', note: 'n1' } }])
+    expect(perform('open-note', on('n1'), { text: 'm5' }).ui![0]).toEqual({ type: 'notes' })
+  })
+  it('more-notes: the keys go to the first that was hidden', () => {
+    expect(perform('more-notes', on('n1')).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'notes' }, { type: 'draft', id: 'm4' }])
+  })
+  it('file-line: the picker; then a task, or a subtask, that is Jake’s and says on the trail where it came from', () => {
+    expect(perform('file-line', on('n1')).ui).toEqual([{ type: 'sheet', sheet: null }, { type: 'filing', id: 'n1' }])
+    const task = perform('file-line', on('n1'), { parent: 9 })
+    expect(task.say).toEqual({ text: 'filed 1 row → brand/ · undo', code: 0 })
+    const made = task.doc!.nodes.find((n) => n.title === 'call petra')!
+    expect(made).toMatchObject({ parent: 9, body: 'about the kiln', touched: NOW })
+    expect(made.by).toBeUndefined()
+    expect(lastEvent(task.doc!)).toMatchObject({ kind: 'created', node: made.id, text: 'created from a note of 09.09.26' })
+    expect(task.ui).toContainEqual({ type: 'cursor', id: made.id })
+    const sub = perform('file-line', on('m0'), { parent: 8 })
+    expect(lastEvent(sub.doc!)).toMatchObject({ node: 8, text: 'added “old 0” from a note' })
+    expect(sub.doc!.notes.map((n) => n.id)).not.toContain('m0')
+  })
+  it('remove-note: gone, the sheet closed, the keys on the next line; a note that is gone changes nothing', () => {
+    const out = perform('remove-note', on('n1'))
+    expect(out.say).toEqual({ text: 'rm note · gone. undo', code: 0 })
+    expect(out.ui).toEqual([{ type: 'sheet', sheet: null }, { type: 'draft', id: 'm0' }])
+    expect(out.doc!.notes).toHaveLength(6)
+    for (const id of ['open-note', 'file-line', 'remove-note']) expect(perform(id, on('n1'), { text: 'gone', parent: 9 })).toEqual({})
+  })
+})
+
 describe('the session clock', () => {
   const clocked = (clock: Session | null, ui: Partial<Ui> = {}): Ctx => ({ ...ctx(seedDoc(), ui), clock })
   it('none running: starts on the row’s card, and the board does not change', () => {

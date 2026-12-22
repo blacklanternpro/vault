@@ -36,6 +36,7 @@ import {
   type RowEdit,
 } from '../model/doc'
 import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
+import { fileNote, plainNotes } from '../model/note'
 import { nestOrder } from '../model/nest'
 import { applyPlan, type PlanRow } from '../model/report'
 import { bookSession, type Session } from '../model/session'
@@ -47,7 +48,7 @@ import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../m
 import { leftOffByClaude } from '../model/verbs'
 import { dueDate } from '../session/time'
 import type { BridgeStatus } from '../session/useBridge'
-import { inboxLines, nextLine, taskOf, type Report } from './inbox'
+import { inboxLines, nextLine, shownLines, taskOf, type Report } from './inbox'
 import { keyName, matches, type KeyLike } from './keys'
 import type { Edit, Say, Ui, UiEvent } from './state'
 import { answer, onWaiting } from './waiting'
@@ -1129,6 +1130,66 @@ function discardDraft(ctx: Ctx, t: Target): Outcome {
   return { doc: removeNote(ctx.doc, note.id), say: ok('draft dropped. undo'), ...(keys.length && { ui: keys }) }
 }
 
+/** The plain note an inbox action is about: `t.text`, else the one the keys are on; undefined when it is gone. */
+const plainNote = (ctx: Ctx, t: Target) => {
+  const id = t.text ?? ctx.ui.draft
+  return id == null ? undefined : plainNotes(ctx.doc).find((n) => n.id === id)
+}
+
+/** The lines of inbox/ kept behind `+ 12 more`. */
+const hiddenLines = (ctx: Ctx) => {
+  const lines = linesNow(ctx)
+  return lines.slice(shownLines(lines, ctx.ui.notes).length)
+}
+
+/** The note in full on the sheet, and the keys on its line (shown, if it was not). */
+function openNote(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  const hidden = hiddenLines(ctx).some((l) => l.id === note.id)
+  return { ui: [...(hidden ? [{ type: 'notes' } as const] : []), { type: 'draft', id: note.id }, { type: 'sheet', sheet: { kind: 'note', note: note.id } }] }
+}
+
+/**
+ * Without a place it opens the filing picker on the note; with one, the note
+ * is a row there, one undo step: a task in a folder, a subtask in a task. Its
+ * first line is the name, the rest the description. VOICE `filed`, `trail-note`.
+ */
+function fileLine(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  if (t.parent == null) return { ui: [{ type: 'sheet', sheet: null }, { type: 'filing', id: note.id }] }
+  const filed = fileNote(ctx.doc, note.id, t.parent)
+  if (filed.id === null) return NOTHING
+  const id = filed.id
+  const card = cardIdOf(filed.doc, id)
+  const from = note.date ? `from a note of ${note.date}` : 'from a note'
+  const edit: RowEdit = { id, touch: card === id ? [id] : [id, card], event: { kind: 'created', text: card === id ? `created ${from}` : `added ${quoted(byId(filed.doc, id)!.title)} ${from}`, node: card } }
+  return {
+    doc: editRows(filed.doc, [edit], ctx.now),
+    say: ok(`filed ${rowsWord(1)} → ${dest(ctx.doc, t.parent)} · undo`),
+    ui: [
+      { type: 'filing', id: null },
+      { type: 'sheet', sheet: null },
+      { type: 'cursor', id },
+    ],
+  }
+}
+
+/** The note goes, one undo step; the keys, if they were on it, go to the next line. VOICE `note-delete`. */
+function dropNote(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: nextLine(linesNow(ctx), note.id) }] : []
+  return { doc: removeNote(ctx.doc, note.id), say: ok('rm note · gone. undo'), ui: [{ type: 'sheet', sheet: null }, ...keys] }
+}
+
+/** The notes behind `+ 12 more` show, and the keys go to the first of them (with none hidden, to the first line). */
+function moreNotes(ctx: Ctx): Outcome {
+  const first = hiddenLines(ctx)[0] ?? linesNow(ctx)[0]
+  return { ui: [{ type: 'face', face: 'tree' }, { type: 'notes' }, { type: 'draft', id: first?.id ?? null }] }
+}
+
 /** VOICE `report-gone`. */
 export const REPORT_GONE = 'that report is no longer waiting.'
 
@@ -1456,6 +1517,8 @@ const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.u
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 /** The keys are on a draft that is still there. */
 const onDraft: When = (ctx) => draftNote(ctx, {}) !== undefined
+/** The keys are on a note that is still there. */
+const onNote: When = (ctx) => plainNote(ctx, {}) !== undefined
 /** The keys are on a report that is still waiting. */
 const onReport: When = (ctx) => ctx.ui.draft != null && waitingReport(ctx, ctx.ui.draft) !== undefined
 const toLane =
@@ -1580,6 +1643,10 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
   { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
   { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  { id: 'open-note', keys: ['Enter'], focus: 'inbox', label: 'open', when: onNote, run: openNote },
+  { id: 'file-line', keys: ['m'], focus: 'inbox', label: 'file', when: onNote, run: fileLine },
+  { id: 'remove-note', keys: ['x'], focus: 'inbox', label: 'remove', when: onNote, run: dropNote },
+  { id: 'more-notes', keys: ['+'], focus: 'inbox', label: 'show every note', when: (ctx) => hiddenLines(ctx).length > 0, run: moreNotes },
   { id: 'take', keys: ['y'], focus: 'inbox', label: 'yes', when: onWaiting, run: answer(true) },
   { id: 'drop', keys: ['n'], focus: 'inbox', label: 'no', when: onWaiting, run: answer(false) },
   { id: 'open-report', keys: ['Enter'], focus: 'inbox', label: 'open', when: onReport, run: openReport },
@@ -1604,11 +1671,11 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids up to P3 the home has not built: filing a captured line (P3, the Wire). */
-export const LATER: readonly string[] = ['file-line']
+/** Table ids up to P3 the home has not built: none. */
+export const LATER: readonly string[] = []
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report', 'open-note', 'file-line', 'remove-note', 'more-notes'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

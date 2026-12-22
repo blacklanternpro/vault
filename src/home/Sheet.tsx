@@ -38,6 +38,7 @@ const SHEET_NAME: Record<Kind, string> = {
   time: 'Time by folder',
   review: 'Weekly review',
   report: 'Report',
+  note: 'Note',
 }
 
 /** The settings list, in this order. */
@@ -411,6 +412,26 @@ function ReportView({ view }: { view: SheetView }) {
   )
 }
 
+/** A note in full, to read or copy, with what can be done with it. */
+function NoteView({ view }: { view: SheetView }) {
+  const { doc, run } = useVault()
+  const note = view.kind === 'note' ? doc.notes.find((n) => n.id === view.note) : undefined
+  if (!note) return null
+  return (
+    <SheetFrame kind="note" name={SHEET_NAME.note} title={note.date ? `note \u00b7 ${note.date}` : 'note'}>
+      <pre className="sh-words" data-testid="note-words">
+        {note.text}
+      </pre>
+      <button type="button" className="sh-apply" data-row="1" onClick={() => run('file-line', { text: note.id })}>
+        file
+      </button>
+      <button type="button" className="sh-apply" data-row="1" onClick={() => run('remove-note', { text: note.id })}>
+        remove
+      </button>
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
@@ -420,6 +441,7 @@ export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>>
   time: Time,
   review: Review,
   report: ReportView,
+  note: NoteView,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

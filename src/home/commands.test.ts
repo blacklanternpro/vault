@@ -336,6 +336,15 @@ describe('paste, drafts and export --tree on the prompt line', () => {
     expect(filed.say!.text).toBe('filed 2 rows → brand/ · undo')
     expect(call('rm inbox/site', ctx(d.doc))).toEqual(perform('discard-draft', ctx(d.doc), { text: d.id }))
   })
+  it('a note by its first words: open, mv and rm do as its keys do; open inbox/ shows them all', () => {
+    const c = ctx({ ...d.doc, notes: [...d.doc.notes, { id: 'n1', date: '', text: 'call petra\nabout the kiln' }] })
+    expect(call('open inbox/call', c)).toEqual(perform('open-note', c, { text: 'n1' }))
+    expect(call('mv inbox/call brand/', c)).toEqual(perform('file-line', c, { text: 'n1', parent: 9 }))
+    expect(call('mv "inbox/call petra" homepage/nav', c)).toEqual(perform('file-line', c, { text: 'n1', parent: 8 }))
+    expect(call('rm inbox/call', c)).toEqual(perform('remove-note', c, { text: 'n1' }))
+    expect(call('open inbox/', c)).toEqual(perform('more-notes', c))
+    expect(runShell('mv inbox/call /', { doc: c.doc, cwd: null, now: NOW, home: true })).toMatchObject({ ok: false, text: 'a note goes into a folder or a task' })
+  })
   it('export --tree copies the row as a tree; with no path, the working folder, or the whole board at ~', () => {
     expect(call('export --tree brand', ctx()).copy).toBe(treeText(seedDoc(), 9))
     expect(call('export --tree', ctx(seedDoc(), 12)).copy).toBe(treeText(seedDoc(), 12))
