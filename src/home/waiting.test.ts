@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { byId, updateNode } from '../model/doc'
-import { addDraft, parseTree } from '../model/draft'
+import { addDraft, isDraft, parseTree } from '../model/draft'
 import { readLine } from '../model/prompt'
 import { seedDoc } from '../model/seed'
 import { runShell } from '../model/shell'
@@ -50,7 +50,7 @@ describe('what waits in inbox/', () => {
     const no = perform('drop', ctx(doc(), { draft: BRAND }))
     expect(no.doc!.nodes).toEqual(doc().nodes)
     expect(no.say!.text).toBe('dropped. undo')
-    expect(no.ui).toEqual([{ type: 'draft', id: no.doc!.notes.at(-1)!.id }])
+    expect(no.ui).toEqual([{ type: 'draft', id: no.doc!.notes.find(isDraft)!.id }])
     expect(perform('take', ctx(doc()), { text: BRAND }).say!.text).toBe('took it: brand/ · 2 rows · undo')
   })
 

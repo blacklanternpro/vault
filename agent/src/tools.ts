@@ -43,7 +43,7 @@ export type ToolResult<T> = { text: string; data: T }
 
 export type TaskRow = Pick<CardText, 'id' | 'title' | 'project' | 'projectId' | 'status' | 'urgent' | 'tonight' | 'loose' | 'due' | 'next' | 'progress'>
 
-export type ReportOutcome = Pick<Reported, 'ticked' | 'added' | 'skipped' | 'waiting'> & {
+export type ReportOutcome = Pick<Reported, 'ticked' | 'added' | 'skipped' | 'waiting' | 'refused'> & {
   task: { id: number; title: string }
   /** The left-off line the report gave; `waiting` says when it needs the person's yes. */
   leftOff: string | null
@@ -51,8 +51,8 @@ export type ReportOutcome = Pick<Reported, 'ticked' | 'added' | 'skipped' | 'wai
   inboxIndex: number
 }
 
-/** What a single-field tool did: written, already so, or (`waiting`) asked for in the person's inbox. */
-type Field = { waiting: Waiting[] }
+/** What a single-field tool did: written, already so, asked for in the person's inbox (`waiting`), or turned down by them before (`refused`). */
+type Field = { waiting: Waiting[]; refused: Waiting[] }
 
 /** The most links a row keeps (src/model/doc.ts). */
 const MAX_LINKS = 20
@@ -253,10 +253,13 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
       const task = resolveTask(doc, ref)
       const out = writeOne(doc, task.id, field, value, clock(), 'agent')
       const [ask] = out.waiting
-      const text = ask
+      const [no] = out.refused
+      const text = no
+        ? `${label(task)} was not changed: the person has turned ${no.to ? `"${clip(no.to, 120)}"` : 'clearing it'} down before, so it is not asked again. Leave it.`
+        : ask
         ? `${label(task)} was not changed: ${ask.from ? `it says "${clip(ask.from, 120)}"` : 'it is empty'}, and that is the person's. ${ask.to ? `"${clip(ask.to, 120)}"` : 'Clearing it'} waits in their inbox for a yes. Nothing more to do.`
         : said(task, out.how)
-      return { doc: out.doc, result: { text, data: { ...data(task), waiting: out.waiting } } }
+      return { doc: out.doc, result: { text, data: { ...data(task), waiting: out.waiting, refused: out.refused } } }
     })
     return result
   }
@@ -326,19 +329,19 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     const { result } = store.update((doc) => {
       const task = resolveTask(doc, args.id)
       const out = applyReport(doc, task.id, { done: parsed.done, todo: parsed.todo, leftOff: parsed.leftOff }, at, 'agent')
-      const { ticked, added, waiting } = out
+      const { ticked, added, waiting, refused } = out
       const skipped = [...out.skipped, ...parsed.ignored.map((line) => ({ line, reason: 'not a `- [ ]`, `- [x]` or `Left off:` line' }))]
-      const left = out.leftOff === 'waits' ? ', left off waits for a yes' : parsed.leftOff ? ', left off noted' : ''
+      const left = out.leftOff === 'waits' ? ', left off waits for a yes' : out.leftOff === 'refused' ? ', left off turned down before' : parsed.leftOff ? ', left off noted' : ''
       let next = note(out.doc, 'report', `report: ticked ${ticked.length}, added ${added.length}${left}`, task.id, at)
       next = touch(next, task.id, at)
       const progress = progressOf(next, task.id)
-      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, waiting, leftOff: parsed.leftOff ?? null, progress, inboxIndex: -1 }
+      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, waiting, refused, leftOff: parsed.leftOff ?? null, progress, inboxIndex: -1 }
       return { doc: next, result: outcome }
     })
     const inbox = store.appendInbox({ text, taskId: result.task.id, at })
     result.inboxIndex = inbox.index
     const lines = [
-      `Report applied to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.waiting.length ? ', left off waits for a yes' : result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done. Delivered to the VAULT inbox (#${inbox.index}).`,
+      `Report applied to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.waiting.length ? ', left off waits for a yes' : result.refused.length ? ', left off turned down before' : result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done. Delivered to the VAULT inbox (#${inbox.index}).`,
     ]
     for (const t of result.ticked) lines.push(`  ticked:  ${t.title} (#${t.id})`)
     for (const a of result.added) lines.push(`  added:   ${a.title} (#${a.id})${a.done ? ' [done]' : ''}`)

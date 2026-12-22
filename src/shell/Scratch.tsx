@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react'
 import { byId } from '../model/doc'
-import { isWaitingNote } from '../model/verbs'
+import { isOwnNote } from '../model/verbs'
 import type { Doc } from '../model/types'
 import { Plus } from './Glyph'
 
@@ -28,8 +28,8 @@ type Drag = { id: string; from: number; startY: number; live: boolean; height: n
  * Drag a note to reorder it, or drop it on a card or a directory row to hitch it there.
  */
 export function Scratch({ doc, focusNote, onFocused, onAdd, onEdit, onRemove, onReorder, onHitch }: ScratchProps) {
-  // What Claude asks for waits at the home, for a yes or a no; it is no note of his.
-  const notes = doc.notes.filter((n) => !isWaitingNote(n))
+  // What Claude asks for (it waits at the home) and what the board remembers about it are no notes of his.
+  const notes = doc.notes.filter((n) => !isOwnNote(n))
   const dragRef = useRef<Drag | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   /** What each note said when it was entered, so leaving it empty can tell "cleared" from "never written". */

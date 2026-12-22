@@ -1,4 +1,5 @@
 import { byId, cardOf, childrenOf, daysUntil, highId, isCard, isIsoDate, kindOf, linesOf, progressOf, projectOf, projectsOf, sanitizeDoc, subtreeIds, tapeDate, tonightOf, trailOf } from './doc.js'
+import { isMemory, markOf, prune, recalls, remember, TREE } from './memory.js'
 import { findBest, nameKey, pairUp, sameName, type Found } from './match.js'
 import { isLane, LANE_LABEL, LANES, MAX_PROMPT, type Doc, type EventKind, type Lane, type Node, type Note, type Status } from './types.js'
 
@@ -12,7 +13,10 @@ import { isLane, LANE_LABEL, LANES, MAX_PROMPT, type Doc, type EventKind, type L
  * back when nothing changed (so nothing is written).
  *
  *   - "Jake's" is a row without Claude's mark (`by`). His filled fields are
- *     not touched (`mayFill`); the app takes the mark off a row he edits.
+ *     not touched (`mayFill`); the app takes the mark off a row he edits. A
+ *     value Claude put there that still says the same is Claude's to change.
+ *   - A no is remembered (memory.ts): the same value for the same field, or the
+ *     same proposed tree, is not asked about again.
  *   - What waits is a note, so the save file has no new field and the merge
  *     carries it: an **ask** (`ask-…`, hitched to its row, `field: value`) or a
  *     **proposal** (`push-…`, a whole tree nobody asked for, as JSON).
@@ -53,8 +57,8 @@ export type PushTree = { folder: string; tasks: PushTask[]; agreed: boolean }
 export type Landed = { id: number; title: string; created: boolean; fields: string[]; subtasks: { added: number; ticked: number } }
 /** A change that waits for Jake's yes. `id`: the row it is about. */
 export type Waiting = { id: number; field: AskField; from: string; to: string }
-/** `text`: the one line Claude answers with. `proposal`: the inbox id of a tree that waits whole. */
-export type Receipt = { text: string; landed: Landed[]; waiting: Waiting[]; proposal: string | null }
+/** `text`: the one line Claude answers with. `refused`: what Jake turned down before, so it was neither written nor asked. `proposal`: the inbox id of a tree that waits whole. */
+export type Receipt = { text: string; landed: Landed[]; waiting: Waiting[]; refused: Waiting[]; proposal: string | null }
 
 /** An ask as inbox/ shows it. `from` is what the row says now; `id` names it to `answerAsk`. */
 export type Ask = { id: string; node: number; title: string; field: AskField; from: string; to: string }
@@ -165,11 +169,12 @@ function open(doc: Doc, at: number, signer: string): Open {
   return { doc: copy, was: doc, at, signer, changed: false }
 }
 
-/** The board as it is now, or the very one it came from when nothing changed. Asks whose row has gone go with it. */
+/** The board as it is now, or the very one it came from when nothing changed. Asks and memories whose row has gone go with it. */
 function close(b: Open): Doc {
   if (!b.changed) return b.was
   const live = new Set(b.doc.nodes.map((n) => n.id))
-  return sanitizeDoc({ ...b.doc, notes: b.doc.notes.filter((n) => !isAsk(n) || (n.node != null && live.has(n.node))) })
+  const notes = b.doc.notes.filter((n) => !isAsk(n) || (n.node != null && live.has(n.node)))
+  return sanitizeDoc({ ...b.doc, notes: prune(notes, (id) => live.has(id)) })
 }
 
 function log(b: Open, kind: EventKind, text: string, node: number): void {
@@ -206,15 +211,28 @@ const isFinished = (status: Status): boolean => status === 'done' || status === 
 
 /**
  * May Claude write this field itself? Yes on a row it wrote that Jake has not
- * touched, and yes where the field is empty. A lane (`status`) is not a field
- * Jake filled, so it may move, except back out of done or dusted.
+ * touched; yes where the field is empty; and, given the board, yes where it
+ * still says exactly what Claude last put there. A lane (`status`) is not a
+ * field Jake filled, so it may move, except back out of done or dusted.
  */
-export function mayFill(node: Node, field: AskField): boolean {
+export function mayFill(node: Node, field: AskField, doc?: Doc): boolean {
   if (field === 'status') return !isFinished(node.status)
-  return node.by === 'claude' || !node[field]?.trim()
+  const now = node[field]?.trim()
+  return node.by === 'claude' || !now || (doc !== undefined && recalls(doc.notes, 'wrote', { row: node.id }, field, markOf(now)))
 }
 
-type Done = 'same' | 'done' | 'waits'
+/** `refused`: Jake has said no to this very value here. */
+type Done = 'same' | 'done' | 'waits' | 'refused'
+
+/** Notes for the board's own use changed; nothing Jake sees did. */
+function setNotes(b: Open, notes: Note[]): void {
+  if (notes === b.doc.notes) return
+  b.doc.notes = notes
+  b.changed = true
+}
+
+/** Claude put this in the field (or, with '', nothing of Claude's is there any more). */
+const own = (b: Open, row: number, field: TextField, value: string) => setNotes(b, remember(b.doc.notes, 'wrote', { row }, field, value.trim() ? [markOf(value.trim())] : []))
 
 /** Each field as Jake reads it. VOICE `field-words`. */
 export const FIELD_WORD: Record<AskField, string> = { due: 'due', start: 'start', next: 'next', body: 'description', prompt: 'prompt', leftOff: 'left off', status: 'reopening' }
@@ -249,13 +267,22 @@ function offer(b: Open, node: Node, field: AskField, value: string): Done {
     dropAsk(b, node.id, field)
     return 'same'
   }
-  if (!mayFill(node, field) && !(field === 'status' && isFinished(value as Lane))) {
+  const free = mayFill(node, field, b.doc) || (field === 'status' && isFinished(value as Lane))
+  // A lane he would not have reopened may still be set once he has reopened it himself.
+  if ((field !== 'status' || !free) && recalls(b.doc.notes, 'no', { row: node.id }, field, markOf(value.trim()))) {
+    dropAsk(b, node.id, field)
+    return 'refused'
+  }
+  if (!free) {
     putAsk(b, node.id, field, value)
     return 'waits'
   }
   dropAsk(b, node.id, field)
   if (field === 'status') writeLane(b, node, value as Lane)
-  else writeField(b, node, field, value)
+  else {
+    writeField(b, node, field, value)
+    own(b, node.id, field, value)
+  }
   return 'done'
 }
 
@@ -268,9 +295,14 @@ export function isAsk(note: Note): boolean {
   return note.id.startsWith(ASK)
 }
 
-/** A note that waits for Jake's yes: an ask or a proposal, never one he wrote. The app shows it in inbox/ as that and nowhere else. */
+/** A note that waits for Jake's yes: an ask or a proposal. The app shows it in inbox/ as that and nowhere else. */
 export function isWaitingNote(note: Note): boolean {
   return isAsk(note) || note.id.startsWith(PROPOSAL)
+}
+
+/** A note this module keeps for itself (what waits, what it remembers), never one Jake wrote: not to be shown among his. */
+export function isOwnNote(note: Note): boolean {
+  return isWaitingNote(note) || isMemory(note.id)
 }
 
 /** An ask note read back, or null when it is not one the board can act on. */
@@ -352,6 +384,22 @@ export function proposalsOf(doc: Doc): Proposal[] {
   })
 }
 
+/** Everything one proposed task says, as marks: its name, each value, each subtask. */
+function piecesOf(t: Task): string[] {
+  const name = nameKey(t.title)
+  const say = (...parts: string[]) => markOf([name, ...parts].join('\u0001'))
+  return [say(), ...TEXT_FIELDS.flatMap((f) => (t.fields[f] === undefined ? [] : [say(f, t.fields[f]!)])), ...(t.status ? [say('status', t.status)] : []), ...t.subtasks.map((s) => say('sub', nameKey(s.title), s.done ? 'x' : ''))]
+}
+
+/** Where the no to a tree for this folder is kept: on the folder, and by its name while there is none. */
+const aboutFolder = (doc: Doc, name: string) => ({ row: findFolder(doc, name)?.id, folder: name })
+
+/** The tasks that say anything Jake has not turned down, whole. */
+const notRefused = (doc: Doc, tree: Tree): Task[] => {
+  const about = aboutFolder(doc, tree.folder)
+  return tree.tasks.filter((t) => !piecesOf(t).every((mark) => recalls(doc.notes, 'no', about, TREE, mark)))
+}
+
 /**
  * Puts the tree in the folder's one proposal, adding to what waits there.
  * Every row it may become is given its id now, while there is one board: said
@@ -402,7 +450,7 @@ export function findFolder(doc: Doc, name: string): Node | undefined {
 }
 
 /** Files a tree. `madeAt` stamps new rows (a proposal's own time, so two devices make the same row). */
-function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Landed[]; waiting: Waiting[] } {
+function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Landed[]; waiting: Waiting[]; refused: Waiting[] } {
   let folder = findFolder(b.doc, tree.folder)
   if (!folder) {
     folder = addRow(b, { id: tree.folderId, title: tree.folder, parent: null, status: 'none', touched: madeAt })
@@ -411,6 +459,7 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
   const at = folder
   const landed: Landed[] = []
   const waiting: Waiting[] = []
+  const refused: Waiting[] = []
   const rows = pairUp(tree.tasks, childrenOf(b.doc, at.id), (t, same) => whichOf(t.status !== undefined && isFinished(t.status), same))
   for (const task of tree.tasks) {
     const was = rows.get(task)
@@ -422,7 +471,7 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
       const from = field === 'status' ? node.status : (node[field] ?? '')
       const how = offer(b, node, field, value)
       if (how === 'done') out.fields.push(field)
-      else if (how === 'waits') waiting.push({ id: node.id, field, from, to: value })
+      else if (how !== 'same') (how === 'waits' ? waiting : refused).push({ id: node.id, field, from, to: value })
     }
     if (was) {
       for (const field of TEXT_FIELDS) if (task.fields[field] !== undefined) put(field, task.fields[field])
@@ -430,6 +479,7 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
     } else {
       // A new row is written whole: one line on the trail, and a date its own.
       Object.assign(node, task.fields)
+      for (const field of TEXT_FIELDS) if (task.fields[field] !== undefined) own(b, node.id, field, task.fields[field])
       out.fields.push(...TEXT_FIELDS.filter((f) => task.fields[f] !== undefined), ...(task.status ? ['status'] : []))
       if (node.due) log(b, 'due', `due ${node.due}`, node.id)
     }
@@ -449,7 +499,7 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
       }
     }
   }
-  return { folder: at, landed, waiting }
+  return { folder: at, landed, waiting, refused }
 }
 
 /**
@@ -461,21 +511,25 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
 export function push(doc: Doc, sent: PushTree, at: number, signer: string = 'claude'): { doc: Doc; receipt: Receipt } {
   const tree = readTree(sent)
   const b = open(doc, at, signer)
-  const { folder, landed, waiting } = land(b, tree, at)
+  const { folder, landed, waiting, refused } = land(b, tree, at)
   // Only a plain yes lands it; and what the board already says needs no yes.
-  if (sent.agreed === true || !b.changed) return { doc: close(b), receipt: { text: receiptText(folder.title, landed, waiting, b), landed, waiting, proposal: null } }
+  if (sent.agreed === true || !b.changed) return { doc: close(b), receipt: { text: receiptText(folder.title, landed, waiting, refused, b), landed, waiting, refused, proposal: null } }
+  const line = (tasks: readonly Task[], ...said: string[]) => ['→ inbox/', `${folderName(tree.folder)}/`, names(tasks.map((t) => t.title.toUpperCase())), ...said].join(' · ')
+  const tasks = notRefused(doc, tree)
+  if (!tasks.length) return { doc, receipt: { text: line(tree.tasks, 'already turned down'), landed: [], waiting: [], refused: [], proposal: null } }
   const inbox = open(doc, at, signer)
-  const proposal = propose(inbox, tree)
-  const subs = tree.tasks.reduce((n, t) => n + t.subtasks.length, 0)
-  const text = ['→ inbox/', `${folderName(tree.folder)}/`, names(tree.tasks.map((t) => t.title.toUpperCase())), ...(subs ? [count(subs, 'subtask')] : []), 'waits for your yes'].join(' · ')
-  return { doc: close(inbox), receipt: { text, landed: [], waiting: [], proposal } }
+  const proposal = propose(inbox, { ...tree, tasks })
+  const subs = tasks.reduce((n, t) => n + t.subtasks.length, 0)
+  const left = tree.tasks.length - tasks.length
+  const text = line(tasks, ...(subs ? [count(subs, 'subtask')] : []), 'waits for your yes', ...(left ? [`${left} already turned down`] : []))
+  return { doc: close(inbox), receipt: { text, landed: [], waiting: [], refused: [], proposal } }
 }
 
 /**
  * Jake's answer to an ask or a proposal: yes (`keep`) or no. One new Doc, so
  * one undo step. A proposal lands as a push agreed in chat does, so a change
- * inside it to something he filled still asks on its own line. The same Doc
- * when the id names nothing that waits.
+ * inside it to something he filled still asks on its own line. A no is
+ * remembered. The same Doc when the id names nothing that waits.
  */
 export function answerAsk(doc: Doc, id: string, keep: boolean, at: number): Doc {
   const note = doc.notes.find((n) => n.id === id)
@@ -485,18 +539,36 @@ export function answerAsk(doc: Doc, id: string, keep: boolean, at: number): Doc 
   const b = open(doc, at, proposal ? 'claude' : '')
   b.doc.notes = b.doc.notes.filter((n) => n.id !== id)
   b.changed = true
-  if (keep && proposal) land(b, proposal.tree, proposal.at)
-  const node = keep && ask ? byId(b.doc, ask.node) : undefined
-  if (node && node.parent != null && ask) {
-    if (ask.field === 'status') writeLane(b, node, ask.to as Lane)
-    else writeField(b, node, ask.field, ask.to)
+  if (proposal) {
+    if (keep) land(b, proposal.tree, proposal.at)
+    else {
+      const { row, folder } = aboutFolder(b.doc, proposal.tree.folder)
+      setNotes(b, remember(b.doc.notes, 'no', row === undefined ? { folder } : { row }, TREE, proposal.tree.tasks.flatMap(piecesOf)))
+    }
   }
+  const node = ask ? byId(b.doc, ask.node) : undefined
+  if (node && node.parent != null && ask) {
+    if (!keep) setNotes(b, remember(b.doc.notes, 'no', { row: node.id }, ask.field, [markOf(ask.to.trim())]))
+    else if (ask.field === 'status') writeLane(b, node, ask.to as Lane)
+    else {
+      writeField(b, node, ask.field, ask.to)
+      // Where work stopped is Claude's to keep up to date once he has let it; a date or a step he agreed to is his decision.
+      own(b, node.id, ask.field, ask.field === 'leftOff' ? ask.to : '')
+    }
+  }
+  return close(b)
+}
+
+/** Jake applied an agent's report himself: where it stopped is still Claude's to keep up to date. */
+export function leftOffByClaude(doc: Doc, id: number): Doc {
+  const b = open(doc, 0, '')
+  own(b, id, 'leftOff', byId(doc, id)?.leftOff ?? '')
   return close(b)
 }
 
 /* ------------------------------------------------------------- one row at a time */
 
-export type Written = { doc: Doc; how: Done; waiting: Waiting[] }
+export type Written = { doc: Doc; how: Done; waiting: Waiting[]; refused: Waiting[] }
 
 /** One field of one row, under the rule; an empty value clears it. For the helper's single-field tools. */
 export function writeOne(doc: Doc, id: number, field: AskField, value: string, at: number, signer: string = 'claude'): Written {
@@ -507,7 +579,8 @@ export function writeOne(doc: Doc, id: number, field: AskField, value: string, a
   const to = field === 'status' ? value : fieldValue(field, value)
   const from = field === 'status' ? node.status : (node[field] ?? '')
   const how = offer(b, node, field, to)
-  return { doc: close(b), how, waiting: how === 'waits' ? [{ id, field, from, to }] : [] }
+  const ask: Waiting[] = [{ id, field, from, to }]
+  return { doc: close(b), how, waiting: how === 'waits' ? ask : [], refused: how === 'refused' ? ask : [] }
 }
 
 /** A run's report: subtasks finished and found, a note, where it stopped, a finished prompt. */
@@ -518,10 +591,11 @@ export type Reported = {
   added: { id: number; title: string; done: boolean }[]
   /** Lines that changed nothing, and why. */
   skipped: { line: string; reason: string }[]
-  /** `done`, `same` or `waits`, for each of the two fields given. */
+  /** What became of each of the two fields, when given. */
   leftOff?: Done
   prompt?: Done
   waiting: Waiting[]
+  refused: Waiting[]
 }
 
 const label = (n: Node) => `${n.title} (#${n.id})`
@@ -531,7 +605,7 @@ export function applyReport(doc: Doc, id: number, r: ReportIn, at: number, signe
   const b = open(doc, at, signer)
   const task = byId(b.doc, id)
   if (!task || task.parent == null) throw new VerbError(`No task #${id}`)
-  const out: Omit<Reported, 'doc'> = { ticked: [], added: [], skipped: [], waiting: [] }
+  const out: Omit<Reported, 'doc'> = { ticked: [], added: [], skipped: [], waiting: [], refused: [] }
   const lines = () => linesOf(b.doc, id).map((l) => l.node)
   const find = (line: string, rows: readonly Node[]) => findBest(line, rows, (n) => n.title)
   const add = (raw: string, done: boolean) => {
@@ -572,6 +646,7 @@ export function applyReport(doc: Doc, id: number, r: ReportIn, at: number, signe
     const from = task[field] ?? ''
     out[field] = offer(b, task, field, to)
     if (out[field] === 'waits') out.waiting.push({ id, field, from, to })
+    if (out[field] === 'refused') out.refused.push({ id, field, from, to })
   }
   const note = within(oneLine(r.note ?? ''), LIMITS.line, 'The note')
   if (note && !b.doc.events.some((e) => e.node === id && e.text === `${signer}: ${note}`)) {
@@ -605,8 +680,8 @@ export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: s
   const out = applyReport(doc, node.id, r, at, signer)
   const fields = (['leftOff', 'prompt'] as const).filter((f) => out[f] === 'done')
   const landed: Landed = { id: node.id, title: node.title, created: false, fields, subtasks: { added: out.added.length, ticked: out.ticked.length } }
-  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, { doc: out.doc, was: doc, at }, out.doc === doc ? undefined : 'noted')
-  return { doc: out.doc, receipt: { text, landed: [landed], waiting: out.waiting, proposal: null } }
+  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, out.refused, { doc: out.doc, was: doc, at }, out.doc === doc ? undefined : 'noted')
+  return { doc: out.doc, receipt: { text, landed: [landed], waiting: out.waiting, refused: out.refused, proposal: null } }
 }
 
 /* ------------------------------------------------------------------ receipts */
@@ -629,8 +704,8 @@ function dayWord(due: string, at: number): string {
 
 const listed = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`)
 
-/** `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes`: what changed, then what waits. */
-function receiptText(folder: string, landed: readonly Landed[], waiting: readonly Waiting[], b: Pick<Open, 'doc' | 'was' | 'at'>, quiet = 'nothing new'): string {
+/** `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes`: what changed, then what waits, then what he said no to before. */
+function receiptText(folder: string, landed: readonly Landed[], waiting: readonly Waiting[], refused: readonly Waiting[], b: Pick<Open, 'doc' | 'was' | 'at'>, quiet = 'nothing new'): string {
   const parts: string[] = []
   const added = landed.reduce((n, t) => n + t.subtasks.added, 0)
   const ticked = landed.reduce((n, t) => n + t.subtasks.ticked, 0)
@@ -645,12 +720,13 @@ function receiptText(folder: string, landed: readonly Landed[], waiting: readonl
   const moved = has('status')
   if (moved.length) parts.push(landed.length > 1 ? `${moved.length} moved` : LANE_LABEL[byId(b.doc, moved[0].id)!.status as Lane].toLowerCase())
   if (!fresh) for (const field of TEXT_FIELDS) if (field !== 'due' && has(field).length) parts.push(`${FIELD_WORD[field]} set`)
-  if (!parts.length && !fresh && !waiting.length) parts.push(quiet)
+  if (!parts.length && !fresh && !waiting.length && !refused.length) parts.push(quiet)
   if (waiting.length) {
     const words = [...new Set(waiting.map((w) => FIELD_WORD[w.field]))]
     const one = new Set(waiting.map((w) => w.id)).size === 1
     parts.push(one ? `${listed(words)} ${words.length === 1 ? 'waits' : 'wait'} for your yes` : `${count(waiting.length, 'change')} wait for your yes`)
   }
+  if (refused.length) parts.push(`${listed([...new Set(refused.map((w) => FIELD_WORD[w.field]))])} already turned down`)
   // Work that lands on something finished says so: it is not where Jake is looking.
   const put = landed.map((t) => {
     const lane = byId(b.was, t.id)?.status

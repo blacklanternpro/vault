@@ -44,6 +44,7 @@ import { monthOf } from '../model/timesheet'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
+import { leftOffByClaude } from '../model/verbs'
 import { dueDate } from '../shell/time'
 import type { BridgeStatus } from '../shell/useBridge'
 import { inboxLines, nextLine, taskOf, type Report } from './inbox'
@@ -998,7 +999,9 @@ function report(ctx: Ctx, t: Target): Outcome {
   if (t.report !== undefined && !waiting) return { ...refuse(REPORT_GONE), ui: [{ type: 'sheet', sheet: null }] }
   const applied = applyPlan(ctx.doc, card.id, t.rows, ctx.now)
   if (applied.doc === ctx.doc) return refuse(applied.summary || 'report: nothing to apply')
-  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
+  // The left-off note is the agent's words: the next session may replace it (src/model/verbs.ts).
+  const doc = mine(applied.doc, card.id, ctx.now)
+  return { doc: t.rows.some((r) => r.kind === 'leftOff') ? leftOffByClaude(doc, card.id) : doc, say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
 }
 
 /* ------------------------------------------------------------ yank, put */

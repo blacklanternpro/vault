@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { byId, childrenOf, claim, logEvent, removeNode, sanitizeDoc, setStatus, trailOf, updateNode } from './doc'
+import { addNode, byId, childrenOf, claim, logEvent, removeNode, sanitizeDoc, setStatus, trailOf, updateNode } from './doc'
 import { merge } from './merge'
 import type { Doc, Lane, Node } from './types'
-import { answerAsk, applyReport, asksOf, isWaitingNote, mayFill, proposalsOf, push, readCard, report, statusOf, writeOne, type AskField, type PushTask, type PushTree } from './verbs'
+import { answerAsk, applyReport, asksOf, isOwnNote, mayFill, proposalsOf, push, readCard, report, statusOf, writeOne, type AskField, type PushTask, type PushTree } from './verbs'
 
 /** 22 Dec 2026, a Tuesday, at noon. */
 const AT = new Date(2026, 11, 22, 12).getTime()
@@ -75,8 +75,6 @@ describe('push, agreed in chat', () => {
     expect(byId(doc, 5)).toMatchObject({ next: 'find the photos', due: '2026-12-25' })
     expect(byId(doc, 5)!.by).toBeUndefined()
     expect(receipt.landed[0].fields).toEqual(['due', 'next'])
-    // Filled now, so the next change to it waits.
-    expect(land(doc, { title: 'PRESS KIT', due: '2026-12-26' }).receipt.waiting).toHaveLength(1)
   })
 
   it('changes its own row, until Jake has touched it', () => {
@@ -192,7 +190,7 @@ describe('asks', () => {
     expect(due(updateNode(doc, 2, { due: '2027-01-30' }))).toBeUndefined()
     const gone = removeNode(doc, 2)
     expect(asksOf(gone)).toEqual([])
-    expect(land(gone, { title: 'PRESS KIT', next: 'x' }).doc.notes.map((n) => n.id)).toEqual(['n1'])
+    expect(land(gone, { title: 'PRESS KIT', next: 'x' }).doc.notes.map((n) => n.id)).toEqual(['n1', 'wrote-5'])
   })
 
   it('an ask note somebody edited into nonsense is not a question and does nothing', () => {
@@ -223,10 +221,10 @@ describe('push, not agreed', () => {
     const { doc, receipt } = waiting()
     expect(doc.nodes).toEqual(board().nodes)
     expect(doc.events).toEqual([])
-    expect(receipt).toEqual({ text: '→ inbox/ · harbour/ · ALT TEXT · 2 subtasks · waits for your yes', landed: [], waiting: [], proposal: 'push-harbour' })
+    expect(receipt).toEqual({ text: '→ inbox/ · harbour/ · ALT TEXT · 2 subtasks · waits for your yes', landed: [], waiting: [], refused: [], proposal: 'push-harbour' })
     expect(proposalsOf(doc)).toEqual([{ id: 'push-harbour', folder: 'harbour', tasks: [{ title: 'Alt text', fields: { due: '2026-12-25' }, status: 'rnd', subtasks: [{ title: 'home', done: false }, { title: 'crew', done: true }] }] }])
     expect(proposalsOf(sanitizeDoc(JSON.parse(JSON.stringify(doc))))).toEqual(proposalsOf(doc))
-    expect(doc.notes.filter((n) => !isWaitingNote(n)).map((n) => n.id)).toEqual(['n1'])
+    expect(doc.notes.filter((n) => !isOwnNote(n)).map((n) => n.id)).toEqual(['n1'])
     // Anything but a plain yes is a no.
     expect(push(board(), { ...tree([idea]), agreed: 'true' as unknown as boolean }, AT).doc.nodes).toEqual(board().nodes)
   })
@@ -254,7 +252,7 @@ describe('push, not agreed', () => {
     expect(byId(yes, 2)!.due).toBe('2026-12-24')
     expect(asksOf(yes)).toHaveLength(1)
     const no = answerAsk(doc, 'push-harbour', false, AT + 5)
-    expect([no.nodes, no.notes.map((n) => n.id)]).toEqual([doc.nodes, ['n1']])
+    expect([no.nodes, no.notes.map((n) => n.id)]).toEqual([doc.nodes, ['n1', 'no-1']])
   })
 
   it('yes on two devices makes each row once, whatever else either did', () => {
@@ -289,6 +287,107 @@ describe('push, not agreed', () => {
     const yes = answerAsk(odd, 'push-x', true, AT)
     expect(byId(yes, 2)).toEqual(byId(board(), 2))
     expect(yes.nodes.at(-1)).toMatchObject({ title: 'rm -r harbour', parent: 1, by: 'claude' })
+  })
+})
+
+describe('a no is remembered', () => {
+  const ask = (doc: Doc, due: string) => land(doc, { title: 'NETWORK MAP', due })
+  const said = () => answer(ask(board(), '2027-01-30').doc, 'due', false)
+
+  it('the same value for the same field is not asked again, and the receipt says so; another value is', () => {
+    const no = said()
+    const again = ask(no, '2027-01-30')
+    expect(again.doc).toBe(no)
+    expect(again.receipt).toMatchObject({ text: '→ harbour/ · NETWORK MAP · due already turned down', waiting: [], refused: [{ id: 2, field: 'due', to: '2027-01-30' }] })
+    expect(asksOf(ask(no, '2027-02-01').doc)).toHaveLength(1)
+    expect(asksOf(land(no, { title: 'NETWORK MAP', start: '2027-01-30' }).doc)).toHaveLength(1)
+    // Not even into the blank he left since.
+    expect(byId(ask(updateNode(no, 2, { due: '' }), '2027-01-30').doc, 2)!.due).toBeUndefined()
+  })
+
+  it('a lane he would not reopen is still set once he has reopened it', () => {
+    const no = answer(land(board(), { title: 'OLD SITE', status: 'active' }).doc, 'status', false)
+    expect(land(no, { title: 'OLD SITE', status: 'active' }).receipt.text).toBe('→ harbour/ · OLD SITE (done) · reopening already turned down')
+    expect(byId(land(setStatus(no, 7, 'pending'), { title: 'OLD SITE', status: 'active' }).doc, 7)!.status).toBe('active')
+  })
+
+  it('a tree turned down is not proposed again; a task in it that says something new is, whole', () => {
+    for (const folder of ['harbour', 'nowhere yet']) {
+      const idea = (subtasks: string[]): PushTree => tree([{ title: 'Alt text', subtasks }, { title: 'Favicon' }], false, folder)
+      const one = push(board(), idea(['home']), AT).doc
+      const two = push(one, idea(['crew']), AT).doc
+      const no = answerAsk(two, proposalsOf(two)[0].id, false, AT)
+      const again = push(no, idea(['crew']), AT)
+      expect([again.doc, again.receipt.text], folder).toEqual([no, `→ inbox/ · ${folder}/ · ALT TEXT, FAVICON · already turned down`])
+      const more = push(no, idea(['home', 'press']), AT)
+      expect(proposalsOf(more.doc)[0].tasks.map((t) => [t.title, t.subtasks.length])).toEqual([['Alt text', 2]])
+      expect(more.receipt.text).toBe(`→ inbox/ · ${folder}/ · ALT TEXT · 2 subtasks · waits for your yes · 1 already turned down`)
+      // Agreed in chat since: that is a yes.
+      expect(push(no, { ...idea(['home']), agreed: true }, AT).receipt.landed.every((t) => t.created)).toBe(true)
+    }
+  })
+
+  it('on any device: each one’s memory is kept, and the merge has no clash to tell', () => {
+    const base = land(board(), { title: 'NETWORK MAP', due: '2027-01-30', next: 'email petra' }).doc
+    const seen = answer(land(answer(base, 'due', false), { title: 'NETWORK MAP', due: '2027-05-05' }).doc, 'due', false)
+    const phone = answer(base, 'next', false)
+    const { doc, conflicts, theirChanges } = merge(base, seen, phone)
+    expect(conflicts).toEqual([])
+    expect(theirChanges).toBe(1)
+    for (const t of [{ due: '2027-01-30' }, { due: '2027-05-05' }, { next: 'email petra' }]) expect(land(doc, { title: 'NETWORK MAP', ...t }).doc, JSON.stringify(t)).toBe(doc)
+    // Both had some already, and both add.
+    const other = answer(ask(doc, '2027-06-06').doc, 'due', false)
+    const third = answer(ask(doc, '2027-07-07').doc, 'due', false)
+    const all = merge(doc, other, third)
+    expect(all.conflicts).toEqual([])
+    for (const due of ['2027-06-06', '2027-07-07']) expect(ask(all.doc, due).receipt.refused).toHaveLength(1)
+  })
+
+  it('goes with the row it is about, and holds no more than it should', () => {
+    let doc = said()
+    for (let d = 1; d <= 28; d++) doc = answer(ask(doc, `2028-01-${String(d).padStart(2, '0')}`).doc, 'due', false)
+    const [memory] = doc.notes.filter((n) => n.id === 'no-2')
+    expect(memory.text.length).toBeLessThan(90)
+    const gone = land(removeNode(doc, 2), { title: 'PRESS KIT', next: 'x' }).doc
+    expect(gone.notes.map((n) => n.id)).toEqual(['n1', 'wrote-5'])
+  })
+})
+
+describe('what Claude put there is Claude’s to change', () => {
+  const left = (doc: Doc, leftOff: string) => writeOne(doc, 5, 'leftOff', leftOff, AT)
+
+  it('on Jake’s row too, session after session, until he changes it', () => {
+    let doc = board()
+    for (const text of ['one', 'two', 'three']) {
+      const out = left(doc, text)
+      expect(out.how).toBe('done')
+      doc = claim(out.doc, 5)
+    }
+    const his = updateNode(doc, 5, { leftOff: 'three, but mine' })
+    expect(left(his, 'four').how).toBe('waits')
+    // Filled again by Claude after he cleared it: Claude's again.
+    expect(left(left(updateNode(his, 5, { leftOff: '' }), 'five').doc, 'six').how).toBe('done')
+    // What he typed himself is his, though Claude once sent the same.
+    expect(land(updateNode(board(), 5, { next: 'go' }), { title: 'PRESS KIT', next: 'go' }).doc.notes).toHaveLength(1)
+  })
+
+  it('on a row Claude made that he has touched elsewhere; and it survives the merge’s new ids', () => {
+    const base = board()
+    const made = push(base, tree([{ title: 'Launch', due: '2027-01-01', next: 'ring' }]), AT).doc
+    const id = made.nodes.at(-1)!.id
+    const his = claim(updateNode(made, id, { next: 'ring them twice' }), id)
+    const out = land(his, { title: 'Launch', due: '2027-02-02', next: 'write' })
+    expect([out.receipt.landed[0].fields, out.receipt.waiting.map((w) => w.field)]).toEqual([['due'], ['next']])
+    const clash = merge(base, his, addNode(base, { parent: 8, title: 'other' }).doc)
+    expect(clash.remapped.size).toBe(1)
+    expect(land(clash.doc, { title: 'Launch', due: '2027-02-02' }).receipt.waiting).toEqual([])
+  })
+
+  it('a yes makes where it stopped Claude’s again; a date he agreed to is his decision', () => {
+    const doc = land(writeOne(board(), 2, 'leftOff', 'key done', AT).doc, { title: 'NETWORK MAP', due: '2027-01-30' }).doc
+    const yes = answer(answer(doc, 'leftOff', true), 'due', true)
+    expect(writeOne(yes, 2, 'leftOff', 'legend done', AT).how).toBe('done')
+    expect(writeOne(yes, 2, 'due', '2027-03-03', AT).how).toBe('waits')
   })
 })
 
@@ -389,11 +488,14 @@ describe('whatever the board and whatever the push', () => {
         subtasks: Array.from({ length: Math.floor(r() * 5) }, () => (some(0.5) ? pick(NAMES) : { title: pick(NAMES), done: some(0.5) })),
       })),
     })
-    return { randomBoard, randomPush, some }
+    return { randomBoard, randomPush, some, pick, fields }
   }
 
+  /** What Claude last wrote, field by field, kept apart from the code under test. */
+  type Ledger = Map<string, string>
+
   /** What must hold from one board to the next one Claude made of it. */
-  function kept(before: Doc, after: Doc, agreed: boolean, at: string) {
+  function kept(before: Doc, after: Doc, agreed: boolean, at: string, claudes: Ledger) {
     expect(after.nodes.length, at).toBeGreaterThanOrEqual(before.nodes.length)
     for (const was of before.nodes) {
       const now = byId(after, was.id)!
@@ -402,38 +504,50 @@ describe('whatever the board and whatever the push', () => {
       expect([now.title, now.parent, now.loose, now.by, now.urgent], at).toEqual([was.title, was.parent, was.loose, was.by, was.urgent])
       if (was.status === 'done' || was.status === 'dusted') expect(['done', 'dusted'], at).toContain(now.status)
       if (!agreed) expect(now, at).toEqual(was)
-      for (const f of FIELDS) if (was[f] !== undefined && was.by !== 'claude') expect(now[f], `${at} ${f}`).toBe(was[f])
+      for (const f of FIELDS) if (was[f] !== undefined && was.by !== 'claude' && claudes.get(`${was.id} ${f}`) !== was[f]) expect(now[f], `${at} ${f}`).toBe(was[f])
     }
-    expect(after.notes.filter((n) => !isWaitingNote(n)), at).toEqual(before.notes.filter((n) => !isWaitingNote(n)))
+    for (const now of after.nodes) for (const f of FIELDS) if (now[f] !== byId(before, now.id)?.[f]) claudes.set(`${now.id} ${f}`, now[f] ?? '')
+    expect(after.notes.filter((n) => !isOwnNote(n)), at).toEqual(before.notes.filter((n) => !isOwnNote(n)))
     expect(after.nodes.slice(before.nodes.length).every((n) => n.by === 'claude'), at).toBe(true)
     expect(sanitizeDoc(JSON.parse(JSON.stringify(after))), at).toEqual(after)
   }
 
   it('no filled field of Jake’s changes by a byte, no row goes, and the same push again is nothing', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const { randomBoard, randomPush, some } = world(seed)
+      const { randomBoard, randomPush, some, pick, fields } = world(seed)
       let doc = randomBoard()
+      const claudes: Ledger = new Map()
       for (let step = 0; step < 4; step++) {
         const at = `seed ${seed} step ${step}`
         const sent = randomPush()
         const { doc: next, receipt } = push(doc, sent, AT + step)
-        kept(doc, next, sent.agreed, at)
+        kept(doc, next, sent.agreed, at, claudes)
         const again = push(next, sent, AT + step + 100)
         expect(again.doc, at).toBe(next)
         expect(again.receipt.waiting, at).toEqual(receipt.waiting)
         doc = next
-        // Jake answers something now and then; a no changes no row.
+        expect(again.receipt.refused, at).toEqual(receipt.refused)
+        // Jake edits a row now and then: his from there (typed back to Claude's exact words, it still reads as Claude's).
+        if (some(0.6)) {
+          const { id } = pick(doc.nodes)
+          const edit = fields(0.4)
+          doc = claim(updateNode(doc, id, edit), id)
+        }
+        // And he answers something; a no changes no row, and is not asked again.
         const [ask] = asksOf(doc)
         const [idea] = proposalsOf(doc)
         if (ask && some(0.5)) {
           const yes = answerAsk(doc, ask.id, true, AT)
           expect((ask.field === 'status' ? byId(yes, ask.node)!.status : (byId(yes, ask.node)![ask.field] ?? '')), at).toBe(ask.to)
-          expect(answerAsk(doc, ask.id, false, AT).nodes, at).toEqual(doc.nodes)
-          doc = yes
+          const no = answerAsk(doc, ask.id, false, AT)
+          expect(no.nodes, at).toEqual(doc.nodes)
+          expect(writeOne(no, ask.node, ask.field, ask.to, AT), at).toMatchObject({ doc: no, how: 'refused' })
+          doc = some(0.5) ? yes : no
+          if (doc === yes) claudes.delete(`${ask.node} ${ask.field}`)
         }
         if (idea && some(0.5)) {
           const yes = answerAsk(doc, idea.id, true, AT)
-          kept(doc, yes, true, `${at} yes`)
+          kept(doc, yes, true, `${at} yes`, claudes)
           doc = yes
         }
       }

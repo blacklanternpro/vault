@@ -259,3 +259,20 @@ describe('resources', () => {
     expect(md).toContain('#19  ACTIVE   vault-worldwide  AESTHETIC PASS')
   })
 })
+
+describe('what the person said no to', () => {
+  it('is not asked again, and the answer says to leave it', () => {
+    h.leftOff({ id: 2, text: 'Pricing table half done' })
+    fx.store.update((d) => ({ doc: answerAsk(d, 'ask-2-leftOff', false, NOW), result: null }))
+    const again = h.leftOff({ id: 2, text: 'Pricing table half done' })
+    expect(again.text).toContain('has turned "Pricing table half done" down before')
+    expect(again.data).toMatchObject({ waiting: [], refused: [{ field: 'leftOff' }] })
+    expect(asksOf(doc())).toEqual([])
+  })
+
+  it('what it left off itself, it brings up to date', () => {
+    h.leftOff({ id: 8, text: 'one' })
+    expect(h.leftOff({ id: 8, text: 'two' }).data.waiting).toEqual([])
+    expect(byId(doc(), 8)?.leftOff).toBe('two')
+  })
+})

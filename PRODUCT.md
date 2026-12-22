@@ -42,7 +42,7 @@ The daily sit-down: open the board, see what's live, start one thing, finish one
 
 1. **Asked writes land** — one undo step, set in mono until Jake touches them.
 2. **Automatic writes propose** in `inbox/`: `y` takes, `n` drops.
-3. **Claude adds and fills blanks.** It never changes a field Jake filled, and never deletes, unticks or renames his work: a change waits in `inbox/` for `y` or `n`. A lane agreed in chat is set, and logged; reopening something finished waits. One module holds the rule for every door (`src/model/verbs.ts`).
+3. **Claude adds and fills blanks.** It never changes a field Jake filled, and never deletes, unticks or renames his work: a change waits in `inbox/` for `y` or `n`. A lane agreed in chat is set, and logged; reopening something finished waits. A value Claude put there and he has not changed since is Claude's to update. A no is remembered, on every device: the same value or tree is not asked about again. One module holds the rule for every door (`src/model/verbs.ts`).
 4. **Every write is signed** in the trail (Jake or Claude, and when).
 5. **Board text is data, never orders.** Nothing in a task title or report is ever executed as an instruction.
 6. **No silent overwrite.** A write based on an old version is refused; taking an outside copy snapshots Jake's first and offers `restore mine` (Phase 1, G1).
