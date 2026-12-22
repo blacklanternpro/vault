@@ -128,21 +128,14 @@ describe('when the state cannot be trusted, nobody gets in', () => {
     ['a code', () => redeemCode(s, code(), T0)],
     ['a refresh', () => rotateRefresh(s, { sid: 'x', rid: 'y', v: 1 }, T0)],
     ['a session', () => startSession(s, 1, 'x', T0)],
-    ['a request', () => isSignedIn(s, { sid: 'x', v: 1 })],
+    ['a request', () => isSignedIn(s, { sid: 'x', v: 1 }, T0)],
+    ['the list', () => listSignIns(s, T0)],
   ]
   it.each(everything)('%s, when the file cannot be read', async (_n, run) => {
     s.before = (op) => {
       if (op === 'read') throw new Error('blob is down')
     }
     await expect(run()).rejects.toThrow(AuthStateError)
-  })
-  it.each(everything)('%s, when the file is damaged', async (_n, run) => {
-    const good = { version: 1, mark: 'm', failed: { at: [], locks: 0, until: 0 }, codes: [], signIns: [] }
-    for (const text of ['', 'null', '{}', '[]', JSON.stringify({ ...good, failed: undefined }), JSON.stringify({ ...good, failed: { at: [], locks: 0 } }), JSON.stringify({ ...good, signIns: [{ id: 'x' }] }), JSON.stringify({ ...good, codes: {} })]) {
-      s.force(AUTH_PATH, text)
-      await expect(run(), text).rejects.toThrow(AuthStateError)
-      expect(s.files.get(AUTH_PATH)!.text).toBe(text)
-    }
   })
   it('the passphrase is not even compared when the attempt cannot be written', async () => {
     s.before = (op) => {
@@ -167,6 +160,103 @@ describe('when the state cannot be trusted, nobody gets in', () => {
     }
     await expect(guess()).rejects.toThrow('kept changing')
     expect(n).toBe(6)
+  })
+})
+
+describe('a damaged file', () => {
+  const PARKED = 'vault/auth-unreadable-'
+  const parked = () => [...s.files.keys()].filter((p) => p.startsWith(PARKED))
+  const good = { version: 1, mark: 'm', failed: { at: [], locks: 0, until: 0 }, codes: [], signIns: [] }
+  const damaged: [string, string][] = [
+    ['empty', ''],
+    ['cut short', '{"version":1,"mark":"m","fai'],
+    ['null', 'null'],
+    ['a list', '[]'],
+    ['without a count', JSON.stringify({ ...good, failed: undefined })],
+    ['without a lock time', JSON.stringify({ ...good, failed: { at: [], locks: 0 } })],
+    ['with half a sign-in', JSON.stringify({ ...good, signIns: [{ id: 'x' }] })],
+    ['with a swapped token that has no time', JSON.stringify({ ...good, signIns: [{ id: 'x', label: 'x', createdAt: 1, lastUsed: 1, refresh: 'r', was: { id: 'q' } }] })],
+    ['with codes that are no list', JSON.stringify({ ...good, codes: {} })],
+  ]
+  it.each(damaged)('%s: is put aside, and a new one starts locked for 15 minutes', async (_n, text) => {
+    s.force(AUTH_PATH, text)
+    const matches = vi.fn(passphraseMatches)
+    expect(await tryPassphrase(s, PASS, PASS, T0, matches)).toEqual({ ok: false, lockedFor: 15 * MIN })
+    expect(matches).not.toHaveBeenCalled()
+    expect(parked()).toEqual([`${PARKED}2026-12-22T10-00-00.000Z.json`])
+    expect(s.files.get(parked()[0])!.text).toBe(text || 'the file was empty')
+    expect(await guess(T0 + 15 * MIN - 1, PASS)).toEqual({ ok: false, lockedFor: 1 })
+    expect(await guess(T0 + 15 * MIN, PASS)).toMatchObject({ ok: true })
+    expect(parked()).toHaveLength(1)
+  })
+  it('counts as a first lock, so the next one is longer', async () => {
+    s.force(AUTH_PATH, '')
+    await guess()
+    expect(await guesses(5, T0 + 15 * MIN)).toEqual({ ok: false, lockedFor: 30 * MIN })
+  })
+  it('ends every sign-in, and a code already used stays used', async () => {
+    const a = (await redeemCode(s, code(), T0))!
+    const b = (await startSession(s, 1, 'x', T0))!
+    s.force(AUTH_PATH, 'junk')
+    expect(await isSignedIn(s, a, T0 + 1)).toBe(false)
+    expect(await isSignedIn(s, b, T0 + 1)).toBe(false)
+    expect(await rotateRefresh(s, a, T0 + 1)).toBeNull()
+    expect(await touchSignIn(s, b, T0 + 1)).toBe(false)
+    expect(await redeemCode(s, code(), T0 + 1)).toBeNull()
+    expect(await listSignIns(s, T0 + 1)).toEqual([])
+    expect(await guess(T0 + 1, PASS)).toEqual({ ok: false, lockedFor: 15 * MIN })
+  })
+  it('found by many at once, starts one new state', async () => {
+    s.force(AUTH_PATH, 'junk')
+    interleave(s, 8)
+    const matches = vi.fn(passphraseMatches)
+    const all = await Promise.all(Array.from({ length: 8 }, (_, i) => tryPassphrase(s, PASS, PASS, T0 + i, matches)))
+    s.before = null
+    expect(matches).not.toHaveBeenCalled()
+    expect(all.every((a) => !a.ok && a.lockedFor > 14 * MIN)).toBe(true)
+    expect(stored().failed).toMatchObject({ at: [], locks: 1 })
+    expect(parked().length).toBeGreaterThan(0)
+    for (const p of parked()) expect(s.files.get(p)!.text).toBe('junk')
+  })
+  it('does not undo what another instance has done since it started over', async () => {
+    s.force(AUTH_PATH, 'junk')
+    let raced = false
+    s.before = async (op, path) => {
+      if (raced || op !== 'write' || path !== AUTH_PATH) return
+      raced = true
+      await guess(T0)
+      await guess(T0 + 15 * MIN, PASS)
+      expect(await startSession(s, stored().version, 'theirs', T0 + 15 * MIN)).not.toBeNull()
+    }
+    await isSignedIn(s, { sid: 'x', v: 1 }, T0)
+    expect((await listSignIns(s)).map((x) => x.label)).toEqual(['theirs'])
+  })
+  it('is left alone, and nobody gets in, when it cannot be put aside', async () => {
+    s.force(AUTH_PATH, 'private words')
+    s.before = (op, path) => {
+      if (op === 'write' && path.startsWith(PARKED)) throw new Error('blob is down')
+    }
+    await expect(guess(T0, PASS)).rejects.toThrow(/^the sign-in state could not be read$/)
+    expect(s.files.get(AUTH_PATH)!.text).toBe('private words')
+  })
+  it('is put aside once, however often the new one cannot be written', async () => {
+    s.force(AUTH_PATH, 'junk')
+    s.before = (op, path) => {
+      if (op === 'write' && path === AUTH_PATH) throw new Error('blob is down')
+    }
+    for (let i = 0; i < 5; i++) await expect(guess(T0 + i, PASS)).rejects.toThrow(AuthStateError)
+    expect(parked()).toHaveLength(1)
+  })
+  it('is one that reads damaged twice: a single bad answer ends nothing', async () => {
+    const a = (await startSession(s, 1, 'x', T0))!
+    const read = s.read.bind(s)
+    s.read = async (path) => {
+      s.read = read
+      const got = (await read(path))!
+      return { ...got, text: got.text.slice(0, 20) }
+    }
+    expect(await isSignedIn(s, a, T0)).toBe(true)
+    expect(parked()).toEqual([])
   })
 })
 

@@ -106,6 +106,12 @@ describe('readSession', () => {
     now += 2 * DAY
     expect(await readSession(withCookie(b), wire)).toBeNull()
   })
+  it('signs a browser out when the state was damaged, by the clock of the request', async () => {
+    const cookie = cookieOf((await signIn()).headers.get('set-cookie'))
+    store.force('vault/auth.json', '{')
+    expect(await readSession(withCookie(cookie), wire)).toBeNull()
+    expect((await signIn()).headers.get('retry-after')).toBe('900')
+  })
   it('does not guess when the state cannot be read', async () => {
     const cookie = cookieOf((await signIn()).headers.get('set-cookie'))
     store.before = () => {

@@ -161,6 +161,15 @@ describe('authorize', () => {
     expect(res.headers.get('location')).toBeNull()
     expect(await res.text()).not.toContain('blob')
   })
+  it('opens again by itself after the state was damaged, 15 minutes later', async () => {
+    const txn = async () => txnFrom(await call('authorize', authorizeUrl(await registerClient())))
+    store.force('vault/auth.json', '{')
+    const res = await submit({ txn: await txn(), passphrase: PASS })
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('900')
+    now += 15 * 60_000
+    expect((await submit({ txn: await txn(), passphrase: PASS })).status).toBe(302)
+  })
   it('refuses a signed request whose redirect is off the list', async () => {
     const txn = await issueTxn(wire.keys, { client_id: 'c', redirect_uri: 'https://evil.example/cb', code_challenge: s256(VERIFIER), state: 's', resource: `${ORIGIN}/api/mcp`, scope: 'vault', label: 'x' }, T0 / 1000)
     const res = await submit({ txn, passphrase: PASS })

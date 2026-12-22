@@ -7,13 +7,15 @@ import { ConflictError, type FileStore } from './store.js'
  * codes already used, and who is signed in. One file, `vault/auth.json`, changed
  * only over the copy that was read, so two function instances cannot disagree.
  *
- * It fails closed. If the file cannot be read, is damaged, or will not take a
- * write, every question here throws AuthStateError and the caller refuses.
- * A damaged file stays that way until it is deleted by hand; then everyone is
- * signed out. Times are in ms.
+ * It fails closed. If the file cannot be reached or will not take a write,
+ * every question here throws AuthStateError and the caller refuses. If it is
+ * reached but makes no sense, it is put aside under PARKED_PREFIX and a new one
+ * takes its place: everyone signed out, and new sign-ins locked for 15 minutes,
+ * so that damage is never a way to more guesses. Times are in ms.
  */
 
 export const AUTH_PATH = 'vault/auth.json'
+export const PARKED_PREFIX = 'vault/auth-unreadable-'
 
 const MIN = 60 * 1000
 const DAY = 24 * 60 * MIN
@@ -46,6 +48,9 @@ type AuthFile = {
   signIns: (SignIn & { refresh: string | null; was?: { id: string; at: number } })[]
 }
 
+/** What a damaged file gives way to. The time is a version no earlier token or code can carry. */
+const startedOver = (now: number): AuthFile => ({ version: now, failed: { at: [], locks: 1, until: now + FIRST_LOCK }, codes: [], signIns: [] })
+
 const fresh = (): AuthFile => ({ version: 1, failed: { at: [], locks: 0, until: 0 }, codes: [], signIns: [] })
 
 /* ------------------------------------------------------- reading, writing */
@@ -53,7 +58,7 @@ const fresh = (): AuthFile => ({ version: 1, failed: { at: [], locks: 0, until: 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const isStr = (v: unknown): v is string => typeof v === 'string'
 
-/** Nothing is repaired: a missing count or lock must never read as "none". */
+/** Nothing is repaired here: a missing count or lock must never read as "none". */
 function isAuthFile(raw: unknown): raw is AuthFile & { mark: string } {
   const f = raw as AuthFile & { mark: unknown }
   return (
@@ -67,16 +72,59 @@ function isAuthFile(raw: unknown): raw is AuthFile & { mark: string } {
   )
 }
 
-async function load(s: FileStore): Promise<{ file: AuthFile; mark: string; etag: string | null }> {
+type Loaded = { file: AuthFile; mark: string; etag: string | null }
+
+/** Null if the text is not a whole sign-in file. */
+function parse(text: string): { file: AuthFile; mark: string } | null {
   try {
-    const got = await s.read(AUTH_PATH)
-    if (!got) return { file: fresh(), mark: '', etag: null }
-    const raw: unknown = JSON.parse(got.text)
-    if (!isAuthFile(raw)) throw new Error('not a sign-in file')
+    const raw: unknown = JSON.parse(text)
+    if (!isAuthFile(raw)) return null
     const { mark, ...file } = raw
-    return { file, mark, etag: got.etag }
+    return { file, mark }
   } catch {
-    throw new AuthStateError('the sign-in state could not be read')
+    return null
+  }
+}
+
+async function load(s: FileStore, now: number): Promise<Loaded> {
+  try {
+    let bad: { text: string; etag: string } | null = null
+    for (let i = 0; i < TRIES; i++) {
+      const got = await s.read(AUTH_PATH)
+      if (!got) return { file: fresh(), mark: '', etag: null }
+      const good = parse(got.text)
+      if (good) return { ...good, etag: got.etag }
+      // Starting over signs everyone out, so one bad answer is not enough: the same copy must read the same way twice.
+      if (bad?.etag !== got.etag || bad.text !== got.text) {
+        bad = got
+        continue
+      }
+      await park(s, got.text, now)
+      const next = { file: startedOver(now), mark: randomUUID() }
+      try {
+        return { ...next, etag: await s.write(AUTH_PATH, JSON.stringify({ ...next.file, mark: next.mark }), got.etag) }
+      } catch (err) {
+        // Another instance started over first. Theirs may have been used since, so read it.
+        if (!(err instanceof ConflictError)) throw err
+        bad = null
+      }
+    }
+  } catch {
+    // The reason could quote the file, so it stays here.
+  }
+  throw new AuthStateError('the sign-in state could not be read')
+}
+
+/** Keeps a damaged file to look at later. Not twice over, or a store that takes this write and no other would fill up with copies. */
+async function park(s: FileStore, text: string, now: number): Promise<void> {
+  const kept = text || 'the file was empty' // Blob refuses to store nothing
+  const last = (await s.list(PARKED_PREFIX)).at(-1)
+  if (last && (await s.read(last))?.text === kept) return
+  const path = `${PARKED_PREFIX}${new Date(now).toISOString().replaceAll(':', '-')}.json`
+  try {
+    await s.write(path, kept, null)
+  } catch (err) {
+    if (!(err instanceof ConflictError) || (await s.read(path))?.text !== kept) throw err
   }
 }
 
@@ -89,7 +137,7 @@ async function change<T>(s: FileStore, now: number, step: (file: AuthFile) => { 
   const mark = randomUUID()
   let last: { result: T } | null = null
   for (let i = 0; i < TRIES; i++) {
-    const cur = await load(s)
+    const cur = await load(s, now)
     // The refused write had landed after all: only its answer was lost. Without this, a refresh would look like a reuse of itself.
     if (last && cur.mark === mark) return last.result
     const { file, result } = step(cur.file)
@@ -178,8 +226,8 @@ export async function startSession(s: FileStore, version: number, label: string,
 }
 
 /** Whether a sign-in still stands. Ask on every request: an access token outlives its sign-in by up to an hour. */
-export async function isSignedIn(s: FileStore, held: Held): Promise<boolean> {
-  const { file } = await load(s)
+export async function isSignedIn(s: FileStore, held: Held, now = Date.now()): Promise<boolean> {
+  const { file } = await load(s, now)
   return held.v === file.version && file.signIns.some((x) => x.id === held.sid)
 }
 
@@ -192,8 +240,8 @@ export async function touchSignIn(s: FileStore, held: Held, now: number): Promis
 }
 
 /** Who is signed in, newest first. */
-export async function listSignIns(s: FileStore): Promise<SignIn[]> {
-  const { file } = await load(s)
+export async function listSignIns(s: FileStore, now = Date.now()): Promise<SignIn[]> {
+  const { file } = await load(s, now)
   return file.signIns.map(({ id, label, createdAt, lastUsed }) => ({ id, label, createdAt, lastUsed })).sort((a, b) => b.createdAt - a.createdAt)
 }
 

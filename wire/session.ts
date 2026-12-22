@@ -84,8 +84,9 @@ export async function readSession(req: Request, wire: Wire): Promise<{ id: strin
     if (err instanceof AuthError) return null
     throw err
   }
+  const now = wire.now?.() ?? Date.now()
   const old = seconds(wire) - held.iat >= RENEW_AFTER
-  const live = old ? await touchSignIn(wire.store, held, wire.now?.() ?? Date.now()) : await isSignedIn(wire.store, held)
+  const live = old ? await touchSignIn(wire.store, held, now) : await isSignedIn(wire.store, held, now)
   if (!live) return null
   return { id: held.sid, setCookie: old ? await cookieFor(wire, { sid: held.sid, v: held.v }) : null }
 }

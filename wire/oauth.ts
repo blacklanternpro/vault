@@ -294,7 +294,7 @@ export async function checkAccess(bearer: string, wire: Wire): Promise<AccessCla
   } catch {
     return null
   }
-  return (await isSignedIn(wire.store, claims)) ? claims : null
+  return (await isSignedIn(wire.store, claims, nowMs(wire))) ? claims : null
 }
 
 /* ---------------------------------------------------------------- router */
