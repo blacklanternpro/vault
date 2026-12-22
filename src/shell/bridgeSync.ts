@@ -1,4 +1,5 @@
 import { BridgeAuthError, type PullResult, type PushResult } from '../model/bridge'
+import { highId } from '../model/doc'
 import { sameDoc, type MergeResult } from '../model/merge'
 import { planSync, pushLanded, type Agreed, type Theirs } from '../model/sync'
 import type { Doc } from '../model/types'
@@ -54,6 +55,17 @@ export type SyncDeps = {
 
 const MAX_ROUNDS = 4
 
+/**
+ * The agreed doc, its id counter no further than the one on screen. A counter
+ * of theirs that is ahead never reaches the screen by itself, and remembered
+ * as agreed it would hide that the ids up to it are spent: a new row here
+ * would take one an agent still holds.
+ */
+function countedNoFurther(doc: Doc, mine: number): Doc {
+  if (highId(doc) <= mine) return doc
+  return Object.freeze({ ...doc, seq: Math.max(mine, highId({ ...doc, seq: 0 })) })
+}
+
 export function createBridgeSync(deps: SyncDeps) {
   let agreed = deps.agreed
   let running: Promise<Outcome> | null = null
@@ -68,7 +80,7 @@ export function createBridgeSync(deps: SyncDeps) {
 
   const agree = (next: Agreed) => {
     if (agreed && agreed.rev === next.rev && agreed.doc === next.doc) return
-    agreed = { ...next, at: Date.now() }
+    agreed = { ...next, doc: countedNoFurther(next.doc, highId(deps.mine())), at: Date.now() }
     deps.saveAgreed(agreed)
   }
 

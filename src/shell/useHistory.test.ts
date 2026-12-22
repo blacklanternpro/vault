@@ -2,7 +2,8 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addNode, byId, highId, removeNode, withSeq } from '../model/doc'
+import { addNode, byId, highId, logEvent, removeNode, trailOf, withSeq } from '../model/doc'
+import { merge } from '../model/merge'
 import { seedDoc } from '../model/seed'
 import type { Doc } from '../model/types'
 import { useHistory, type DocHistory } from './useHistory'
@@ -380,5 +381,37 @@ describe('useHistory', () => {
     expect(t.h.doc.seq).toBe(90)
     act(() => void t.h.undo())
     expect(shown(t)).toBe(shown(d0))
+  })
+  it('undo across a merge that moved your row brings it back under the id it moved to, never under theirs', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const id = highId(d0) + 1
+    const mine = logEvent(plus(d0, 'mine'), 'note', 'about mine', id, 1)
+    act(() => t.h.commit(mine))
+    const merged = merge(d0, mine, plus(d0, 'theirs'))
+    expect(merged.remapped.get(id)).toBe(id + 1)
+    let back!: Doc
+    act(() => void (back = t.h.receive(merged.doc, merged.remapped)))
+    act(() => void t.h.undo())
+    expect(shown(t)).toBe(shown(back))
+    expect(byId(t.h.doc, id)).toBeUndefined()
+    expect(byId(t.h.doc, id + 1)?.title).toBe('mine')
+    expect(trailOf(t.h.doc, id + 1).map((e) => e.text)).toEqual(['about mine'])
+    act(() => void t.h.undo())
+    expect(shown(t)).toBe(shown(d0))
+  })
+
+  it('undo past a row of yours that was already gone does not bring it back under an id theirs has since used', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const id = highId(d0) + 1
+    const mine = plus(d0, 'mine')
+    act(() => t.h.commit(mine))
+    act(() => t.h.commit(removeNode(mine, id)))
+    act(() => void t.h.receive(plus(d0, 'theirs')))
+    act(() => void t.h.undo())
+    act(() => void t.h.undo())
+    expect(byId(t.h.doc, id)).toBeUndefined()
+    expect(t.h.doc.nodes.at(-1)).toMatchObject({ id: id + 1, title: 'mine' })
   })
 })

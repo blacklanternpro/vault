@@ -241,10 +241,10 @@ export function Studio() {
     // Over the never-saved sample it simply replaces it (no step back to the sample).
     adopt: (d, how) => {
       lastSaved.current = ''
-      if (how.undoable) history.replace(d)
-      else history.adopt(d)
       const moved = how.remapped
-      if (!moved?.size) return
+      const back = how.undoable ? history.receive(d, moved) : undefined
+      if (!back) history.adopt(d)
+      if (!moved?.size) return back
       // Both sides minted the same new id; yours moved. Follow it wherever the shell holds it.
       const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
       setOpenId(to)
@@ -254,6 +254,7 @@ export function Studio() {
       setEditing((e) => (e && moved.has(e.id) ? { ...e, id: moved.get(e.id)! } : e))
       setDraft((d) => (d && d.where !== 'board' && d.parent != null && moved.has(d.parent) ? { ...d, parent: moved.get(d.parent)! } : d))
       if (clock.session && moved.has(clock.session.id)) clock.start(moved.get(clock.session.id)!, clock.session.startedAt)
+      return back
     },
     // "restore mine": your board as it was before that, as one undoable change (pushed on the next contact).
     restore: (d) => {

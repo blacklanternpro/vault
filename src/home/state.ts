@@ -32,6 +32,8 @@ export type Ui = {
   cwd: number | null
   /** The task card that is open. */
   open: number | null
+  /** Which opening of the card this is: another number for another task, the same when only the open task's id moved, so what is being typed in it stays. */
+  card: number
   folded: readonly number[]
   dusted: boolean
   edit: Edit | null
@@ -68,6 +70,7 @@ export const INITIAL_UI: Ui = {
   cursor: null,
   cwd: null,
   open: null,
+  card: 0,
   folded: [],
   dusted: false,
   edit: null,
@@ -91,6 +94,8 @@ export type UiEvent =
   /** With `doc`, an id that is not a folder is ignored. */
   | { type: 'cwd'; id: number | null; doc?: Doc }
   | { type: 'open'; id: number | null }
+  /** A merge moved ids of yours (old → new): whatever points at those rows follows. */
+  | { type: 'moved'; ids: ReadonlyMap<number, number> }
   | { type: 'fold'; id: number; folded: boolean }
   | { type: 'dusted'; show: boolean }
   | { type: 'edit'; edit: Edit | null }
@@ -139,7 +144,9 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
       return { ...ui, cwd: e.id }
     case 'open':
-      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, card: e.id === ui.open ? ui.card : ui.card + 1, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
+    case 'moved':
+      return follow(ui, e.ids)
     case 'fold': {
       const has = ui.folded.includes(e.id)
       if (has === e.folded) return ui
@@ -191,6 +198,24 @@ function escape(ui: Ui): Ui {
   if (ui.line) return { ...ui, line: '' }
   if (ui.cwd != null) return { ...ui, cwd: null }
   return ui
+}
+
+function follow(ui: Ui, ids: ReadonlyMap<number, number>): Ui {
+  const to = <T extends number | null>(id: T) => (id == null ? id : (ids.get(id) ?? id)) as T
+  const { edit, menu, confirm, sheet } = ui
+  return {
+    ...ui,
+    cursor: to(ui.cursor),
+    cwd: to(ui.cwd),
+    open: to(ui.open),
+    picker: to(ui.picker),
+    folded: ui.folded.map(to),
+    marks: ui.marks.map(to),
+    edit: edit && (edit.kind === 'new' ? { ...edit, parent: to(edit.parent), before: to(edit.before) } : { ...edit, id: to(edit.id) }),
+    menu: menu && { ...menu, id: to(menu.id) },
+    confirm: confirm && { ...confirm, id: to(confirm.id) },
+    sheet: sheet?.kind === 'report' ? { ...sheet, id: to(sheet.id) } : sheet,
+  }
 }
 
 /** The rows an edit hangs on; the edit goes when any of them does. */

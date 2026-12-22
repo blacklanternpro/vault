@@ -69,8 +69,8 @@ type Options = {
   doc: Doc
   /** The live board, ahead of the render (Studio: history.ref). Falls back to `doc`. */
   live?: { readonly current: Doc }
-  /** Show a doc that came from the bridge. */
-  adopt: (doc: Doc, how: AdoptHow) => void
+  /** Show a doc that came from the bridge. Returns the board undo goes back to (the old one, any ids that moved moved with it), if there is one. */
+  adopt: (doc: Doc, how: AdoptHow) => Doc | void
   /** Put the person's own board back ("restore mine"), as one undoable commit. */
   restore: (doc: Doc) => void
   /** Step forward again (the `redo` on "undid vault-agent's change"). */
@@ -226,9 +226,11 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
 
     const taken = (next: Doc, how: Adoption) => {
       if (stopped) return
-      const before = how.before
       const at = Date.now()
       const sample = how.kind === 'take' && how.unsaved === true
+      const remapped = how.kind === 'merge' && how.result.remapped.size ? how.result.remapped : undefined
+      // What undo, "restore mine" and the snapshot bring back: yours, under ids that no row of theirs has.
+      const before = adoptRef.current(next, { undoable: !sample, ...(remapped ? { remapped } : {}) }) ?? how.before
       let snapshotted = false
       if (how.kind === 'take') {
         if (!sample) snapshotted = snapshot(before)
@@ -237,8 +239,6 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
         snapshot(before, clash)
         if (how.result.conflicts.some((c) => c.kept === 'mine')) snapshot(how.theirs, true)
       }
-      const remapped = how.kind === 'merge' && how.result.remapped.size ? how.result.remapped : undefined
-      adoptRef.current(next, { undoable: !sample, ...(remapped ? { remapped } : {}) })
       if (liveRef.current?.current !== next) docRef.current = next
       if (!sample) crossings.current.set(next.nodes, before.nodes)
       const text = how.kind === 'take' ? adoptMessage({ kind: 'take', rev: how.rev, snapshotted }) : adoptMessage({ kind: 'merge', rev: how.rev, doc: next, result: how.result })

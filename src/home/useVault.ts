@@ -234,6 +234,22 @@ export function useVaultSession(): Vault {
     if (!holdSave) write(doc)
   }, [doc, holdSave, write])
 
+  /**
+   * Both sides minted the same new id and yours moved: whatever holds it here
+   * follows, in the same pass as the board. The clocked task's clock goes with
+   * it, from the same start.
+   */
+  const followIds = useCallback(
+    (moved: ReadonlyMap<number, number> | undefined) => {
+      if (!moved?.size) return
+      const was = clockRef.current
+      const clock = followSession(was, moved)
+      if (clock !== was) setSession(clock)
+      send({ type: 'moved', ids: moved })
+    },
+    [send, setSession],
+  )
+
   const { adopt, amend } = history
   useEffect(
     () =>
@@ -279,28 +295,10 @@ export function useVaultSession(): Vault {
     // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
     adopt: (d, how) => {
       lastSaved.current = ''
-      if (how.undoable) history.replace(d)
-      else history.adopt(d)
-      const moved = how.remapped
-      if (!moved?.size) return
-      // The clocked task's id moved too: the clock goes with it, from the same start.
-      const was = clockRef.current
-      const clock = followSession(was, moved)
-      if (clock !== was) setSession(clock)
-      // Both sides minted the same new id; yours moved. Follow it wherever the ui holds it.
-      const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
-      const cur = uiRef.current
-      if (cur.cursor !== to(cur.cursor)) send({ type: 'cursor', id: to(cur.cursor) })
-      if (cur.open != null && cur.open !== to(cur.open)) send({ type: 'open', id: to(cur.open) })
-      if (cur.cwd !== to(cur.cwd)) send({ type: 'cwd', id: to(cur.cwd), doc: d })
-      const e = cur.edit
-      if (e) {
-        if (e.kind === 'new') {
-          const parent = to(e.parent)
-          const before = to(e.before)
-          if (parent !== e.parent || before !== e.before) send({ type: 'edit', edit: { ...e, parent, before } })
-        } else if (moved.has(e.id)) send({ type: 'edit', edit: { ...e, id: moved.get(e.id)! } })
-      }
+      const back = how.undoable ? history.receive(d, how.remapped) : undefined
+      if (!back) history.adopt(d)
+      followIds(how.remapped)
+      return back
     },
     // Yours is back: the offer is answered.
     restore: (d) => {

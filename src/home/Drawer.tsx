@@ -65,7 +65,7 @@ export function Drawer() {
   }, [ui.open])
 
   if (ui.open == null) return null
-  return <Sheet key={ui.open} id={ui.open} />
+  return <Sheet key={ui.card} id={ui.open} />
 }
 
 function Sheet({ id }: { id: number }) {
