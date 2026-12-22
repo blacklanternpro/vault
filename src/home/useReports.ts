@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { InboxEntry } from '../model/bridge'
-import { INBOX_EVENT, INBOX_KEY, readInbox, useInbox } from '../shell/useInbox'
+import { INBOX_EVENT, INBOX_KEY, readInbox, useInbox } from '../session/useInbox'
 import { reportKey, sameReports, waitingReports, type Report } from './inbox'
 
 /*

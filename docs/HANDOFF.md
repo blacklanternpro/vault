@@ -74,7 +74,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 **One message place, and the offer that stays (call 5).** The home has one message place, the prompt line's right end, and a newer message replaces the last. An offer that must not be lost — the bridge's `restore mine`, and `redo` after undoing the helper's change — gets its own mark there, left of the hint, and stays until answered or until the board changes; the next message does not replace it. A held save (`not saving: … · save over it`) keeps its own late-red mark the same way.
 
 **For Jake, known and not fixed here.**
-- The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/shell/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
+- The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/session/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
 - The look pass (11 Dec): see "Feel-check notes" below.
 
 **Feel-check notes** (the look pass on the built preview, 11 Dec, at 1440×900 and 1280×720; seen, not fixed here, for the chief to route). Fixed in the final pass, so gone from this list: the report plan's ticks (now the home's `[x]` / `[ ]` in ink, still real checkboxes), the review cutting a task's name (its quiet meta gives way first), and the draft's missing stems (dashed until filed).

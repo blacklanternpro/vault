@@ -1,7 +1,7 @@
 import { byId } from '../model/doc'
 import type { Doc } from '../model/types'
 import { Cross } from './Glyph'
-import type { InboxEntry } from './useInbox'
+import type { InboxEntry } from '../session/useInbox'
 
 type InboxBannerProps = {
   doc: Doc

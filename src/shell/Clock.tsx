@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { byId } from '../model/doc'
 import type { Doc } from '../model/types'
-import type { Session } from './useSession'
+import type { Session } from '../session/useSession'
 
 type ClockProps = {
   doc: Doc

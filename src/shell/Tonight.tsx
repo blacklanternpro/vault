@@ -3,7 +3,7 @@ import type { Doc, Node } from '../model/types'
 import { DueChip } from './DueChip'
 import { Cross } from './Glyph'
 import { Pennant } from './NightGlyph'
-import { TONIGHT_MAX } from './trail'
+import { TONIGHT_MAX } from '../session/trail'
 
 type TonightProps = {
   doc: Doc

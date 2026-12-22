@@ -4,7 +4,7 @@ import type { Doc } from './types.js'
 
 /*
  * The session clock's booking: one task at a time, from when it was started.
- * The clock itself lives in localStorage (`vault:session`, src/shell/useSession.ts),
+ * The clock itself lives in localStorage (`vault:session`, src/session/useSession.ts),
  * shared by the home and /classic/; the seconds reach the board only when it
  * stops, here, written as the old board's stopSession wrote them.
  */

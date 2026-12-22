@@ -3,8 +3,8 @@ import { boardCards, byId, daysUntil, projectOf, staleCards } from '../model/doc
 import type { Doc, Node } from '../model/types'
 import { DueChip } from './DueChip'
 import { Cross } from './Glyph'
-import { DAY, dayMonth, daysSince, relTime } from './time'
-import { STUCK_DAYS } from './trail'
+import { DAY, dayMonth, daysSince, relTime } from '../session/time'
+import { STUCK_DAYS } from '../session/trail'
 
 type ReviewProps = {
   doc: Doc

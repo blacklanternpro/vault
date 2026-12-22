@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Mouse
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, doneThisWeek, pulledFrom, type DoneDay } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
-import { dateOf } from '../shell/time'
+import { dateOf } from '../session/time'
 import { Card, type CardActs, type CardView } from './Card'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHover } from './hover'

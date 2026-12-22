@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MINUTE } from './time'
+import { MINUTE } from '../session/time'
 
 /**
  * The clock the chips and the trail read from. It ticks once a minute, which

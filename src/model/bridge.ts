@@ -12,7 +12,7 @@ import type { Doc } from './types.js'
  * carries `rev`, a write counter. A push names the rev it was based on
  * (`base`); anything but the current rev is refused with 409 and the server's
  * envelope. What the caller does with a refusal is in ./sync.ts (decide) and
- * src/shell/bridgeSync.ts (do): merge, snapshot, "restore mine".
+ * src/session/bridgeSync.ts (do): merge, snapshot, "restore mine".
  *
  * The last doc both sides agreed on (and its rev) is kept under
  * `vault:bridge-base`, so a reload can still merge rather than guess.

@@ -16,8 +16,8 @@ import { LinksSection } from './Links'
 /* night shift */
 import { LeftOffPrompt } from './LeftOff'
 import { Calendar, Pennant } from './NightGlyph'
-import { daysSince, dueLabel, dueTone } from './time'
-import { STALE_DAYS } from './trail'
+import { daysSince, dueLabel, dueTone } from '../session/time'
+import { STALE_DAYS } from '../session/trail'
 import { Trail } from './Trail'
 
 type DrawerProps = {

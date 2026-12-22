@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { boardCards, daysUntil } from '../model/doc'
 import type { Doc, Event, EventKind } from '../model/types'
 import { Cross } from './Glyph'
-import { dueWord, spanLabel, stampTime } from './time'
-import { eventLine } from './trail'
+import { dueWord, spanLabel, stampTime } from '../session/time'
+import { eventLine } from '../session/trail'
 
 type SinceProps = {
   doc: Doc

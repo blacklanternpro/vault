@@ -184,7 +184,7 @@ The bridge does not listen beyond loopback unless you pass `--host`.
 
 ### How the web app syncs
 
-With "Local agent bridge" on, the app (`src/model/bridge.ts`, `src/shell/useBridge.ts`):
+With "Local agent bridge" on, the app (`src/model/bridge.ts`, `src/session/useBridge.ts`):
 
 1. sends `Authorization: Bearer <token>` on every request, the token taken
    from the `#bridge-token=` link;

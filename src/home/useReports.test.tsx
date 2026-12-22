@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxEntry } from '../model/bridge'
-import { INBOX_KEY, readInbox } from '../shell/useInbox'
+import { INBOX_KEY, readInbox } from '../session/useInbox'
 import { ANSWERED_KEY, useReports } from './useReports'
 
 /*

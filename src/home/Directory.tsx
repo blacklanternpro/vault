@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } 
 import { byId, childrenOf, isCard, kindOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
-import { dateOf } from '../shell/time'
+import { dateOf } from '../session/time'
 import { useClock } from './Clock'
 import { columnsOf, wordsOf } from './columns'
 import { draggedDraft, draggedId, endDrag } from './drag'
