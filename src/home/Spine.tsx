@@ -127,13 +127,6 @@ const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { d
           <circle cx="10" cy="10" r="2.2" />
         </Icon>
       </button>
-      <a className="spine-btn" href="/classic/" aria-label="Open the old board">
-        <Icon>
-          <rect x="3" y="4" width="4" height="12" rx="1" />
-          <rect x="8.5" y="4" width="4" height="8" rx="1" />
-          <rect x="14" y="4" width="3" height="10" rx="1" />
-        </Icon>
-      </a>
     </nav>
   )
 })

@@ -107,7 +107,7 @@ function writeFolded(folded: readonly number[]) {
   }
 }
 
-/** The week the Sunday review was last offered for; the old board's key too. */
+/** The week the Sunday review was last offered for. */
 const REVIEW_OFFERED_KEY = 'vault:review-offered'
 
 /** Today, re-read just after each midnight. */
@@ -188,8 +188,8 @@ export function useVaultSession(): Vault {
 
   /* ------------------------------------------------------- the session clock */
   /*
-   * One clock, in localStorage (`vault:session`), so a reload, a second tab and
-   * /classic/ all read the same one. The lines read it from Clock.tsx: a start
+   * One clock, in localStorage (`vault:session`), so a reload and a second tab
+   * read the same one. The lines read it from Clock.tsx: a start
    * or stop repaints the row, the card and the spine's mark; a tick only the marks.
    */
   const { session, start: startClock, stop: stopClock } = useSession()
@@ -551,7 +551,7 @@ export function useVaultSession(): Vault {
     pasted.current = (text) => run('paste-tree', { text })
   }, [run])
 
-  // Sunday's first open offers the weekly review, once a week; the key is /classic/'s too, so a week is offered once across both. A test runner is never offered it, and a notice already up is not pushed aside.
+  // Sunday's first open offers the weekly review, once a week. A test runner is never offered it, and a notice already up is not pushed aside.
   useEffect(() => {
     if (navigator.webdriver || uiRef.current.say) return
     try {

@@ -4,19 +4,16 @@ import type { Doc } from './types.js'
 
 /*
  * The session clock's booking: one task at a time, from when it was started.
- * The clock itself lives in localStorage (`vault:session`, src/session/useSession.ts),
- * shared by the home and /classic/; the seconds reach the board only when it
- * stops, here, written as the old board's stopSession wrote them.
+ * The clock itself lives in localStorage (`vault:session`, src/session/useSession.ts);
+ * the seconds reach the board only when it stops, here.
  */
 
 export type Session = { id: number; startedAt: number }
 
 /**
- * Adds the seconds, rounded to the nearest whole one (as /classic/'s
- * `useSession.stop` rounds them, so both book the same time for the one shared
- * clock), to the task's `spent`, touches it, and leaves the `note` line
- * `session 1h 02m` the timesheet reads (in the month it stopped). Same doc and
- * 0 when the task is gone or the time rounds to nothing (under half a second).
+ * Adds the seconds, rounded to the nearest whole one, to the task's `spent`,
+ * touches it, and leaves the `note` line `session 1h 02m` the timesheet reads
+ * (in the month it stopped). Same doc and 0 when the task is gone or the time rounds to nothing (under half a second).
  */
 export function bookSession(doc: Doc, s: Session, at: number): { doc: Doc; seconds: number } {
   const node = byId(doc, s.id)

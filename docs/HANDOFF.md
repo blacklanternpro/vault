@@ -52,17 +52,17 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 - **Marks and batch.** `Space`, `J`/`K`, `Ctrl+A`, Ctrl/Cmd+click, Shift+click; any action on a marked row acts on every marked row as one undo step; Esc clears them.
 - **Yank and put.** `y` / `Ctrl+C` copies rows (their tree text goes to the clipboard too); `p` puts after the cursor row, `P` inside it.
 - **Paste a tree, inbox drafts, copy as tree.** `Ctrl+V` of any list makes a draft in `inbox/` (`m` files it, `x` drops it, `i` jumps there; nothing in it runs); `E` / `export --tree` copies the board as a tree.
-- **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` (rounded to the second, as `/classic/` books it) as one undo step. Deleting the task it runs on (or its folder) books the time first and stops it (`clock off`); undo brings the task back with its time.
+- **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` (rounded to the second) as one undo step. Deleting the task it runs on (or its folder) books the time first and stops it (`clock off`); undo brings the task back with its time.
 - **Time by folder and the weekly review.** `T` / `time nov`, `W` / `review`, in the sheet.
 - **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step. A report an agent posts to the PC helper waits as a line in `inbox/` (22 Dec) until it is applied or dismissed, and stays on the helper until then. Undoing an applied one puts it back. One `vault-agent report` applied itself does not wait there; one it could not apply does.
 - Letter keys typed with Shift match by the typed character, and a verb refuses words it does not take, so a search stays a search.
 
-**`/classic/` is kept**, untouched (no file under `src/shell/` or `src/index.css` changed in slice 2), reading and writing the same saved board, until Jake says kill it.
+**The old five-lane board is gone** (22 Dec, on Jake's yes): `src/shell`, `src/index.css`, Tailwind, its tests, `speck/` and the old mocks. `/classic/` sends you to `/` (`vercel.json`). What the home borrowed from it lives in `src/session`. Its last commit is tagged `classic-last`.
 
 **What still waits.** Night (`theme`, Phase 4); in `inbox/`, Phase 3 (the Wire): captured lines and filing one (`file-line`) — the home's `inbox/` shows changes for a yes, reports and drafts only, so a plain note written at `/classic/` shows there and not at the home; `saved 21:14` and `saving` on the prompt line (VOICE gives them their place; neither is built at the home); the phone. **Phase 3:** the Wire, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail icon in the spine.
 
 **Calls slice 2 made that Jake can reverse at the feel check.**
-- **Drafts live as notes** (id `draft-…`, the draft as tree text), so the save file, the helper and `/classic/` carry them like any note; at `/classic/` a draft shows as a note.
+- **Drafts live as notes** (id `draft-…`, the draft as tree text), so the save file and the helper carry them like any note.
 - **Marks clear after a batch.**
 - **The cog's list** is export, import, snapshots, wire, time, review: a short list, never a settings app. Time and review joined it in the final pass, so every action has a mouse path.
 - **`p` on a folder puts inside it** (on a task or line, after it).
@@ -74,7 +74,6 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 **One message place, and the offer that stays (call 5).** The home has one message place, the prompt line's right end, and a newer message replaces the last. An offer that must not be lost — the bridge's `restore mine`, and `redo` after undoing the helper's change — gets its own mark there, left of the hint, and stays until answered or until the board changes; the next message does not replace it. A held save (`not saving: … · save over it`) keeps its own late-red mark the same way.
 
 **For Jake, known and not fixed here.**
-- The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/session/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
 - The look pass (11 Dec): see "Feel-check notes" below.
 
 **Feel-check notes** (the look pass on the built preview, 11 Dec, at 1440×900 and 1280×720; seen, not fixed here, for the chief to route). Fixed in the final pass, so gone from this list: the report plan's ticks (now the home's `[x]` / `[ ]` in ink, still real checkboxes), the review cutting a task's name (its quiet meta gives way first), and the draft's missing stems (dashed until filed).
@@ -89,15 +88,13 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 
 **Still to prove by hand.** Jake presses `open in cowork` on one task from his Windows PC: the `claude://` link is the spec's unproven test (if it does nothing there, the brief is already on the clipboard — report what happened).
 
-**Merge steps (when Jake says yes).** After merging `fix/sweep` to `main`: **reload every open VAULT tab** (the home and any `/classic/` tab), and **restart `vault-agent` on the PC** if it has not been restarted since slice 1 merged. A page from this branch refuses a helper on an older schema (or one that names none): it stays offline, sends and takes nothing, and says `bridge refused: vault-agent is older than this page. restart it from the latest code`. The restarted helper reports `schema: 2` on `/health` (`DOC_SCHEMA` in `src/model/doc.ts`). Slice 2 adds no field to a row (drafts ride as notes), so the schema is unchanged.
+**Merge steps (when Jake says yes).** After merging `fix/sweep` to `main`: **reload every open VAULT tab** (an old `/classic/` tab too), and **restart `vault-agent` on the PC** if it has not been restarted since slice 1 merged. A page from this branch refuses a helper on an older schema (or one that names none): it stays offline, sends and takes nothing, and says `bridge refused: vault-agent is older than this page. restart it from the latest code`. The restarted helper reports `schema: 2` on `/health` (`DOC_SCHEMA` in `src/model/doc.ts`). Slice 2 adds no field to a row (drafts ride as notes), so the schema is unchanged.
 
-**Routes.** `/` is the new home (`src/home/`); `/classic/` is the old five-lane board, kept until Jake says kill it. Both read and write the same saved board (`vault:doc`).
+**Routes.** `/` is the app (`src/home/`); `/classic/` and anything under it redirect there. The saved board is `vault:doc`, as before.
 
 **Checks.** `e2e/home/a11y.e2e.ts` (axe on `/`, no baseline: the home starts clean, with each sheet open too) and `e2e/perf/home.perf.ts` (1,000 items at `/`; `npm run perf`; hard budgets: keypress median under 50 ms and p95 under 100 ms, swap median frame at most 17.5 ms with at most 3 frames over 33.4 ms; `PERF_SOFT=1` turns misses into annotations). The home's CSS is held to 1,600 lines (`cat src/home/*.css | wc -l`).
 
-**Speed** (the 2-CPU build box, headless Chromium with software rendering). At the slice 1 join: `j` ~29 ms median, set active ~38–46 ms, undo ~32–34 ms, a filter letter ~30 ms median / ~43–62 ms p95; the swap's median frame 16.7 ms, its long frames at the cap, 0–4 per five swaps from run to run, so `npm run perf` passes most runs and misses some on this box. **Slice 2's ruling:** single keys now run 22–33 ms median (snapshots are read only when a save is out of room; a directory line repaints only when it changed). A batch on 200 marked rows of the 1,000-item board (`^`, an answered `!`, the undo of `x`) sits at the 50 ms line and misses its median in about 1 run of 3 (medians 37–57 ms; every p95 under 100 ms). The assertions were not loosened: on a slow machine a 200-row batch sometimes takes one extra frame. In the final pass (11 Dec) that row missed in both of two runs (`^`, the answered `m` and `!`, the undo of `x`: medians 36.8–60.1 ms, every p95 under 67 ms); single keys ran 23.5–31.5 ms median and the swap passed (median frame 16.7 ms, 0–1 long frames). The old board's own harness (`e2e/perf/board.perf.ts`, `/classic/`) fails FIND and lane-move on this box, before and after.
-
-**Known.** `e2e/vault.e2e.ts` "a hostile import loads safely" (the old board) times out on slow 2-CPU machines on every branch, `main` included; the import itself takes 0.6 s. Not a regression.
+**Speed** (the 2-CPU build box, headless Chromium with software rendering). At the slice 1 join: `j` ~29 ms median, set active ~38–46 ms, undo ~32–34 ms, a filter letter ~30 ms median / ~43–62 ms p95; the swap's median frame 16.7 ms, its long frames at the cap, 0–4 per five swaps from run to run, so `npm run perf` passes most runs and misses some on this box. **Slice 2's ruling:** single keys now run 22–33 ms median (snapshots are read only when a save is out of room; a directory line repaints only when it changed). A batch on 200 marked rows of the 1,000-item board (`^`, an answered `!`, the undo of `x`) sits at the 50 ms line and misses its median in about 1 run of 3 (medians 37–57 ms; every p95 under 100 ms). The assertions were not loosened: on a slow machine a 200-row batch sometimes takes one extra frame. In the final pass (11 Dec) that row missed in both of two runs (`^`, the answered `m` and `!`, the undo of `x`: medians 36.8–60.1 ms, every p95 under 67 ms); single keys ran 23.5–31.5 ms median and the swap passed (median frame 16.7 ms, 0–1 long frames).
 
 ---
 
@@ -118,7 +115,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 - **ACTIVE cap:** 3, as a nudge (shows `4 of 3` in red, still allows the move).
 - **The board moves to Vercel** once the Wire is built (Blob, versioned writes, OAuth login). Local-first stays: the Wire is a switch.
 - **"vault it"** is the phrase. Asked writes land; automatic writes go to `inbox/` as proposals. Claude never deletes or renames Jake's work.
-- **The old board** stays reachable at `/classic` after Phase 2 until Jake says kill it.
+- **The old board** went on 22 Dec, when Jake said so.
 - **Later, after Phase 4:** a PWA with the directory tree only, no board.
 - **Still open (Jake's):** folder names for his Claude Projects.
 - **Review:** Jake does a feel check on a preview link at the end of each phase. Nothing merges to `main` without his yes.
@@ -154,10 +151,10 @@ Done when CI is green on every push and the spike works from the phone.
 ## Repo map
 
 - `src/model/` — pure, tested, the source of truth. Any change here needs a test.
-- `src/shell/` — the current UI. `Studio.tsx` (~1,120 lines) and `index.css` (~4,430 lines) are to be **retired by Phase 2, not refactored**: the new home is built in new files beside them.
+- `src/home/` — the app. `src/session/` — what a tab holds: undo, the bridge, the reports inbox, the session clock, dates in words.
 - `src/proto/` — the prototype (on `proto/pivot` only). Phase 2 builds the real version of it.
 - `agent/` — `vault-agent`: file store (`~/.vault/vault.json`), HTTP bridge on :7331, MCP stdio server, CLI. Own tests.
-- `e2e/` — Playwright. `speck/` — archived language, unused.
+- `e2e/` — Playwright.
 
 ## Commands
 

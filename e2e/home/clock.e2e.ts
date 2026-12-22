@@ -5,8 +5,8 @@ import { plant, sample } from '../helpers/home'
  * The session clock: `s` (or `clock PATH`, or the task card's `start clock`)
  * runs it on the row's card, a live dot and the time on its row and card and
  * a dot on the spine's `_` mark; it ticks without redrawing anything else,
- * carries on across a reload (`vault:session`, shared with /classic/), and a
- * stop books the seconds (rounded, as /classic/ rounds them) to the task's
+ * carries on across a reload (`vault:session`), and a
+ * stop books the seconds (rounded) to the task's
  * `spent` as one undo step. A board swap (import, restore) books it to the
  * outgoing board first and stops it; so does deleting the task it runs on.
  * Sample ids: harbour 1, NETWORK MAP 4, NAV RESTRUCTURE 14.
@@ -23,7 +23,7 @@ type Saved = { id: number; title: string; parent: number | null; status: string;
 const nodeOf = (page: Page, id: number) =>
   page.evaluate((id) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.id === id), id)
 
-/** A clock on `id` started `ago` ms before the tab's first load, as a reload (or /classic/) leaves it. */
+/** A clock on `id` started `ago` ms before the tab's first load, as a reload leaves it. */
 const running = (ctx: BrowserContext, id: number, ago: number) =>
   ctx.addInitScript(
     ({ id, ago }) => {

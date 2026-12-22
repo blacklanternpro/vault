@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { plant, sample } from '../helpers/home'
 
 /*
- * The frame: the home at /, the old board at /classic/, the spine, and the
+ * The frame: the home at /, the spine, and the
  * click-to-swap between the directory and the board.
  */
 
@@ -63,19 +63,6 @@ test.describe('the frame', () => {
     expect(w).toBeCloseTo(292, 0)
   })
 
-  test('/classic/ still shows the old board with the same task titles', async ({ page }) => {
-    await page.goto('/classic/')
-    await expect(page.getByTestId('board')).toBeVisible()
-    for (const [id, title] of [
-      [4, 'NETWORK MAP'],
-      [14, 'NAV RESTRUCTURE'],
-      [20, 'TENANT PORTAL'],
-      [31, 'PHONE APP'],
-    ] as const) {
-      await expect(page.getByTestId(`card-${id}`)).toContainText(title)
-    }
-  })
-
   test('the session: exec moves the folder, a change saves and says so with an undo, folds survive a reload', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByTestId('prompt-path')).toHaveText('~/ $')
@@ -116,12 +103,12 @@ test.describe('the frame', () => {
     await expect(page.getByTestId('undo')).toBeVisible()
   })
 
-  test('the spine has no text, only labelled icons, and links to the old board', async ({ page }) => {
+  test('the spine has no text, only labelled icons, and leads nowhere else', async ({ page }) => {
     await page.goto('/')
     const spine = page.getByTestId('spine')
     await expect(spine).toHaveText('')
-    await expect(spine.getByRole('link')).toHaveAttribute('href', '/classic/')
-    for (const b of await spine.locator('button, a').all()) {
+    await expect(spine.getByRole('link')).toHaveCount(0)
+    for (const b of await spine.locator('button').all()) {
       expect(await b.getAttribute('aria-label')).toBeTruthy()
     }
   })

@@ -54,13 +54,16 @@ test('the home opens under the headers with nothing stopped, its task card and s
   expect(seen).toEqual([])
 })
 
-test('the old board opens under them too', async ({ page }) => {
-  const seen = await troubles(page)
-  await page.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ contentType: 'text/css', body: '' }))
-  await page.goto(`${online.url}/classic/`)
-  await expect(page.locator('#root > *').first()).toBeVisible()
-  await page.waitForTimeout(500)
-  expect(seen).toEqual([])
+test('a bookmark of the old board lands on the home, with the board and a helper link’s token intact', async ({ page, context }) => {
+  await plant(context, sample())
+  for (const old of ['/classic', '/classic/', '/classic/index.html']) {
+    await page.goto(online.url + old)
+    expect(new URL(page.url()).pathname, old).toBe('/')
+    await expect(page.getByTestId('card-4')).toHaveAttribute('title', 'NETWORK MAP')
+  }
+  await page.goto(`${online.url}/classic/#bridge-token=from-an-old-link`)
+  await expect(page.getByTestId('say')).toContainText('bridge token saved')
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('vault:bridge')))!)).toMatchObject({ enabled: false, token: 'from-an-old-link' })
 })
 
 test('the page may reach the PC helper at both its addresses, and nowhere else', async ({ page }) => {

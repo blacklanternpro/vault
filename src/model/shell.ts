@@ -18,7 +18,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
  *   commands  ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear
  */
 
-/** The verbs the old board knows (what src/shell has always imported). */
+/** The verbs without `home` (the first set). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
 export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const

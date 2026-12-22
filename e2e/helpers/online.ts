@@ -26,7 +26,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIST = path.join(ROOT, 'dist')
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
 
-type Config = { rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
+type Config = { redirects: { source: string; destination: string; permanent: boolean }[]; rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
 const FUNCTIONS = ['board', 'history', 'session', 'oauth'] as const
 
 export type Online = {
@@ -59,6 +59,7 @@ export async function startOnline(port: number, passphrase: string, { app = true
   if (process.env.VERCEL) throw new Error('a test server, never to run on Vercel')
   if (app && !fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('no dist: run `npm run build` first')
   const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as Config
+  const redirects = config.redirects.map((r) => ({ match: matcher(r.source), to: r.destination, status: r.permanent ? 308 : 307 }))
   const rewrites = config.rewrites.map((r) => ({ match: matcher(r.source), to: r.destination }))
   const headers = config.headers.map((h) => ({ match: matcher(h.source), add: h.headers }))
 
@@ -69,6 +70,8 @@ export async function startOnline(port: number, passphrase: string, { app = true
 
   async function answer(req: http.IncomingMessage): Promise<Response> {
     let url = new URL(req.url ?? '/', wire.origin)
+    const moved = redirects.find((r) => r.match(url.pathname))
+    if (moved) return new Response(null, { status: moved.status, headers: { Location: moved.to } })
     for (const { match, to } of rewrites) {
       const found = match(url.pathname)
       if (!found) continue

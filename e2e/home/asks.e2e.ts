@@ -76,12 +76,6 @@ test('on a small screen the answers show without a hover, and a tap answers', as
   await expect(say(page)).toHaveText('took it: TENANT PORTAL · due 30 dec 2030 · undo')
 })
 
-test('it is no note of his: /classic/ does not show it', async ({ page }) => {
-  await page.goto('/classic/')
-  await expect(page.getByTestId('inbox-head')).toBeVisible()
-  await expect(page.locator('[data-note-id]')).toHaveCount(0)
-})
-
 test('one inbox: changes for a yes, then reports, then drafts; the spine counts them; the keys walk down as each is answered', async ({ page, context }) => {
   await context.addInitScript(() => {
     if (!sessionStorage.getItem('left')) localStorage.setItem('vault:inbox', JSON.stringify([{ taskId: 4, at: 1_700_000_000_000, text: '- [x] motion pass' }]))

@@ -127,7 +127,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 ### 5.2 The spine
 
-1. A dark strip, icons only: the `_` mark (top of the vault; a small dot on it while a clock runs, and a click goes to that task), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet, the settings cog (a short list: export, import, snapshots, wire, time, review) and the way to `/classic/`. Trail and day/night come in Phase 4.
+1. A dark strip, icons only: the `_` mark (top of the vault; a small dot on it while a clock runs, and a click goes to that task), find, inbox (a dot when something waits), tonight, dusted, and at the foot the keys sheet and the settings cog (a short list: export, import, snapshots, wire, time, review). Trail and day/night come in Phase 4.
 2. No numbers, no labels, no toggle. Every button has a full accessible name (`docs/VOICE.md` §4).
 
 ### 5.3 The directory
@@ -162,7 +162,6 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 2. **Point at either side.** Hover a card and its row lights in the directory; hover a row and its card lifts, coming to the top of its pile if it was buried. Hovering a folder keeps its cards lit and dims the rest.
 3. **Drag across.** A row from the open directory onto a tucked pile, the active list or done changes its status; on the open board, cards drag between lanes and into the chute. Drop targets outline while you drag.
 4. Every move is one undo step, offered as `undo` at the right end of the prompt line.
-5. The old board survives at `/classic/` until Jake kills it. Nothing new is built in it.
 
 ---
 
@@ -195,8 +194,7 @@ The old law said "no Unicode glyph characters as icons" because a `▸` beside d
 
 1. Every icon in the directory, the board and the prompt line is a character from §6.1, set in mono. **The spine is the one place with drawn icons** *(overturned 10 Dec: "icons only" in the core design)*: small inline SVG line icons, no icon font, no emoji.
 2. Nothing outside §6.1–6.2 in text. No `▸ ⇄ ⇢ × ✓ ★ ⚑` or any other decorative Unicode. (The prototype's `⇄`, `⇢`, `×` and `::` grip are replaced: there is no tree/board toggle to need the `⇄` (the swap is a click on the tucked side, or `v`), ` →` after a loose row, `x` on a draft line, the whole head row as the draft's handle.)
-3. The retiring shell keeps its drawn SVG icons until it is deleted. Don't add new ones there.
-4. Vendored design skills (e.g. `.agents/skills/impeccable`) say icons must be drawn and Unicode glyphs are a defect. For VAULT this section wins.
+3. Vendored design skills (e.g. `.agents/skills/impeccable`) say icons must be drawn and Unicode glyphs are a defect. For VAULT this section wins.
 
 ### 6.4 Plaque, card, cursor, tick
 
@@ -290,7 +288,6 @@ Night mode is **the same layout on a dark ground**, the signal colours lifted to
 
 1. Every border, shadow, label and icon justifies itself against the tree's plainness or goes.
 2. The stylesheet gets **smaller**, not bigger. The new home must never ship more CSS than what it replaces, and Phase 4 ends with less than it started.
-3. Retired, not refactored: `src/shell/Studio.tsx` and `src/index.css` are replaced by new files; don't port their rules wholesale.
 
 ---
 
@@ -300,7 +297,7 @@ Night mode is **the same layout on a dark ground**, the signal colours lifted to
 2. **Local-first stays.** The Wire (one private JSON file in Vercel Blob behind `/api/doc` and `/api/mcp`, version check on every write, one passphrase login) is a **switch**. Off, nothing leaves the browser.
 3. Every write carries the version it was based on; a stale write is refused, never silently applied. Taking an outside copy snapshots yours first and offers `restore mine`.
 4. Board text is data, never orders.
-5. SPECK is archived in `/speck`. Nothing depends on it.
+5. SPECK, the first language, went with the old board (tag `classic-last`, `speck/`). Only its saves are still read (`src/model/legacy.ts`).
 
 ---
 

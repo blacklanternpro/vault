@@ -1,7 +1,7 @@
 # CI on every push and pull request, every branch (audit 12).
 # Three jobs in parallel: checks (lint, build, unit, agent), browser tests
-# (Playwright e2e incl. the accessibility check, the two-writer case against a
-# real vault-agent, and the narrow-viewport smoke), and the speed harness.
+# (Playwright e2e incl. the accessibility check, the two-writer cases against a
+# real vault-agent, and narrow windows), and the speed harness.
 # Locally, `npm run ci` runs the same steps in order.
 name: CI
 
@@ -118,7 +118,7 @@ jobs:
       - name: Install Chromium system deps (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      # Soft budget: over 50ms keypress-to-paint is a warning; only a median over 200ms fails (shared runners are noisy).
+      # The budget is hard: a keypress median under 50ms and p95 under 100ms, and the swap's frames (e2e/perf/home.perf.ts).
       - name: Speed harness
         run: npm run perf
       - name: Results to the job summary
@@ -129,7 +129,7 @@ jobs:
               const r = require("./e2e/perf/results.json");
               const rows = Object.entries(r.keypress).map(([n, s]) => `| ${n} | ${s.median} | ${s.p95} | ${s.max} | ${s.longTasks} | ${s.verdict} |`);
               const load = r.load ? `Load to interactive: median **${r.load.median}ms**, p95 ${r.load.p95}ms over ${r.load.runs} loads.` : "";
-              console.log([`### Speed harness — ${r.board.items} items (budget ${r.budgetMs}ms keypress-to-paint, soft)`, "", load, "", "| keypress → paint | median ms | p95 ms | max ms | long tasks | verdict |", "|---|---:|---:|---:|---:|---|", ...rows].join("\n"));
+              console.log([`### Speed harness — ${r.board.items} items (budget ${r.budgetMs}ms keypress-to-paint)`, "", load, "", "| keypress → paint | median ms | p95 ms | max ms | long tasks | verdict |", "|---|---:|---:|---:|---:|---|", ...rows].join("\n"));
             ' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload perf results

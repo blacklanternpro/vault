@@ -133,10 +133,10 @@ describe('two tabs writing at the same moment', () => {
 
   it('a page brought back by the Back button reads what was saved while it was away', async () => {
     await open()
-    otherTab(updateNode(board(), 3, { title: 'edited at /classic/' }))
+    otherTab(updateNode(board(), 3, { title: 'edited elsewhere' }))
     await act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     await exec('rename kiln/site "site 2"')
-    expect(titles(onDisk())).toEqual(['KILN', 'site 2', 'edited at /classic/'])
+    expect(titles(onDisk())).toEqual(['KILN', 'site 2', 'edited elsewhere'])
   })
 })
 
