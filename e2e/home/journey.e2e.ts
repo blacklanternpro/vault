@@ -27,6 +27,18 @@ async function clickGround(page: Page, testId: 'dir' | 'board') {
   await page.mouse.click(box.x + box.width - 12, box.y + box.height - 12)
 }
 
+/** The task card's slide is over, and the lanes have stopped scrolling clear of it. */
+async function settled(page: Page) {
+  await page.getByTestId('drawer').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}))
+  await page.locator('.bk-scroll').evaluate(async (el) => {
+    for (let at = NaN, still = 0; still < 5; ) {
+      await new Promise(requestAnimationFrame)
+      still = el.scrollLeft === at ? still + 1 : 0
+      at = el.scrollLeft
+    }
+  })
+}
+
 test.beforeEach(async ({ context }) => {
   await plant(context, sample())
 })
@@ -148,7 +160,9 @@ test.describe('the task card over the open board', () => {
         return b.x + b.width
       }
       const left = async () => (await drawer.boundingBox())!.x
-      await expect.poll(left).toBeCloseTo(width - 420, 0)
+      // 420 wide and 10 clear of the edge (DESIGN.md), once its slide is over.
+      await settled(page)
+      expect(await left()).toBe(width - 430)
       await expect.poll(async () => (await left()) - (await right())).toBeGreaterThan(0)
       await page.keyboard.press('Escape')
       await expect(drawer).toHaveCount(0)
@@ -175,6 +189,119 @@ test.describe('the task card over the open board', () => {
     await expect(page.getByTestId('drawer')).toContainText('NETWORK MAP')
     await card(page, 14).click()
     await expect(page.getByTestId('drawer')).toContainText('NAV RESTRUCTURE')
+  })
+})
+
+test.describe('nothing moves under the pointer while a card is pressed', () => {
+  test('the task card sliding in never pushes the page sideways', async ({ page }) => {
+    await page.goto('/')
+    await expect(card(page, 14)).toBeVisible()
+    const at = (await card(page, 14).boundingBox())!.x
+    // Every frame of the slide: focus goes into a card that is still off the right edge, and the page stays put.
+    const seen = page.evaluate(async () => {
+      const xs = new Set<number>()
+      let left = 0
+      for (const end = performance.now() + 10_000; performance.now() < end; ) {
+        await new Promise(requestAnimationFrame)
+        xs.add(document.querySelector('[data-testid="card-14"]')!.getBoundingClientRect().x)
+        if (document.querySelector('[data-testid="drawer"]') && ++left > 30) break
+      }
+      return [...xs]
+    })
+    await card(page, 10).click()
+    expect(await seen).toEqual([at])
+    await expect(page.getByTestId('drawer')).toContainText('redraw the hero')
+  })
+
+  for (const motion of ['reduce', 'no-preference'] as const) {
+    test(`with the lanes scrolled for one card, a slow click on another opens it (motion: ${motion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion })
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto('/')
+      const scroll = page.locator('.bk-scroll')
+      const left = () => scroll.evaluate((e) => e.scrollLeft)
+      await card(page, 20).click()
+      await expect.poll(left).toBeGreaterThan(100)
+      await settled(page)
+      const from = await left()
+      const box = (await card(page, 15).boundingBox())!
+      // Near its right edge: the end that goes out from under the pointer when the lanes move back.
+      await page.mouse.move(box.x + box.width - 20, box.y + 40)
+      await page.mouse.down()
+      await expect(page.getByTestId('drawer')).toHaveCount(0)
+      await page.waitForTimeout(300)
+      expect(await left()).toBe(from)
+      await page.mouse.up()
+      await expect(page.getByTestId('drawer')).toContainText('SALES DECK')
+      // Closed for good, the lanes go back to where they were before the first card.
+      await page.keyboard.press('Escape')
+      await expect.poll(left).toBe(0)
+      await expect(scroll).not.toHaveAttribute('data-room', '1')
+    })
+  }
+
+  test('scrolled on down the lanes, a slow click opens the card under it, not the one the page scrolled to', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 })
+    await page.goto('/')
+    const scroll = page.locator('.bk-scroll')
+    await card(page, 10).click()
+    await settled(page)
+    await scroll.evaluate((e) => e.scrollTo({ top: e.scrollHeight, behavior: 'instant' }))
+    const from = await scroll.evaluate((e) => e.scrollTop)
+    expect(from).toBeGreaterThan(100)
+    const box = (await card(page, 31).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + 20)
+    await page.mouse.down()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await page.waitForTimeout(200)
+    expect(await scroll.evaluate((e) => e.scrollTop)).toBe(from)
+    await page.mouse.up()
+    await expect(page.getByTestId('drawer')).toContainText('PHONE APP')
+  })
+
+  test('a card pressed while the lanes are still moving is the card that opens', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto('/')
+    const box = (await card(page, 15).boundingBox())!
+    // Near the edge that leaves the pointer first; the lanes set off for TENANT PORTAL with the button down.
+    await page.mouse.move(box.x + box.width - 20, box.y + 40)
+    await page.mouse.down()
+    await page.evaluate(() => window.__vault!.send({ type: 'open', id: 20 }))
+    await expect.poll(async () => (await card(page, 15).boundingBox())!.x).toBeLessThan(box.x - 100)
+    await page.mouse.up()
+    await expect(page.getByTestId('drawer')).toContainText('SALES DECK')
+  })
+
+  test('with a card open, another can still be dragged to a lane', async ({ page }) => {
+    await page.goto('/')
+    await card(page, 4).click()
+    await settled(page)
+    const box = (await card(page, 15).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + 40)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 20, box.y + 60, { steps: 4 })
+    await expect(page.getByTestId('home')).toHaveAttribute('data-drag', '1')
+    // The lanes go back while it is held: aim at pending where it is now.
+    await expect.poll(() => page.locator('.bk-scroll').evaluate((e) => e.scrollLeft)).toBe(0)
+    const tray = (await page.getByTestId('tray-pending').boundingBox())!
+    await page.mouse.move(tray.x + tray.width / 2, tray.y + tray.height - 10, { steps: 6 })
+    await page.mouse.up()
+    await expect(page.getByTestId('lane-pending').getByTestId('card-15')).toBeVisible()
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+  })
+
+  test('a Ctrl+click on another card marks it: the open card closes and the lanes go back', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto('/')
+    const scroll = page.locator('.bk-scroll')
+    await card(page, 20).click()
+    await settled(page)
+    await expect.poll(() => scroll.evaluate((e) => e.scrollLeft)).toBeGreaterThan(100)
+    await card(page, 15).click({ modifiers: ['Control'] })
+    await expect(page.getByTestId('drawer')).toHaveCount(0)
+    await expect(card(page, 15)).toHaveAttribute('data-marked', '')
+    await expect.poll(() => scroll.evaluate((e) => e.scrollLeft)).toBe(0)
+    await expect(scroll).not.toHaveAttribute('data-room', '1')
   })
 })
 

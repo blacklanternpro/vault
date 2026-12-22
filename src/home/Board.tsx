@@ -197,13 +197,47 @@ const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: red
  * make room for it (a sheet's width of padding on the right) and an opened
  * card is scrolled clear of it; when it closes, the lanes scroll back to where
  * they were and the room goes. One swapped for the other keeps the same room.
+ * A press on a card closes the task card before the click that opens the next,
+ * so the lanes do not start back while a card is pressed, and a pressed card
+ * keeps the pointer: with the lanes moved in between, the button came up on
+ * something else and nothing opened.
  * True while the room is kept.
  */
 function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open: number | null, sheet: boolean, face: 'board' | 'tree'): boolean {
   const over = (open != null || sheet) && face === 'board'
   const [room, setRoom] = useState(over)
+  const [held, setHeld] = useState(false)
   const was = useRef<{ left: number; top: number } | null>(null)
   if (over && !room) setRoom(true)
+
+  // Pressed: the lanes do not start back yet. On the window, so it is known before Home's own press closes the task card.
+  const kept = useRef(room)
+  useLayoutEffect(() => void (kept.current = room), [room])
+  useEffect(() => {
+    let late = 0
+    const down = (e: PointerEvent) => {
+      const box = scroller.current
+      const at = e.target instanceof Element ? e.target.closest('[data-card], [data-tile]') : null
+      if (!box || !at || !box.contains(at)) return
+      window.clearTimeout(late)
+      // Lanes already on their way cannot be stopped for sure: the pressed card keeps the pointer, so the click is its own wherever it has gone.
+      at.setPointerCapture(e.pointerId)
+      if (kept.current) setHeld(true)
+    }
+    // The click comes just after the button is up (a touch's a moment later): it opens its card first.
+    const up = () => {
+      late = window.setTimeout(() => setHeld(false), 50)
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.clearTimeout(late)
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [scroller])
 
   // Opened: remember where the lanes were, then bring the card (when one was opened) out from under the sheet.
   useLayoutEffect(() => {
@@ -223,11 +257,14 @@ function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open:
   // Closed: scroll back, and give the room up once the lanes are there.
   useEffect(() => {
     const box = scroller.current
-    if (over || !room) return
+    if (over || !room || held) return
     const { left, top } = was.current ?? { left: 0, top: box?.scrollTop ?? 0 }
-    was.current = null
-    if (!box || (Math.abs(box.scrollLeft - left) < 1 && Math.abs(box.scrollTop - top) < 1)) return void setRoom(false)
-    const done = () => setRoom(false)
+    // Kept until the lanes are there: a card opened (or pressed) on the way still goes back to the same place.
+    const done = () => {
+      was.current = null
+      setRoom(false)
+    }
+    if (!box || (Math.abs(box.scrollLeft - left) < 1 && Math.abs(box.scrollTop - top) < 1)) return done()
     box.addEventListener('scrollend', done, { once: true })
     const late = window.setTimeout(done, 700)
     box.scrollTo({ left, top, behavior: behavior() })
@@ -235,7 +272,7 @@ function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open:
       box.removeEventListener('scrollend', done)
       window.clearTimeout(late)
     }
-  }, [over, room, scroller])
+  }, [over, room, held, scroller])
   return room
 }
 
