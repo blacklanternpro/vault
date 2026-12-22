@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { passphraseMatches, REFRESH_TTL, SESSION_TTL, type Held } from './auth.js'
-import { ConflictError, type FileStore } from './store.js'
+import { ConflictError, setAside, type FileStore } from './store.js'
 
 /*
  * The half of sign-in that has to be remembered: wrong guesses and the lock,
@@ -99,7 +99,7 @@ async function load(s: FileStore, now: number): Promise<Loaded> {
         bad = got
         continue
       }
-      await park(s, got.text, now)
+      await setAside(s, PARKED_PREFIX, got.text, now)
       const next = { file: startedOver(now), mark: randomUUID() }
       try {
         return { ...next, etag: await s.write(AUTH_PATH, JSON.stringify({ ...next.file, mark: next.mark }), got.etag) }
@@ -113,19 +113,6 @@ async function load(s: FileStore, now: number): Promise<Loaded> {
     // The reason could quote the file, so it stays here.
   }
   throw new AuthStateError('the sign-in state could not be read')
-}
-
-/** Keeps a damaged file to look at later. Not twice over, or a store that takes this write and no other would fill up with copies. */
-async function park(s: FileStore, text: string, now: number): Promise<void> {
-  const kept = text || 'the file was empty' // Blob refuses to store nothing
-  const last = (await s.list(PARKED_PREFIX)).at(-1)
-  if (last && (await s.read(last))?.text === kept) return
-  const path = `${PARKED_PREFIX}${new Date(now).toISOString().replaceAll(':', '-')}.json`
-  try {
-    await s.write(path, kept, null)
-  } catch (err) {
-    if (!(err instanceof ConflictError) || (await s.read(path))?.text !== kept) throw err
-  }
 }
 
 /**
