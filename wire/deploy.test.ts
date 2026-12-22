@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 /* What Vercel is told, and what it would put online. */
 
 const root = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url))
-const config = JSON.parse(readFileSync(root('vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
-const FUNCTIONS = ['board', 'history', 'oauth', 'session']
+const config = JSON.parse(readFileSync(root('vercel.json'), 'utf8')) as { redirects: { source: string; destination: string; permanent: boolean }[]; rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
+const FUNCTIONS = ['board', 'history', 'mcp', 'oauth', 'session']
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -38,13 +38,18 @@ describe('vercel.json', () => {
   it('sends every address to a function that is there', () => {
     for (const { source, destination } of config.rewrites) expect(existsSync(root(`${new URL(destination, 'https://x').pathname.slice(1)}.ts`)), source).toBe(true)
   })
+  it('sends the old board’s addresses to the home, and takes no other', () => {
+    const to = (path: string) => config.redirects.find((r) => new RegExp(`^${r.source}$`).test(path))?.destination
+    for (const path of ['/classic', '/classic/', '/classic/index.html', '/classic/a/b']) expect(to(path), path).toBe('/')
+    for (const path of ['/', '/classical', '/api/board', '/assets/classic.js', '/authorize']) expect(to(path), path).toBeUndefined()
+  })
   it('guards every page, and leaves the sign-in page the policy it sends itself', () => {
-    for (const path of ['/', '/classic/', '/index.html', '/assets/home.js', '/authorized', '/tokens']) {
+    for (const path of ['/', '/index.html', '/assets/home.js', '/authorized', '/tokens']) {
       expect(headersOf(path).get('content-security-policy'), path).toContain("frame-ancestors 'none'")
       expect(headersOf(path).get('content-security-policy')!.match(/default-src/g), `${path}: one policy, not two at once`).toHaveLength(1)
     }
     // form-action on /authorize would stop the way back to Claude.
-    for (const path of ['/authorize', '/token', '/register', '/api/board', '/.well-known/oauth-protected-resource/api/mcp']) expect(headersOf(path).get('content-security-policy'), path).toBeNull()
+    for (const path of ['/authorize', '/token', '/register', '/api/board', '/api/mcp', '/.well-known/oauth-protected-resource/api/mcp']) expect(headersOf(path).get('content-security-policy'), path).toBeNull()
     for (const path of ['/', '/authorize', '/api/board']) expect(headersOf(path).get('x-content-type-options'), path).toBe('nosniff')
   })
   it('runs no script but its own, and never tells a page to send `Origin: null`', () => {

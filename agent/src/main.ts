@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { importText } from '../../src/model/store.js'
+import { VerbError } from '../../src/model/verbs.js'
 import { AGENT_VERSION, DEFAULT_HOST, DEFAULT_MAX_BODY, DEFAULT_ORIGINS, DEFAULT_PORT, formatSize, LIVE_SITE_ORIGIN, parseSize, resolveFile, resolveOrigins } from './config.js'
 import { startBridge } from './http.js'
 import { runMcp } from './mcp.js'
@@ -217,7 +218,7 @@ export async function main(argv: string[], streams: Partial<Streams> = {}): Prom
         return 2
     }
   } catch (e) {
-    if (e instanceof AgentError || e instanceof StoreError || e instanceof TokenError) {
+    if (e instanceof AgentError || e instanceof VerbError || e instanceof StoreError || e instanceof TokenError) {
       err(`${e.message}\n`)
       return 1
     }

@@ -264,7 +264,7 @@ describe('codes', () => {
   it('start a sign-in once', async () => {
     const held = await redeemCode(s, code(), T0)
     expect(held).toMatchObject({ v: 1 })
-    expect(await listSignIns(s)).toEqual([{ id: held!.sid, label: 'Claude', createdAt: T0, lastUsed: T0 }])
+    expect(await listSignIns(s)).toEqual([{ id: held!.sid, label: 'Claude', claude: true, createdAt: T0, lastUsed: T0 }])
     expect(await redeemCode(s, code(), T0 + 1)).toBeNull()
     expect(await listSignIns(s)).toHaveLength(1)
   })
@@ -393,7 +393,7 @@ describe('sign-ins', () => {
     const b = (await redeemCode(s, code(), T0 + 1))!
     const all = await listSignIns(s)
     expect(all.map((x) => x.id)).toEqual([b.sid, a.sid])
-    expect(Object.keys(all[0]).sort()).toEqual(['createdAt', 'id', 'label', 'lastUsed'])
+    expect(Object.keys(all[0]).sort()).toEqual(['claude', 'createdAt', 'id', 'label', 'lastUsed'])
   })
   it('end one at a time', async () => {
     const a = (await startSession(s, 1, 'a', T0))!

@@ -8,7 +8,7 @@
 
 **Tech stack:** `@vercel/blob`, `mcp-handler` or the MCP server SDK as the spike uses it, `jose`, `zod`, Node 24. Start from branch `w0/wire-spike` (`wire/board.ts`, `wire/auth.ts`, `wire/oauth.ts`, `wire/page.ts`); port `wire/push.ts` only through `src/model/verbs.ts`.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-vault-core-design.md`, Call 3, as changed by the roadmap: work agreed in chat lands; unprompted work waits.
+**Spec:** `docs/archive/specs/2026-12-10-vault-core-design.md`, Call 3, as changed by the roadmap: work agreed in chat lands; unprompted work waits.
 
 ## Global constraints
 
@@ -91,6 +91,7 @@ The server instructions carry the "vault it" habit, the folder rule, the receipt
 - The online board is another `Transport` for `createBridgeSync`. Push after a 2 s pause, pull on focus and every 30 s while visible. Offline is normal: edits queue in the browser and merge on return.
 - First connection asks once, in the sheet, with both row counts and dates: `put this board online` or `take the online board`. The one not taken goes to snapshots. A never-saved demo board can only take.
 - The settings sheet: online (`on · saved 21:14`, `offline · 3 changes waiting`), signed-in devices with `end`, history with `restore`, and **Set up Claude**: the connector address and copy buttons for the project line, the first-ingestion prompt and the nightly sweep prompt. One sheet, no tabs.
+- **Ruled: the online board and the PC helper both on.** The browser is where the two meet, and the online board wins. It goes first, the two take turns (`src/session/turns.ts`), and its ids stand: a new row the helper gave the same number moves, and a row of ours that the online merge moves is remembered for the helper until a push has told it (`src/model/sync.ts` `agreedAcross`, `asOurs`). So a number names one task in all three places. Held by `src/session/hub.property.test.ts`.
 
 ### Task 6: While you were out
 
@@ -101,6 +102,15 @@ The server instructions carry the "vault it" habit, the folder rule, the receipt
 ### Task 7: Security review
 
 A fresh agent with the code, this plan and the live preview tries to: sign in without the passphrase, beat the attempt limit in parallel, replay codes and tokens, write from another site, read another path from the store, make a tool act on instructions planted in a task title, and overwrite a filled field. Every finding is fixed or ruled on here before the next task.
+
+Ruled on 22 Dec, on the code (the preview is still to be tried):
+
+- A tool that writes takes a row by its number, its name, a typo in a long name, or its first whole words, when one row fits. Otherwise it says so and writes nothing. Reading stays forgiving.
+- A full trail gives up Claude's oldest lines before any of Jake's.
+- Claude's writes stop 256 KB short of the 4 MB, so his own next edit always fits.
+- Text from Claude is kept without characters that hide or reverse it.
+- Every function stops at 30 seconds, and none holds a stream open.
+- The lock on new sign-ins stays one lock for everyone. A signed-in device lifts it; with none, deleting `vault/auth.json` in the store does, and signs everyone out.
 
 ### Task 8: Going live (Jake)
 

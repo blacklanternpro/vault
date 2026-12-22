@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { byId, childrenOf, progressOf, sanitizeDoc, toggleDone, trailOf } from './doc'
-import { applyPlan, levenshtein, matchReport, normalizeTitle, parseReport, revertApplied, titleScore } from './report'
+import { applyPlan, levenshtein, matchReport, normalizeTitle, parseReport, titleScore } from './report'
 import type { Doc } from './types'
 
 function tiny(): Doc {
@@ -165,7 +165,6 @@ describe('applyPlan', () => {
     expect(trailOf(d, 2)).toEqual([{ at: 1234, kind: 'report', node: 2, text: 'report: 1 ticked, 2 added, left off noted' }])
     expect(applied.ticked).toEqual([5])
     expect(applied.added).toHaveLength(2)
-    expect(applied.leftOffWas).toBe('old note')
     // The old doc is untouched, so one commit is one undo step.
     expect(progressOf(before, 2)).toEqual({ done: 2, total: 5 })
   })
@@ -176,19 +175,6 @@ describe('applyPlan', () => {
     expect(applied.doc).toBe(d)
     expect(applied.summary).toBe('report: nothing to apply')
     expect(applyPlan(d, 99, [{ kind: 'add', title: 'x' }]).doc).toBe(d)
-  })
-
-  it('can be taken back out of a doc that moved on', () => {
-    const before = tiny()
-    const plan = matchReport(before, 2, parseReport('- [x] Create wireframes\n- [ ] Ship to staging\nLeft off: waiting on copy'))
-    const applied = applyPlan(before, 2, plan.rows)
-    // Something else happens after the report: another line is ticked by hand.
-    const later = toggleDone(applied.doc, 6)
-    const reverted = revertApplied(later, 2, applied)
-    expect(byId(reverted, 5)?.status).toBe('pending')
-    expect(byId(reverted, 6)?.status).toBe('done')
-    expect(childrenOf(reverted, 2).some((n) => n.title === 'Ship to staging')).toBe(false)
-    expect(byId(reverted, 2)?.leftOff).toBe('old note')
   })
 })
 

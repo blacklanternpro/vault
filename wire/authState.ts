@@ -38,7 +38,8 @@ export class AuthStateError extends Error {
   override name = 'AuthStateError'
 }
 
-export type SignIn = { id: string; label: string; createdAt: number; lastUsed: number }
+/** `claude`: it came through the connector (it holds a refresh token), not a browser. */
+export type SignIn = { id: string; label: string; claude: boolean; createdAt: number; lastUsed: number }
 
 type AuthFile = {
   /** Raised to end every sign-in at once. */
@@ -47,7 +48,7 @@ type AuthFile = {
   failed: { at: number[]; locks: number; until: number }
   codes: { id: string; at: number }[]
   /** `refresh` is the id of the one refresh token that still works; a browser has none. `was` is the one it took over from, and when. */
-  signIns: (SignIn & { refresh: string | null; was?: { id: string; at: number } })[]
+  signIns: (Omit<SignIn, 'claude'> & { refresh: string | null; was?: { id: string; at: number } })[]
 }
 
 /** What a damaged file gives way to. The time is a version no earlier token or code can carry. */
@@ -249,7 +250,7 @@ export async function touchSignIn(s: FileStore, held: Held, now: number): Promis
 /** Who is signed in, newest first. */
 export async function listSignIns(s: FileStore, now = Date.now()): Promise<SignIn[]> {
   const { file } = await load(s, now)
-  return file.signIns.map(({ id, label, createdAt, lastUsed }) => ({ id, label, createdAt, lastUsed })).sort((a, b) => b.createdAt - a.createdAt)
+  return file.signIns.map(({ id, label, refresh, createdAt, lastUsed }) => ({ id, label, claude: refresh !== null, createdAt, lastUsed })).sort((a, b) => b.createdAt - a.createdAt)
 }
 
 /** Ends one sign-in. False if there was none by that id. */

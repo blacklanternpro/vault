@@ -113,8 +113,8 @@ describe('docs/ACTIONS.md', () => {
   })
 
   it('(f) slice 2 is built: its actions are in the registry, and LATER holds only what waits', () => {
-    expect([...LATER]).toEqual(['file-line', 'take', 'drop'])
+    expect([...LATER]).toEqual([])
     const built = new Set(ACTIONS.map((a) => a.id))
-    for (const id of ['settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'mark', 'batch', 'yank', 'put', 'jump-inbox', 'paste-tree', 'file-draft', 'discard-draft', 'export-tree', 'clock', 'timesheet', 'review', 'report']) expect(built, id).toContain(id)
+    for (const id of ['settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'mark', 'batch', 'yank', 'put', 'jump-inbox', 'paste-tree', 'file-draft', 'discard-draft', 'file-line', 'export-tree', 'clock', 'timesheet', 'review', 'report']) expect(built, id).toContain(id)
   })
 })

@@ -9,6 +9,9 @@ import { hoursOf, monthOf, timesheetRows } from '../model/timesheet'
 import type { Doc, Node } from '../model/types'
 import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
 import { typed } from './keys'
+import { ClaudeView, OnlineView } from './OnlineSheet'
+import { onlineValue } from './onlineWords'
+import { SinceView } from './SinceSheet'
 import type { SheetView } from './state'
 import { useVault, type Vault } from './useVault'
 import './sheet.css'
@@ -31,18 +34,23 @@ import './sheet.css'
 type Kind = SheetView['kind']
 
 /** The sheet's accessible name, per kind (VOICE §4.1). */
-const SHEET_NAME: Record<Kind, string> = {
+// oxlint-disable-next-line react/only-export-components -- the names sit beside the frame that carries them
+export const SHEET_NAME: Record<Kind, string> = {
   settings: 'Settings',
   snapshots: 'Snapshots',
   wire: 'Sync',
   time: 'Time by folder',
   review: 'Weekly review',
   report: 'Report',
+  note: 'Note',
+  online: 'Online board',
+  claude: 'Set up Claude',
+  since: 'While you were out',
 }
 
 /** The settings list, in this order. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the list sits beside the sheet that draws it
-export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'wire', 'timesheet', 'review']
+export const SETTINGS: readonly string[] = ['export-file', 'import-file', 'snapshots', 'online', 'claude', 'wire', 'timesheet', 'review']
 
 /** The size of the file `export` would write for this board, worked out once per board. */
 const sizes = new WeakMap<Doc, string>()
@@ -69,6 +77,7 @@ function exportValue(v: Vault): ReactNode {
 const SETTING_VALUE: Partial<Record<string, (v: Vault) => ReactNode>> = {
   'export-file': exportValue,
   snapshots: (v) => String(v.snaps().length),
+  online: (v) => onlineValue(v.online, Date.now()),
   wire: (v) => (v.wire.on ? 'on' : 'off'),
 }
 
@@ -154,7 +163,7 @@ export function SheetEmpty() {
   return <p className="sh-empty">_</p>
 }
 
-/** The short list: export, import, snapshots, wire, time, review (the cog is their mouse path). A list, never a settings app. */
+/** The short list: export, import, snapshots, online, set up claude, wire, time, review (the cog is their mouse path). A list, never a settings app. */
 function Settings() {
   const vault = useVault()
   const defs = SETTINGS.flatMap((id) => ACTIONS.filter((a) => a.id === id))
@@ -411,6 +420,26 @@ function ReportView({ view }: { view: SheetView }) {
   )
 }
 
+/** A note in full, to read or copy, with what can be done with it. */
+function NoteView({ view }: { view: SheetView }) {
+  const { doc, run } = useVault()
+  const note = view.kind === 'note' ? doc.notes.find((n) => n.id === view.note) : undefined
+  if (!note) return null
+  return (
+    <SheetFrame kind="note" name={SHEET_NAME.note} title={note.date ? `note \u00b7 ${note.date}` : 'note'}>
+      <pre className="sh-words" data-testid="note-words">
+        {note.text}
+      </pre>
+      <button type="button" className="sh-apply" data-row="1" onClick={() => run('file-line', { text: note.id })}>
+        file
+      </button>
+      <button type="button" className="sh-apply" data-row="1" onClick={() => run('remove-note', { text: note.id })}>
+        remove
+      </button>
+    </SheetFrame>
+  )
+}
+
 /** One view per kind; each later task adds its own. */
 // oxlint-disable-next-line react/only-export-components -- the plan's interface: the views sit beside the sheet that draws them
 export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>> = {
@@ -420,6 +449,10 @@ export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>>
   time: Time,
   review: Review,
   report: ReportView,
+  note: NoteView,
+  online: OnlineView,
+  claude: ClaudeView,
+  since: SinceView,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */
@@ -443,7 +476,8 @@ export function SideSheet() {
       // Only the focus the sheet took away with it: a press on a row or card that closed it keeps its own.
       const now = document.activeElement
       if (now && now !== document.body) return
-      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
+      // Nothing scrolls to it: the card or row being pressed must stay under the pointer (as the task card's).
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus({ preventScroll: true })
     }
   }, [shown])
 

@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxEntry } from '../model/bridge'
-import { INBOX_KEY, readInbox } from '../shell/useInbox'
+import { INBOX_KEY, readInbox } from '../session/useInbox'
 import { ANSWERED_KEY, useReports } from './useReports'
 
 /*
@@ -113,6 +113,30 @@ describe('useReports', () => {
     act(() => t.hook.answer(r))
     t.poll([{ ...A }])
     expect(texts(t.hook)).toEqual([])
-    expect(t.hook.putBack(r)).toBe(false)
+    let kept = true
+    act(() => void (kept = t.hook.putBack(r)))
+    expect(kept).toBe(false)
+    // Its words still wait here, for as long as the tab does; an answer clears them.
+    t.poll([])
+    expect(t.hook.reports).toEqual([r])
+    expect(t.hook.current()).toEqual([r])
+    act(() => t.hook.answer(r))
+    expect(texts(t.hook)).toEqual([])
+    expect(t.hook.current()).toEqual([])
+  })
+
+  it('put back in one tab: the other, which hears of the inbox before the answers, does not take it away again', () => {
+    const [one, two] = [tab([A]), tab([A])]
+    const [r] = one.hook.reports
+    act(() => one.hook.answer(r))
+    heard(ANSWERED_KEY)
+    one.poll([])
+    two.poll([])
+    act(() => void one.hook.putBack(r))
+    heard(INBOX_KEY)
+    expect(readInbox()).toHaveLength(1)
+    heard(ANSWERED_KEY)
+    expect(texts(two.hook)).toEqual([A.text])
+    expect(readInbox()).toHaveLength(1)
   })
 })

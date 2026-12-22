@@ -2,10 +2,11 @@ import { memo, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } 
 import { byId, childrenOf, isCard, kindOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
-import { dateOf } from '../shell/time'
+import { dateOf } from '../session/time'
 import { useClock } from './Clock'
 import { columnsOf, wordsOf } from './columns'
 import { draggedDraft, draggedId, endDrag } from './drag'
+import { shownLines } from './inbox'
 import { InboxItem } from './InboxLines'
 import { Field, Row, type Acts, type RowKind } from './Row'
 import type { Ui } from './state'
@@ -119,14 +120,16 @@ function rowOf({ t, node, kind }: Shape) {
   )
 }
 
-/** A new line being typed: a folder, a task in a folder, or a subtask in a task. */
+/** A new line being typed: a folder, a task in a folder, a subtask in a task, or (no parent, a lane) a task with no folder in scope. */
 function NewLine({ acts, parent, before, lane, doc }: { acts: Acts; parent: number | null; before: number | null; lane?: Lane; doc: Doc }) {
-  const where = parent == null ? 'new-folder' : kindOf(doc, parent) === 'project' ? 'new-task' : 'new-subtask'
+  const loose = parent == null && lane !== undefined
+  const where = loose ? 'new-task' : parent == null ? 'new-folder' : kindOf(doc, parent) === 'project' ? 'new-task' : 'new-subtask'
   return (
     <Field
       acts={acts}
-      label={parent == null ? 'New folder name' : 'New row'}
-      onEnter={(text) => acts.run(where, parent == null ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
+      label={where === 'new-folder' ? 'New folder name' : 'New row'}
+      placeholder={loose ? 'name it, or folder/ name it' : undefined}
+      onEnter={(text) => acts.run(where, where === 'new-folder' ? { text, before } : { parent, before, text, ...(lane && { lane }) })}
     />
   )
 }
@@ -326,7 +329,10 @@ export function Directory() {
   const roots = (special ? 2 : 0) + folders.length
   const onFolder = folders.findIndex((f) => path.has(f.id))
   const on = onFolder >= 0 ? onFolder + (special ? 2 : 0) : -1
-  const newFolder = ui.edit?.kind === 'new' && ui.edit.parent === null
+  // Typed at the foot: a new folder, or a task with no folder in scope (the open board draws that one in its lane).
+  const atFoot = edit?.kind === 'new' && edit.parent === null && !(edit.lane && ui.face === 'board') ? edit : null
+  const waiting = shownLines(inbox, ui.notes)
+  const more = inbox.length - waiting.length
 
   return (
     <section
@@ -386,11 +392,20 @@ export function Directory() {
                     </span>
                     <div className="dr-kids">
                       {inbox.length ? (
-                        inbox.map((line, i) => (
-                          <div key={line.id} className={itemCls(i, inbox.length, -1)}>
-                            <InboxItem line={line} on={ui.draft === line.id} acts={acts} />
-                          </div>
-                        ))
+                        <>
+                          {waiting.map((line, i) => (
+                            <div key={line.id} className={itemCls(i, waiting.length + (more ? 1 : 0), -1)}>
+                              <InboxItem line={line} on={ui.draft === line.id} acts={acts} />
+                            </div>
+                          ))}
+                          {more > 0 && (
+                            <div className="dr-c l" data-inbox="more">
+                              <button type="button" className="dr-name dr-quiet live" data-testid="notes-more" onClick={() => run('more-notes')}>
+                                + {more} more
+                              </button>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <div className="dr-c f l dr-quiet">nothing<span className="dr-tail"> waiting</span></div>
                       )}
@@ -406,8 +421,8 @@ export function Directory() {
             </div>
           </div>
           <div className="dr-foot">
-            {newFolder ? (
-              <NewLine acts={acts} parent={null} before={ui.edit?.kind === 'new' ? ui.edit.before : null} doc={doc} />
+            {atFoot ? (
+              <NewLine acts={acts} parent={null} before={atFoot.before} lane={atFoot.lane} doc={doc} />
             ) : (
               <button type="button" className="dr-ghost live" data-testid="new-folder" onClick={() => run('new-folder')} {...draftDrop(run, null)}>
                 + new folder

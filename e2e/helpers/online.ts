@@ -7,6 +7,7 @@ import type { Doc } from '../../src/model/types'
 import { serve } from '../../wire/api'
 import { deriveKeys } from '../../wire/auth'
 import type { Wire } from '../../wire/env'
+import { handleMcp } from '../../wire/mcp'
 import { BOARD_PATH, MemoryStore, readBoard, updateBoard, type Board } from '../../wire/store'
 
 /*
@@ -25,7 +26,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIST = path.join(ROOT, 'dist')
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
 
-type Config = { rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
+type Config = { redirects: { source: string; destination: string; permanent: boolean }[]; rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
 const FUNCTIONS = ['board', 'history', 'session', 'oauth'] as const
 
 export type Online = {
@@ -53,21 +54,24 @@ function matcher(source: string): (pathname: string) => Record<string, string> |
   }
 }
 
-/** Starts it on `port` (0: any free one). `npm run build` first: it serves `dist` as it stands. */
-export async function startOnline(port: number, passphrase: string): Promise<Online> {
+/** Starts it on `port` (0: any free one). `npm run build` first: it serves `dist` as it stands (`app: false`: the functions alone). `tz`: Jake's time zone. */
+export async function startOnline(port: number, passphrase: string, { app = true, tz }: { app?: boolean; tz?: string } = {}): Promise<Online> {
   if (process.env.VERCEL) throw new Error('a test server, never to run on Vercel')
-  if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('no dist: run `npm run build` first')
+  if (app && !fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('no dist: run `npm run build` first')
   const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as Config
+  const redirects = config.redirects.map((r) => ({ match: matcher(r.source), to: r.destination, status: r.permanent ? 308 : 307 }))
   const rewrites = config.rewrites.map((r) => ({ match: matcher(r.source), to: r.destination }))
   const headers = config.headers.map((h) => ({ match: matcher(h.source), add: h.headers }))
 
   let skew = 0
   const now = () => Date.now() + skew
   const store = new MemoryStore()
-  const wire: Wire = { origin: '', passphrase, keys: deriveKeys(`test ${Math.random()} ${Math.random()}`), store, now }
+  const wire: Wire = { origin: '', passphrase, keys: deriveKeys(`test ${Math.random()} ${Math.random()}`), store, now, ...(tz && { tz }) }
 
   async function answer(req: http.IncomingMessage): Promise<Response> {
     let url = new URL(req.url ?? '/', wire.origin)
+    const moved = redirects.find((r) => r.match(url.pathname))
+    if (moved) return new Response(null, { status: moved.status, headers: { Location: moved.to } })
     for (const { match, to } of rewrites) {
       const found = match(url.pathname)
       if (!found) continue
@@ -77,11 +81,12 @@ export async function startOnline(port: number, passphrase: string): Promise<Onl
       break
     }
     const fn = FUNCTIONS.find((f) => url.pathname === `/api/${f}`)
-    if (fn) {
+    if (fn || url.pathname === '/api/mcp') {
       const chunks: Buffer[] = []
       for await (const chunk of req) chunks.push(chunk as Buffer)
       const sent = Object.entries(req.headers).map(([k, v]) => [k, String(v)] as [string, string])
-      return serve(fn, new Request(url, { method: req.method, headers: sent, body: chunks.length ? Buffer.concat(chunks) : undefined }), wire)
+      const asked = new Request(url, { method: req.method, headers: sent, body: chunks.length ? Buffer.concat(chunks) : undefined })
+      return fn ? serve(fn, asked, wire) : handleMcp(asked, wire)
     }
     const file = path.join(DIST, decodeURIComponent(url.pathname), url.pathname.endsWith('/') ? 'index.html' : '')
     if (!file.startsWith(DIST + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response('not found', { status: 404 })
@@ -106,8 +111,8 @@ export async function startOnline(port: number, passphrase: string): Promise<Onl
     url: wire.origin,
     store,
     board: async () => {
-      const { rev, savedAt, doc } = await readBoard(store)
-      return { rev, savedAt, doc }
+      const { etag: _, ...board } = await readBoard(store)
+      return board
     },
     change: async (fn) => (await updateBoard(store, (doc) => ({ doc: fn(doc), result: null }), now())).rev,
     lose: () => store.remove(BOARD_PATH),

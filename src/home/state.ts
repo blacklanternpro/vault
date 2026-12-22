@@ -15,14 +15,14 @@ export type Zone = 'tree' | 'board' | 'drawer' | 'prompt'
 
 export type Edit =
   | { kind: 'rename'; id: number }
-  /** parent null = a new folder */
+  /** parent null = a new folder; with a lane, a task with no folder in scope (`unsorted/`, unless its line names one) */
   | { kind: 'new'; parent: number | null; before: number | null; lane?: Lane }
   | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' | 'note' }
 
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 
-/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card; `report` names the one waiting in inbox/ that it shows (`id` null: it has no task), absent for a pasted one. */
-export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string }
+/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card; `report` names the one waiting in inbox/ that it shows (`id` null: it has no task), absent for a pasted one; `note` is the note read in full. */
+export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'online' } | { kind: 'claude' } | { kind: 'since' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string } | { kind: 'note'; note: string }
 
 export type Ui = {
   face: Face
@@ -58,9 +58,11 @@ export type Ui = {
   marks: readonly number[]
   /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
   clip: Clip | null
-  /** The line in inbox/ the keys are on (a draft's note id, or a report's key: inbox.ts): never with a cursor row; `x` drops it, `m` files a draft, `Enter` opens a report. */
+  /** The line in inbox/ the keys are on (a note's id, or a report's key: inbox.ts): never with a cursor row; `y` and `n` answer a change, `Enter` opens a report, `m` files a draft or a note, `x` drops any of the three. */
   draft: string | null
-  /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
+  /** Every note in inbox/ shows, not only the first few. */
+  notes: boolean
+  /** The draft or note `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
   filing: string | null
 }
 
@@ -84,6 +86,7 @@ export const INITIAL_UI: Ui = {
   marks: [],
   clip: null,
   draft: null,
+  notes: false,
   filing: null,
 }
 
@@ -112,7 +115,9 @@ export type UiEvent =
   | { type: 'clip'; clip: Clip | null }
   /** The keys go to a draft (closing the task card, the cursor off its row), or (null) leave it. */
   | { type: 'draft'; id: string | null }
-  /** The filing picker opens on a draft, or (null) closes. */
+  /** Every note in inbox/ shows from here on. */
+  | { type: 'notes' }
+  /** The filing picker opens on a draft or a note, or (null) closes. */
   | { type: 'filing'; id: string | null }
   /** A view opens the sheet and closes the task card, the menu, the picker and a field; null closes it. */
   | { type: 'sheet'; sheet: SheetView | null }
@@ -175,13 +180,15 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
     case 'draft':
       // The keys leave the task card with it; the prompt line keeps them (a command named the draft).
       return e.id == null ? { ...ui, draft: null } : { ...ui, draft: e.id, cursor: null, open: null, zone: ui.zone === 'drawer' ? ui.face : ui.zone }
+    case 'notes':
+      return { ...ui, notes: true }
     case 'filing':
       return { ...ui, filing: e.id }
     case 'sheet':
       // Nothing stays open beneath it with its keys blocked.
       return e.sheet ? { ...ui, sheet: e.sheet, open: null, menu: null, picker: null, filing: null, edit: null, zone: ui.face } : { ...ui, sheet: null }
     case 'reset':
-      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], draft: null, filing: null, zone: ui.face }
+      return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], draft: null, notes: false, filing: null, zone: ui.face }
     case 'settle':
       return settle(ui, e.doc, e.reports ?? [])
     case 'escape':
@@ -244,11 +251,12 @@ function settle(ui: Ui, doc: Doc, reports: readonly string[]): Ui {
   if (ui.menu && ui.menu.id != null && !has(ui.menu.id)) drop('menu', null)
   // A waiting report outlives its task (the sheet then shows its words), but not its own answer.
   if (ui.sheet?.kind === 'report' && !(ui.sheet.report ? reports.includes(ui.sheet.report) : ui.sheet.id != null && has(ui.sheet.id))) drop('sheet', null)
+  const note = (id: string) => doc.notes.some((n) => n.id === id)
+  if (ui.sheet?.kind === 'note' && !note(ui.sheet.note)) drop('sheet', null)
   const folded = ui.folded.filter(has)
   if (folded.length !== ui.folded.length) drop('folded', folded)
   const marks = ui.marks.filter(has)
   if (marks.length !== ui.marks.length) drop('marks', marks)
-  const note = (id: string) => doc.notes.some((n) => n.id === id)
   if (ui.draft != null && !note(ui.draft) && !reports.includes(ui.draft)) drop('draft', null)
   if (ui.filing != null && !note(ui.filing)) drop('filing', null)
   return changed ? next : ui

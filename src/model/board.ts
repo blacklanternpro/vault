@@ -70,8 +70,8 @@ export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: strin
   return sum
 }
 
-/** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE`. */
-const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})$`)
+/** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE` (`moved to DUSTED (was DONE)`). */
+const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})(?: \\(was [^)]*\\))?$`)
 const LANE_OF_LABEL = new Map(Object.entries(LANE_LABEL).map(([lane, label]) => [label, lane as Lane]))
 
 /**
@@ -94,8 +94,8 @@ export function lastLaneMoves(doc: Doc): Map<number, { at: number; lane: Lane }>
 
 /**
  * Cards that went to DONE since local midnight. When a card went is its trail's
- * last lane move, if that move was to DONE (the registry, the old board, the
- * chute and vault-agent all write one). A done card whose last lane move went
+ * last lane move, if that move was to DONE (the registry and vault-agent
+ * both write one). A done card whose last lane move went
  * somewhere else, or that has none (a writer that keeps no trail), counts by
  * its `touched` stamp. A done card only renamed today, done long before, does
  * not count.

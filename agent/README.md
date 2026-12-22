@@ -176,24 +176,23 @@ rev yet reads as rev 0.
 **Inbox by id.** Reports are removed with `DELETE /inbox/<id>`. Removal by
 position (`DELETE /inbox/0`) is gone: two removals at once could take the wrong
 item (audit 11). A bare number now gets `400` saying to use the id. `POST
-/inbox` answers the new item's `id`. Agents that file reports through MCP
-(`vault_report`) or the CLI (`vault-agent report`) write to `inbox.json`
-directly; their items get ids the same way.
+/inbox` answers the new item's `id`. A report `vault_report` or
+`vault-agent report` could not apply is written to `inbox.json` directly, with
+an id the same way.
 
 The bridge does not listen beyond loopback unless you pass `--host`.
 
 ### How the web app syncs
 
-With "Local agent bridge" on, the app (`src/model/bridge.ts`, `src/shell/useBridge.ts`):
+With "Local agent bridge" on, the app (`src/model/bridge.ts`, `src/session/useBridge.ts`):
 
 1. sends `Authorization: Bearer <token>` on every request, the token taken
    from the `#bridge-token=` link;
 2. polls `GET /doc` and remembers the `rev` it last saw;
 3. on a local change, `PUT /doc` with `base` = that rev;
 4. on `409`, merges with the envelope in the response and puts again with its `rev`;
-5. shows `GET /inbox` items as a line each in `inbox/` (at `/classic/`, a
-   notice) and `DELETE /inbox/<id>`s each once it is applied or dismissed
-   (`/classic/`: once read);
+5. shows `GET /inbox` items as a line each in `inbox/` and
+   `DELETE /inbox/<id>`s each once it is applied or dismissed;
 6. optionally reads `GET /events?since=<lastSeen>` for "since last time".
 
 ## The MCP server (`vault-agent mcp`)
@@ -205,18 +204,20 @@ JSON text block, and `structuredContent`):
 | --- | --- | --- |
 | `vault_list_tasks` | `project?`, `status?`, `tonight?` | cards as a compact table plus rows |
 | `vault_get_task` | `id` or `title` | the task's markdown brief (below) plus a JSON summary |
-| `vault_tick` | `id`, `subtask` | marks an open subtask done (title match: case-insensitive, Levenshtein ≤ 2, or prefix; or its id) |
+| `vault_tick` | `id`, `subtask` | marks an open subtask done (by its title or its id) |
 | `vault_add_subtask` | `id`, `title`, `done?` | adds a line; refuses an exact duplicate |
 | `vault_set_status` | `id`, `status` | `pending`, `rnd`, `active`, `done`, `dusted` |
-| `vault_set_next` | `id`, `next` | the one next action; `""` clears |
-| `vault_left_off` | `id`, `text` | where work stopped; `""` clears |
+| `vault_set_next` | `id`, `next` | the one next action; `""` clears. Written by the person: waits for their yes |
+| `vault_left_off` | `id`, `text` | where work stopped; `""` clears. Written by the person: waits for their yes |
 | `vault_add_link` | `id`, `url`, `label?` | http(s) only; label defaults to the host |
-| `vault_report` | `id`, `report` | parses a markdown report and applies it in one write; files it in the inbox |
+| `vault_report` | `id`, `report` | parses a markdown report and applies it in one write; one it could not apply is filed in the inbox |
 | `vault_create_task` | `project`, `title`, `status?`, `next?`, `due?` | a new card; `due` is `YYYY-MM-DD` |
 | `vault_search` | `q` | projects, tasks and subtasks whose title or goal contains `q` |
 
 `id` is a number (`5`), a string (`"5"`, `"#5"`), or a title. Titles are matched
-forgivingly: exact, a typo or two, a prefix, or a phrase only one title contains.
+forgivingly by the tools that read: exact, a typo or two, a prefix, or a phrase
+only one title contains. The tools that write want it surer: the title, a typo in
+a long one, or its first whole words, and one row only that fits.
 A miss is an error that names the nearest thing:
 `No task matches 'navv'; closest: NAV RESTRUCTURE (#8)`. A tie is an error that
 lists the candidates and asks for the id.
@@ -364,11 +365,11 @@ What `vault_report`, `vault-agent report` and the web app's **Paste report** rea
 Left off: halfway through the pricing section
 ```
 
-- `- [x] title`: the open subtask whose title matches (same forgiving match as
-  `vault_tick`) is ticked. When none matches and none of the ticked ones does
-  either, the line is **added as a done subtask** — work the agent did that was
-  not on the list. A line that matches an already ticked subtask is skipped.
-- `- [ ] title`: added as an open subtask, unless a subtask with a matching title
+- `- [x] title`: the open subtask with that title (or a typo of it, or `#12`,
+  its id) is ticked. A line that only begins like one is skipped and says which.
+  When nothing matches, the line is **added as a done subtask**: work the agent
+  did that was not on the list. A line that matches an already ticked subtask is skipped.
+- `- [ ] title`: added as an open subtask, unless a subtask with that title
   already exists (skipped).
 - `Left off: ...`: becomes the task's left-off note (the last such line wins).
 - The `## Report` heading is optional; with it, only the lines up to the next
@@ -378,9 +379,10 @@ Left off: halfway through the pricing section
 
 Applying a report is one write: ticks, additions and the note, each with its
 own `agent: ` trail event, then one `report` event
-(`agent: report: ticked 2, added 1, left off noted`). The raw report text is
-also appended to `inbox.json` with the task id, so the web app can show it. The
-result lists what was ticked, added and skipped (with reasons).
+(`agent: report: ticked 2, added 1, left off noted`). A report that
+landed is not filed as well. One with nothing it could apply, or a line that
+could be two subtasks, is appended to `inbox.json` with the task id and waits in
+the web app. The result lists what was ticked, added and skipped (with reasons).
 
 ## Worked example
 
@@ -406,15 +408,15 @@ result lists what was ticked, added and skipped (with reasons).
    Answer:
 
    ```
-   Report applied to SITE REDESIGN (#2): ticked 1, added 2, skipped 0, left off noted. 4/6 done. Delivered to the VAULT inbox (#0).
+   Report applied to SITE REDESIGN (#2): ticked 1, added 2, skipped 0, left off noted. 4/6 done.
      ticked:  Design high-fidelity mockups (#6)
      added:   Wrote the hero copy (#23) [done]
      added:   Check contrast on the CTA (#24)
      left off: pricing table half done
    ```
 
-4. The web app, with the bridge on, picks up the new board on its next poll and
-   shows the report from the inbox. Without the bridge, `vault-agent export`
+4. The web app, with the bridge on, picks up the new board on its next poll:
+   the ticks, the new lines and the note. Without the bridge, `vault-agent export`
    and the app's Import do the same by hand.
 
 ## Notes

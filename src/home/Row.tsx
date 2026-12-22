@@ -3,7 +3,7 @@ import { byId, childrenOf } from '../model/doc'
 import { ClockMark, useClockOn } from './Clock'
 import type { Tone } from './columns'
 import { ByClaude } from './ByClaude'
-import { draggedDraft, draggedId, endDrag, startDrag } from './drag'
+import { draggedDraft, draggedId, draggedNote, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
 import type { Vault } from './useVault'
@@ -189,9 +189,10 @@ export const Row = memo(function Row(p: RowProps) {
         endDrag()
       }}
       onDragOver={(e) => {
-        // A draft from inbox/ files only onto a folder.
-        if (draggedDraft(e) != null) {
-          if (p.kind !== 'folder') return
+        // From inbox/: a draft files only onto a folder, a note onto a folder or a task.
+        const note = draggedNote(e) != null
+        if (note || draggedDraft(e) != null) {
+          if (p.kind !== 'folder' && !(note && p.kind === 'task')) return
           e.preventDefault()
           e.dataTransfer.dropEffect = 'move'
           e.currentTarget.setAttribute('data-over', 'in')
@@ -214,6 +215,14 @@ export const Row = memo(function Row(p: RowProps) {
           if (p.kind !== 'folder') return
           e.preventDefault()
           return run('file-draft', { text: draft, parent: p.id })
+        }
+        const note = draggedNote(e)
+        if (note != null) {
+          e.currentTarget.removeAttribute('data-over')
+          endDrag()
+          if (p.kind !== 'folder' && p.kind !== 'task') return
+          e.preventDefault()
+          return run('file-line', { text: note, parent: p.id })
         }
         const dragged = draggedId(e)
         const zone = e.currentTarget.getAttribute('data-over') as 'in' | 'above' | 'below' | null

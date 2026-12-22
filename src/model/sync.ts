@@ -1,10 +1,10 @@
 import { byId, highId, sanitizeDoc, withSeq } from './doc.js'
-import { canonical, countChanges, merge, mergeFresh, sameDoc, type Conflict, type MergeResult } from './merge.js'
+import { canonical, countChanges, merge, mergeFresh, moveIds, sameDoc, type Conflict, type MergeResult, type Side } from './merge.js'
 import type { Doc } from './types.js'
 
 /*
  * What to do on one contact with the agent bridge. Pure: the shell does the
- * talking (src/shell/bridgeSync.ts); this decides.
+ * talking (src/session/bridgeSync.ts); this decides.
  *
  * The browser keeps `agreed`: the last doc both sides had, and the server rev
  * it was at. Every contact (first, every poll, every reconnect, every local
@@ -39,8 +39,13 @@ import type { Doc } from './types.js'
  *                                  side has is dropped; deletes may come back.
  */
 
-/** `at`: when this browser agreed on it (ms), so tabs sharing the stored base can tell whose is newer. */
-export type Agreed = { rev: number; doc: Doc; at?: number }
+/**
+ * `at`: when this browser agreed on it (ms), so tabs sharing the stored base can
+ * tell whose is newer. `moved`: rows that have another id here than the other
+ * side still has them under (their old → ours). `doc` holds ours; the other
+ * side's copy is read through it (`asOurs`) until a push has told it.
+ */
+export type Agreed = { rev: number; doc: Doc; at?: number; moved?: ReadonlyMap<number, number> }
 export type Theirs = { rev: number; doc: Doc }
 
 export type SyncPlan =
@@ -58,21 +63,23 @@ function take(mine: Doc, theirs: Theirs): { act: 'take'; doc: Doc; rev: number }
   return { act: 'take', doc: withSeq(theirs.doc, highId(mine)), rev: theirs.rev }
 }
 
-export function planSync(agreed: Agreed | null, mine: Doc, theirs: Theirs, opts: { mineUnsaved?: boolean } = {}): SyncPlan {
+export function planSync(agreed: Agreed | null, mine: Doc, theirs: Theirs, opts: { mineUnsaved?: boolean; keepIds?: Side } = {}): SyncPlan {
   if (!agreed) {
     if (sameDoc(mine, theirs.doc)) return { act: 'none', agreed: { rev: theirs.rev, doc: theirs.doc } }
     if (opts.mineUnsaved) return blank(theirs.doc) ? { act: 'none', agreed: null } : take(mine, theirs)
     if (blank(theirs.doc)) return { act: 'push', doc: mine, base: theirs.rev }
     if (blank(mine)) return take(mine, theirs)
-    const result = mergeFresh(mine, theirs.doc)
+    const result = mergeFresh(mine, theirs.doc, opts.keepIds)
     return { act: 'merge', doc: result.doc, rev: theirs.rev, result }
   }
   const mineChanged = !sameDoc(mine, agreed.doc)
   const theirsChanged = !sameDoc(theirs.doc, agreed.doc)
   if (!mineChanged && !theirsChanged) return { act: 'none', agreed: theirs.rev === agreed.rev ? agreed : { ...agreed, rev: theirs.rev } }
   if (!theirsChanged && highId(theirs.doc) <= highId(agreed.doc)) return { act: 'push', doc: mine, base: theirs.rev }
-  if (!mineChanged) return { ...take(mine, theirs), changes: countChanges(agreed.doc, theirs.doc) }
-  const result = merge(agreed.doc, mine, theirs.doc)
+  const result = mineChanged || opts.keepIds === 'mine' ? merge(agreed.doc, mine, theirs.doc, opts.keepIds) : null
+  // Nothing of mine changed: theirs, whole. Only a new row of theirs under an id used here meanwhile still has to move.
+  if (!mineChanged && !result?.theirsRemapped.size) return { ...take(mine, theirs), changes: countChanges(agreed.doc, theirs.doc) }
+  if (!result) return { act: 'none', agreed }
   return { act: 'merge', doc: result.doc, rev: theirs.rev, result }
 }
 
@@ -101,6 +108,55 @@ export function pushLanded(agreed: Doc, pushed: Doc, theirs: Doc): boolean {
   return check(nodes(a), nodes(p), nodes(t)) && check(notes(a), notes(p), notes(t)) && changed > 0
 }
 
+/** `agreed` once rows of ours moved (old → new): the other side still has them under the old ids. */
+export function agreedMoved(agreed: Agreed, map: ReadonlyMap<number, number>): Agreed {
+  const moved = new Map(agreed.moved)
+  for (const [from, to] of moved) if (map.has(to)) moved.set(from, map.get(to)!)
+  // A row that moved before keeps both its old ids: a push whose answer was lost may have told them of the last one, or not.
+  for (const [from, to] of map) if (byId(agreed.doc, from)) moved.set(from, to)
+  return { ...agreed, doc: moveIds(agreed.doc, map), ...(moved.size && { moved }) }
+}
+
+/**
+ * `agreed` with one side, once a copy from another side is about to go from
+ * `before` to `next` on screen: the rows of ours that merge moved, and any row
+ * agreed on that has gone from here while its id now names a new one. That one
+ * moves out of the way too, past `next`'s counter: show `next` with its counter
+ * at `highId` of the answer's doc, so nothing here is ever given that id.
+ */
+export function agreedAcross(agreed: Agreed, before: Doc, next: Doc, moved: ReadonlyMap<number, number> = new Map()): Agreed {
+  const first = agreedMoved(agreed, moved)
+  const map = new Map<number, number>()
+  let high = Math.max(highId(next), highId(first.doc))
+  for (const n of first.doc.nodes) {
+    const now = byId(next, n.id)
+    if (now && now.title !== n.title && !byId(before, n.id) && ![...moved.values()].includes(n.id)) map.set(n.id, ++high)
+  }
+  return map.size ? agreedMoved(first, map) : first
+}
+
+/**
+ * Their copy, with the rows that moved here under our ids. A row is told by its
+ * name: an id they have since given to something else is left as it is. A new
+ * row of theirs that sits where one of ours went makes way (`high`: the highest
+ * id used here).
+ */
+export function asOurs(theirs: Doc, agreed: Agreed | null, high: number): Doc {
+  if (!agreed?.moved?.size) return theirs
+  const map = new Map<number, number>()
+  const taken = new Set<number>()
+  for (const [from, to] of agreed.moved) {
+    const row = byId(theirs, from)
+    if (!row || taken.has(to) || row.title !== byId(agreed.doc, to)?.title) continue
+    taken.add(to)
+    map.set(from, to)
+  }
+  let fresh = Math.max(high, highId(theirs), highId(agreed.doc))
+  const inWay = [...map.values()].filter((id) => byId(theirs, id) && !map.has(id))
+  for (const id of inWay) map.set(id, ++fresh)
+  return moveIds(theirs, map)
+}
+
 export type AdoptNote =
   | { kind: 'take'; rev: number; snapshotted: boolean }
   | { kind: 'merge'; rev: number; doc: Doc; result: Pick<MergeResult, 'theirChanges' | 'conflicts'> }
@@ -110,8 +166,8 @@ export type AdoptNote =
  * (G4): plain, lower-case, exact, no jokes about data. The way back
  * (`restore mine`) is the notice's action, not part of the text.
  */
-export function adoptMessage(a: AdoptNote): string {
-  if (a.kind === 'take') return `took vault-agent's copy (rev ${a.rev})${a.snapshotted ? '. yours is in snapshots' : ''}`
+export function adoptMessage(a: AdoptNote, who = 'vault-agent'): string {
+  if (a.kind === 'take') return `took ${who}'s copy (rev ${a.rev})${a.snapshotted ? '. yours is in snapshots' : ''}`
   const { theirChanges, conflicts } = a.result
   // Clashes where yours was kept, one per task or note, in the order met.
   const clashed = new Map<string, string>()
@@ -123,10 +179,10 @@ export function adoptMessage(a: AdoptNote): string {
   if (clashed.size) {
     const [first] = clashed.values()
     const more = clashed.size > 1 ? ` and ${clashed.size - 1} more` : ''
-    return `you and vault-agent both changed ${first}${more}. kept yours; theirs is in snapshots`
+    return `you and ${who} both changed ${first}${more}. kept yours; theirs is in snapshots`
   }
   const n = theirChanges
-  let text = n ? `merged ${n} change${n === 1 ? '' : 's'} from vault-agent (rev ${a.rev})` : `merged changes from vault-agent (rev ${a.rev})`
+  let text = n ? `merged ${n} change${n === 1 ? '' : 's'} from ${who} (rev ${a.rev})` : `merged changes from ${who} (rev ${a.rev})`
   const back = conflicts.filter((c: Conflict) => c.kept === 'theirs' && c.field === 'deleted').length
   if (back) text += ` · ${back} you deleted came back`
   return text

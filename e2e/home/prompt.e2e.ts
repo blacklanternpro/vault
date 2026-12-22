@@ -154,16 +154,36 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 24))?.title).toBe('LEDGER IMPORT')
   })
 
-  test('words that match nothing at ~ say no match and Enter does nothing; :frobnicate is not a thing and stays to be fixed', async ({ page }) => {
+  test('words that match nothing at ~ are a task for unsorted/, made on Enter with the folder; undo takes both', async ({ page }) => {
     await open(page)
     const before = await count(page)
-    await type(page, 'frobnicate x')
-    await expect(hint(page)).toHaveText('no match.')
-    await page.keyboard.press('Enter')
-    await expect(input(page)).toHaveValue('frobnicate x')
+    await type(page, 'CALL THE BANK')
+    await expect(hint(page)).toHaveText('⏎ touch unsorted/CALL THE BANK')
     expect(await count(page)).toBe(before)
+    await page.keyboard.press('Enter')
+    await expect(input(page)).toHaveValue('')
+    await expect(say(page)).toContainText('touch unsorted/CALL THE BANK')
+    await expect.poll(() => count(page)).toBe(before + 2)
+    // The prompt stays at the top: the new folder is not the one in scope.
+    await expect(page.getByTestId('prompt-path')).toContainText('~/ $')
+    await page.getByTestId('undo').click()
+    await expect.poll(() => count(page)).toBe(before)
+  })
 
-    await input(page).fill(':frobnicate x')
+  test('a leading folder/ on the line files the task there', async ({ page }) => {
+    await open(page)
+    const before = await count(page)
+    await type(page, 'harbour/ SEND THE INVOICE !fri')
+    await expect(hint(page)).toHaveText('⏎ touch harbour/SEND THE INVOICE !fri')
+    await page.keyboard.press('Enter')
+    await expect(say(page)).toContainText('touch harbour/SEND THE INVOICE')
+    await expect.poll(() => count(page)).toBe(before + 1)
+  })
+
+  test(':frobnicate is not a thing and stays to be fixed', async ({ page }) => {
+    await open(page)
+    const before = await count(page)
+    await type(page, ':frobnicate x')
     await expect(hint(page)).toHaveText('not a thing.')
     await expect(hint(page)).toHaveAttribute('data-tone', 'wr')
     await page.keyboard.press('Enter')

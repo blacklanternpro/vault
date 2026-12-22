@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { plant, sample } from '../helpers/home'
 
 /*
- * The frame: the home at /, the old board at /classic/, the spine, and the
+ * The frame: the home at /, the spine, and the
  * click-to-swap between the directory and the board.
  */
 
@@ -63,19 +63,6 @@ test.describe('the frame', () => {
     expect(w).toBeCloseTo(292, 0)
   })
 
-  test('/classic/ still shows the old board with the same task titles', async ({ page }) => {
-    await page.goto('/classic/')
-    await expect(page.getByTestId('board')).toBeVisible()
-    for (const [id, title] of [
-      [4, 'NETWORK MAP'],
-      [14, 'NAV RESTRUCTURE'],
-      [20, 'TENANT PORTAL'],
-      [31, 'PHONE APP'],
-    ] as const) {
-      await expect(page.getByTestId(`card-${id}`)).toContainText(title)
-    }
-  })
-
   test('the session: exec moves the folder, a change saves and says so with an undo, folds survive a reload', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByTestId('prompt-path')).toHaveText('~/ $')
@@ -116,12 +103,12 @@ test.describe('the frame', () => {
     await expect(page.getByTestId('undo')).toBeVisible()
   })
 
-  test('the spine has no text, only labelled icons, and links to the old board', async ({ page }) => {
+  test('the spine has no text, only labelled icons, and leads nowhere else', async ({ page }) => {
     await page.goto('/')
     const spine = page.getByTestId('spine')
     await expect(spine).toHaveText('')
-    await expect(spine.getByRole('link')).toHaveAttribute('href', '/classic/')
-    for (const b of await spine.locator('button, a').all()) {
+    await expect(spine.getByRole('link')).toHaveCount(0)
+    for (const b of await spine.locator('button').all()) {
       expect(await b.getAttribute('aria-label')).toBeTruthy()
     }
   })
@@ -186,22 +173,26 @@ test('an edit made 10 ms before the page is reloaded, or its tab closed, is save
   await page.evaluate((body) => (localStorage.setItem('vault:doc', body), localStorage.setItem('vault:test', '1')), JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc: sample() }))
   await page.reload()
   const folder = (p: Page, name: string) => p.locator('[data-kind="folder"]', { hasText: `${name}/` })
-  /** Makes a folder, waits 10 ms, and says whether it was on disk by then: it was not, so the way out is what saves it. */
-  const make = (name: string, then: 'reload' | 'stay') =>
-    page.evaluate(
-      async ([name, then]) => {
-        window.__vault!.exec(`mkdir ${name}`)
-        await new Promise((r) => setTimeout(r, 10))
-        const early = localStorage.getItem('vault:doc')!.includes(name)
-        if (then === 'reload') location.reload()
-        return early
-      },
-      [name, then],
-    )
+  // Each time it is not on disk yet as the page goes, so the way out is what saves it.
   await expect(folder(page, 'harbour')).toBeVisible()
-  expect(await make('reloaded', 'reload')).toBe(false)
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.evaluate(() => {
+      window.__vault!.exec('mkdir reloaded')
+      setTimeout(() => {
+        sessionStorage.setItem('early', String(localStorage.getItem('vault:doc')!.includes('reloaded')))
+        location.reload()
+      }, 10)
+    }),
+  ])
+  expect(await page.evaluate(() => sessionStorage.getItem('early'))).toBe('false')
   await expect(folder(page, 'reloaded')).toBeVisible()
-  await make('closed', 'stay')
+  const early = await page.evaluate(async () => {
+    window.__vault!.exec('mkdir closed')
+    await new Promise((r) => setTimeout(r, 10))
+    return localStorage.getItem('vault:doc')!.includes('closed')
+  })
+  expect(early).toBe(false)
   await page.close()
   const next = await context.newPage()
   await next.goto('/')

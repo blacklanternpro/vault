@@ -24,8 +24,17 @@ describe('readLine', () => {
   it('words that match rows are a filter', () => {
     expect(readLine('hero', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 2, hint: '2 match · esc clears' })
   })
-  it('no match at ~ is a filter that says so', () => {
-    expect(readLine('zzz', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+  it('no match at ~ offers the create line in unsorted/, made or not', () => {
+    expect(readLine('CALL THE BANK', { doc: harbour(), cwd: null })).toEqual({ kind: 'create', parent: null, text: 'CALL THE BANK', hint: '⏎ touch unsorted/CALL THE BANK' })
+  })
+  it('a leading folder/ is where the create line puts it, in a folder or at ~', () => {
+    const doc = sanitizeDoc({ ...harbour(), nodes: [...harbour().nodes, { id: 9, title: 'Kiln', status: 'none', parent: null }] })
+    const said = { kind: 'create', text: 'kiln/ zzz !fri', hint: '⏎ touch Kiln/zzz !fri' }
+    expect(readLine('kiln/ zzz !fri', { doc, cwd: null })).toEqual({ ...said, parent: null })
+    expect(readLine('kiln/ zzz !fri', { doc, cwd: 1 })).toEqual({ ...said, parent: 1 })
+    expect(readLine('fix a/b test', { doc, cwd: null })).toMatchObject({ kind: 'create', hint: '⏎ touch unsorted/fix a/b test' })
+    // The folder alone names no task: nothing to make.
+    expect(readLine('kiln/ ', { doc, cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
   })
   it('no match inside a folder offers the create line, with the folder and the name as typed', () => {
     expect(readLine('zzz', { doc: harbour(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text: 'zzz', hint: '⏎ touch harbour/zzz' })
@@ -53,7 +62,7 @@ describe('readLine', () => {
       ],
       notes: [],
     })
-    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, preview: () => ({ ok: true, text: '' }) })
     expect(read('import contacts')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('export report')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('settings page')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
@@ -72,14 +81,14 @@ describe('readLine', () => {
       ],
       notes: [],
     })
-    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, preview: () => ({ ok: true, text: '' }) })
     expect(read('restore old')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('restore zzq', seedDoc())).toEqual({ kind: 'command', ok: false, hint: 'restore N — or restore mine' })
     expect(read('restore 2', seedDoc())).toMatchObject({ kind: 'command', ok: true })
   })
   it('a call with nothing to say previews as the line itself', () => {
-    expect(readLine('export', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
-    expect(readLine(':import', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    expect(readLine('export', { doc: seedDoc(), cwd: null, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
+    expect(readLine(':import', { doc: seedDoc(), cwd: null, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
   })
   it('a refused command shows the refusal', () => {
     const r = readLine('mv navx a', { doc: seedDoc(), cwd: null })
@@ -95,9 +104,9 @@ describe('readLine', () => {
     expect(r.kind).toBe('command')
     expect(readLine('pwd', { doc: harbour(), cwd: 1 }).kind).toBe('command')
   })
-  it('words that are not a verb: the create line inside a folder, no match at ~', () => {
+  it('words that are not a verb: the create line, in the folder or in unsorted/', () => {
     expect(readLine('frobnicate x', { doc: harbour(), cwd: 1 }).kind).toBe('create')
-    expect(readLine('frobnicate x', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+    expect(readLine('frobnicate x', { doc: harbour(), cwd: null })).toEqual({ kind: 'create', parent: null, text: 'frobnicate x', hint: '⏎ touch unsorted/frobnicate x' })
   })
   it('hits win: a bare verb that matches a row keeps filtering', () => {
     const doc = sanitizeDoc({

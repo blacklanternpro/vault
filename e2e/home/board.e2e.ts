@@ -170,6 +170,45 @@ test.describe('the board, open', () => {
     await expect(lane(page, 'rnd')).toContainText('Brand Kit')
   })
 
+  test('with no folder in scope the + still opens a field; the task lands in unsorted/ in that lane, and undo takes both', async ({ page }) => {
+    await page.goto('/')
+    const field = page.getByTestId('lane-field')
+    const unsorted = page.locator('[data-testid^="row-"]').filter({ hasText: 'unsorted' })
+    await page.getByTestId('ghost-rnd').click()
+    await expect(field).toHaveAttribute('placeholder', 'name it, or folder/ name it')
+    await field.fill('CALL THE BANK')
+    await field.press('Enter')
+    await expect(field).toHaveCount(0)
+    await expect(lane(page, 'rnd')).toContainText('Call The Bank')
+    await expect(unsorted).toHaveCount(1)
+    // Again: the same folder, and the field still says how to name another.
+    await page.getByTestId('ghost-pending').click()
+    await expect(field).toHaveAttribute('placeholder', 'name it, or folder/ name it')
+    await field.fill('ledger/ PAY THE RATES')
+    await field.press('Enter')
+    await expect(lane(page, 'pending').getByTestId('group-pending-2')).toContainText('Pay The Rates')
+    await page.keyboard.press('Control+z')
+    await page.keyboard.press('Control+z')
+    await expect(unsorted).toHaveCount(0)
+    await expect(lane(page, 'rnd')).not.toContainText('Call The Bank')
+  })
+
+  test('o with nothing under the cursor opens the field: in pending on the board, at the foot of the open directory', async ({ page }) => {
+    await page.goto('/')
+    await page.locator('body').press('o')
+    await expect(page.getByTestId('tray-pending').getByTestId('lane-field')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('lane-field')).toHaveCount(0)
+    await hook(page, (v) => v.send({ type: 'face', face: 'tree' }))
+    await page.locator('body').press('o')
+    const field = page.getByTestId('dir').getByTestId('field')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAttribute('placeholder', 'name it, or folder/ name it')
+    await field.fill('CALL THE BANK')
+    await field.press('Enter')
+    await expect(page.getByTestId('say')).toContainText('touch unsorted/CALL THE BANK')
+  })
+
   test('the connector: one line from the cursor card to its loose subtask, none elsewhere', async ({ page }) => {
     await page.goto('/')
     await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
@@ -405,7 +444,7 @@ test.describe('nothing on the open board is clipped by the lanes', () => {
   })
 })
 
-/* The glass board (docs/superpowers/specs/2026-12-11-glass-board.md): the card's foot and seam, the done stack, the done card's receipt, the glass budget. */
+/* The glass board: the card's foot and seam, the done stack, the done card's receipt, the glass budget. */
 test.describe('the glass board', () => {
   test('a card: its folder underlined in the foot, its subtasks in words, the seam a segment each', async ({ context, page }) => {
     await plant(context, sample())

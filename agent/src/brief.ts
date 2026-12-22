@@ -1,4 +1,4 @@
-import { byId, daysUntil, kindOf, linesOf, progressOf, projectOf, trailOf } from '../../src/model/doc.js'
+import { byId, daysUntil, linesOf, progressOf, projectOf, trailOf } from '../../src/model/doc.js'
 import { LANE_LABEL, type Doc, type Node } from '../../src/model/types.js'
 
 /*
@@ -23,49 +23,6 @@ import { LANE_LABEL, type Doc, type Node } from '../../src/model/types.js'
  */
 
 export const TRAIL_LINES = 8
-
-export type TaskSummary = {
-  id: number
-  title: string
-  kind: 'task' | 'subtask'
-  project: string | null
-  projectId: number | null
-  status: string
-  urgent: boolean
-  tonight: boolean
-  loose: boolean
-  due: string | null
-  next: string | null
-  leftOff: string | null
-  goal: string | null
-  links: { label: string; url: string }[]
-  progress: { done: number; total: number }
-  touched: number | null
-  subtasks: { id: number; title: string; done: boolean; status: string; depth: number }[]
-}
-
-export function taskSummary(doc: Doc, node: Node): TaskSummary {
-  const project = projectOf(doc, node.id)
-  return {
-    id: node.id,
-    title: node.title,
-    kind: kindOf(doc, node.id) === 'task' ? 'task' : 'subtask',
-    project: project && project.id !== node.id ? project.title : null,
-    projectId: project && project.id !== node.id ? project.id : null,
-    status: node.status,
-    urgent: node.urgent === true,
-    tonight: node.tonight === true,
-    loose: node.loose === true,
-    due: node.due ?? null,
-    next: node.next ?? null,
-    leftOff: node.leftOff ?? null,
-    goal: node.body ?? null,
-    links: (node.links ?? []).map((l) => ({ label: l.label, url: l.url })),
-    progress: progressOf(doc, node.id),
-    touched: node.touched ?? null,
-    subtasks: linesOf(doc, node.id).map((l) => ({ id: l.node.id, title: l.node.title, done: l.node.status === 'done', status: l.node.status, depth: l.depth })),
-  }
-}
 
 export function statusLabel(status: string): string {
   return status in LANE_LABEL ? LANE_LABEL[status as keyof typeof LANE_LABEL] : status.toUpperCase()

@@ -1,7 +1,7 @@
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
 import { addressRefused } from '../model/bridge'
 import { briefOf, formatDuration } from '../model/brief'
-import { parseCapture } from '../model/capture'
+import { UNSORTED, folderNamed, parseCapture, splitFolder } from '../model/capture'
 import { clipOf } from '../model/clip'
 import { coworkHandoff } from '../model/cowork'
 import { NOT_A_DATE, parseDate } from '../model/dates'
@@ -36,19 +36,24 @@ import {
   type RowEdit,
 } from '../model/doc'
 import { addDraft, fileDraft, isDraft, parseTree } from '../model/draft'
+import { fileNote, plainNotes } from '../model/note'
 import { nestOrder } from '../model/nest'
 import { applyPlan, type PlanRow } from '../model/report'
 import { bookSession, type Session } from '../model/session'
 import { NOT_A_MONTH, findLink, pathOf, withoutLink } from '../model/shell'
 import { monthOf } from '../model/timesheet'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
+import type { Change } from '../model/since'
 import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
-import { dueDate } from '../shell/time'
-import type { BridgeStatus } from '../shell/useBridge'
-import { inboxLines, nextLine, taskOf, type Report } from './inbox'
+import { leftOffByClaude } from '../model/verbs'
+import { dueDate } from '../session/time'
+import type { BridgeStatus } from '../session/useBridge'
+import { inboxLines, nextLine, shownLines, taskOf, type Report } from './inbox'
 import { keyName, matches, type KeyLike } from './keys'
+import { takeLotBack, takeOneBack } from './sinceWords'
 import type { Edit, Say, Ui, UiEvent } from './state'
+import { answer, onWaiting } from './waiting'
 
 /*
  * The one action registry. Every key press, right-click menu item and drag in
@@ -90,10 +95,12 @@ export type Ctx = {
   snaps?: () => readonly Backup[]
   /** The PC helper's bridge: switched on or not, how it answers, where, and whether a token is saved. */
   wire?: WireState
-  /** The session clock running now (`vault:session`, shared with /classic/); null or absent: none. */
+  /** The session clock running now (`vault:session`); null or absent: none. */
   clock?: Session | null
   /** The reports waiting in inbox/, oldest first, as they are now; read only when an action asks. */
   reports?: () => readonly Report[]
+  /** What Claude did, as `since` lists it; read only when an action asks. */
+  since?: () => readonly Change[]
 }
 
 /** The bridge as the wire sheet tells it. `token` says only whether one is saved: the token itself is never shown. */
@@ -134,8 +141,8 @@ export type ActionDef = {
   id: string
   /** As ACTIONS.md writes them. */
   keys: readonly string[]
-  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a line in inbox/. */
-  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox'
+  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a line in inbox/. `sheet`: a line of the open sheet has the keys, and the sheet hands them on itself. */
+  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox' | 'sheet'
   /** The verb column, for the menu. */
   label: string
   /** Does it apply to this row? `key` is the key pressed, when a key is what asks. */
@@ -174,7 +181,7 @@ const onTree = (ui: Ui): boolean => ui.zone === 'tree' || (ui.face === 'tree' &&
 /** The card a change is written against: the row itself when it is one, else its card. */
 const cardIdOf = (doc: Doc, id: number): number => cardOf(doc, id)?.id ?? id
 
-/** The classic screen's trail stamp: the line goes on the row's card, and the row and its card are touched. */
+/** The trail stamp: the line goes on the row's card, and the row and its card are touched. */
 function stamp(doc: Doc, id: number, kind: EventKind, text: string, at: number): Doc {
   const target = cardIdOf(doc, id)
   let next = byId(doc, id) ? updateNode(doc, id, { touched: at }) : doc
@@ -184,7 +191,7 @@ function stamp(doc: Doc, id: number, kind: EventKind, text: string, at: number):
 
 type Line = { kind: EventKind; text: string; on?: number }
 
-/** A row Jake changed: his now (no `by`), touched now, with the classic's trail line when it writes one. */
+/** A row Jake changed: his now (no `by`), touched now, with a trail line when it writes one. */
 function mine(doc: Doc, id: number, at: number, line?: Line): Doc {
   let next = claim(doc, id)
   if (line) next = stamp(next, line.on ?? id, line.kind, line.text, at)
@@ -314,20 +321,24 @@ const nextSibling = (doc: Doc, node: Node): number | null => {
   return sibs[sibs.findIndex((s) => s.id === node.id) + 1]?.id ?? null
 }
 
-type Place = { parent: number; before: number | null; lane?: Lane }
+/** `parent` null: no folder in scope, so the task goes to `unsorted/` (`lane` says it is a task, never a folder). */
+type Place = { parent: number; before: number | null; lane?: Lane } | { parent: null; before: null; lane: Lane }
 
-/** Where a new task goes: inside a folder, below a task, or into the folder in scope. */
-function taskPlace(ctx: Ctx, t: Target): Place | 'which' | null {
+/** Where a new task goes: inside a folder, below a task, into the folder in scope, or (none) loose. */
+function taskPlace(ctx: Ctx, t: Target): Place {
+  if (t.parent === null) return { parent: null, before: null, lane: t.lane ?? 'pending' }
   if (t.parent != null) return { parent: t.parent, before: t.before ?? null, ...(t.lane && { lane: t.lane }) }
   const node = nodeOf(ctx, t)
-  const lane = t.lane ?? (ctx.ui.zone === 'board' && node && isCard(ctx.doc, node) ? laneOf(node.status) : undefined)
-  const withLane = (p: Place): Place => (lane ? { ...p, lane } : p)
+  // A finished card's lane has no field to type in: its new neighbour is pending.
+  const onLane = ctx.ui.zone === 'board' && node && isCard(ctx.doc, node) ? BOARD_LANES.find((l) => l === laneOf(node.status)) ?? 'pending' : undefined
+  const lane = t.lane ?? onLane
+  const withLane = (p: { parent: number; before: number | null }): Place => (lane ? { ...p, lane } : p)
   if (t.lane && ctx.ui.cwd != null && byId(ctx.doc, ctx.ui.cwd)) return withLane({ parent: ctx.ui.cwd, before: null })
   if (isFolder(node)) return withLane({ parent: node.id, before: null })
   if (node && kindOf(ctx.doc, node.id) === 'task') return withLane({ parent: node.parent!, before: nextSibling(ctx.doc, node) })
   if (node) return withLane({ parent: projectOf(ctx.doc, node.id)!.id, before: null })
   if (ctx.ui.cwd != null && byId(ctx.doc, ctx.ui.cwd)) return withLane({ parent: ctx.ui.cwd, before: null })
-  return 'which'
+  return { parent: null, before: null, lane: lane ?? 'pending' }
 }
 
 /** Where a new subtask goes: inside a task, or below a subtask. */
@@ -339,16 +350,35 @@ function subtaskPlace(ctx: Ctx, t: Target): Place | null {
   return { parent: node.parent!, before: nextSibling(ctx.doc, node) }
 }
 
-function newRow(ctx: Ctx, t: Target, place: Place | 'which' | null): Outcome {
-  if (place === 'which') return refuse('which folder? cd into one first.')
+/**
+ * A new task's folder: the one its line names (`harbour/ SEND THE INVOICE`),
+ * else the one it was typed in, else `unsorted/`, made here in the same doc
+ * (one undo step) the first time.
+ */
+function fileTask(ctx: Ctx, t: Target): Outcome {
+  const place = taskPlace(ctx, t)
+  if (!t.text?.trim()) return newRow(ctx, t, place)
+  const named = splitFolder(ctx.doc, t.text.trim())
+  // The folder alone names no task: refused as any line with no name is, and the field stays.
+  if (!named.text) return refuse('needs a name.')
+  if (named.parent != null) return newRow(ctx, { ...t, text: named.text }, { parent: named.parent, before: null, ...(place.lane && { lane: place.lane }) })
+  if (place.parent !== null) return newRow(ctx, t, place)
+  const there = folderNamed(ctx.doc, UNSORTED)
+  if (there) return newRow(ctx, t, { ...place, parent: there.id })
+  const made = addNode(ctx.doc, { parent: null, title: UNSORTED })
+  return newRow({ ...ctx, doc: stamp(made.doc, made.id, 'created', 'created', ctx.now) }, t, { ...place, parent: made.id })
+}
+
+function newRow(ctx: Ctx, t: Target, place: Place | null): Outcome {
   if (!place) return NOTHING
   const parent = byId(ctx.doc, place.parent)
-  if (!parent) return NOTHING
-  if (t.text === undefined) {
+  if (t.text === undefined && (parent || place.parent === null)) {
     const edit: Edit = { kind: 'new', parent: place.parent, before: place.before, ...(place.lane && { lane: place.lane }) }
     return { ui: [{ type: 'edit', edit }] }
   }
+  if (t.text === undefined) return NOTHING
   if (!t.text.trim()) return { ui: [{ type: 'edit', edit: null }] }
+  if (!parent) return NOTHING
   const cap = parseCapture(t.text, new Date(ctx.now))
   if (!cap.ok) return refuse(cap.error)
   const status = parent.parent === null && place.lane ? place.lane : undefined
@@ -368,7 +398,7 @@ function newRow(ctx: Ctx, t: Target, place: Place | 'which' | null): Outcome {
 function capture(ctx: Ctx, t: Target): Outcome {
   const parent = t.parent != null ? byId(ctx.doc, t.parent) : nodeOf(ctx, t)
   const subtask = parent && (t.parent != null ? parent.parent !== null : kindOf(ctx.doc, parent.id) === 'subtask')
-  return newRow(ctx, t, subtask ? subtaskPlace(ctx, t) : taskPlace(ctx, t))
+  return subtask ? newRow(ctx, t, subtaskPlace(ctx, t)) : fileTask(ctx, t)
 }
 
 function rename(ctx: Ctx, t: Target): Outcome {
@@ -490,8 +520,8 @@ function samePlace(v: View, node: Node, lane: Lane, before: number | null): bool
 }
 
 /**
- * A row sent to a lane (placed above `before` when given), as the classic
- * screen writes it: a card changes lane (done again on a done card is
+ * A row sent to a lane (placed above `before` when given), always the
+ * same way: a card changes lane (done again on a done card is
  * undone, back to pending); a line inside a task is ticked or unticked for
  * done, else pulled out as its own card. Null: nothing would change.
  */
@@ -997,7 +1027,9 @@ function report(ctx: Ctx, t: Target): Outcome {
   if (t.report !== undefined && !waiting) return { ...refuse(REPORT_GONE), ui: [{ type: 'sheet', sheet: null }] }
   const applied = applyPlan(ctx.doc, card.id, t.rows, ctx.now)
   if (applied.doc === ctx.doc) return refuse(applied.summary || 'report: nothing to apply')
-  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
+  // The left-off note is the agent's words: the next session may replace it (src/model/verbs.ts).
+  const doc = mine(applied.doc, card.id, ctx.now)
+  return { doc: t.rows.some((r) => r.kind === 'leftOff') ? leftOffByClaude(doc, card.id) : doc, say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
 }
 
 /* ------------------------------------------------------------ yank, put */
@@ -1123,6 +1155,66 @@ function discardDraft(ctx: Ctx, t: Target): Outcome {
   if (!note) return NOTHING
   const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: nextLine(linesNow(ctx), note.id) }] : []
   return { doc: removeNote(ctx.doc, note.id), say: ok('draft dropped. undo'), ...(keys.length && { ui: keys }) }
+}
+
+/** The plain note an inbox action is about: `t.text`, else the one the keys are on; undefined when it is gone. */
+const plainNote = (ctx: Ctx, t: Target) => {
+  const id = t.text ?? ctx.ui.draft
+  return id == null ? undefined : plainNotes(ctx.doc).find((n) => n.id === id)
+}
+
+/** The lines of inbox/ kept behind `+ 12 more`. */
+const hiddenLines = (ctx: Ctx) => {
+  const lines = linesNow(ctx)
+  return lines.slice(shownLines(lines, ctx.ui.notes).length)
+}
+
+/** The note in full on the sheet, and the keys on its line (shown, if it was not). */
+function openNote(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  const hidden = hiddenLines(ctx).some((l) => l.id === note.id)
+  return { ui: [...(hidden ? [{ type: 'notes' } as const] : []), { type: 'draft', id: note.id }, { type: 'sheet', sheet: { kind: 'note', note: note.id } }] }
+}
+
+/**
+ * Without a place it opens the filing picker on the note; with one, the note
+ * is a row there, one undo step: a task in a folder, a subtask in a task. Its
+ * first line is the name, the rest the description. VOICE `filed`, `trail-note`.
+ */
+function fileLine(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  if (t.parent == null) return { ui: [{ type: 'sheet', sheet: null }, { type: 'filing', id: note.id }] }
+  const filed = fileNote(ctx.doc, note.id, t.parent)
+  if (filed.id === null) return NOTHING
+  const id = filed.id
+  const card = cardIdOf(filed.doc, id)
+  const from = note.date ? `from a note of ${note.date}` : 'from a note'
+  const edit: RowEdit = { id, touch: card === id ? [id] : [id, card], event: { kind: 'created', text: card === id ? `created ${from}` : `added ${quoted(byId(filed.doc, id)!.title)} ${from}`, node: card } }
+  return {
+    doc: editRows(filed.doc, [edit], ctx.now),
+    say: ok(`filed ${rowsWord(1)} → ${dest(ctx.doc, t.parent)} · undo`),
+    ui: [
+      { type: 'filing', id: null },
+      { type: 'sheet', sheet: null },
+      { type: 'cursor', id },
+    ],
+  }
+}
+
+/** The note goes, one undo step; the keys, if they were on it, go to the next line. VOICE `note-delete`. */
+function dropNote(ctx: Ctx, t: Target): Outcome {
+  const note = plainNote(ctx, t)
+  if (!note) return NOTHING
+  const keys: UiEvent[] = ctx.ui.draft === note.id ? [{ type: 'draft', id: nextLine(linesNow(ctx), note.id) }] : []
+  return { doc: removeNote(ctx.doc, note.id), say: ok('rm note · gone. undo'), ui: [{ type: 'sheet', sheet: null }, ...keys] }
+}
+
+/** The notes behind `+ 12 more` show, and the keys go to the first of them (with none hidden, to the first line). */
+function moreNotes(ctx: Ctx): Outcome {
+  const first = hiddenLines(ctx)[0] ?? linesNow(ctx)[0]
+  return { ui: [{ type: 'face', face: 'tree' }, { type: 'notes' }, { type: 'draft', id: first?.id ?? null }] }
 }
 
 /** VOICE `report-gone`. */
@@ -1447,11 +1539,15 @@ const aLine: When = (ctx, id) => {
   return isRow(n) && !isCard(ctx.doc, n)
 }
 const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id!) : null)
+/** No row under the keys, and no draft in inbox/ either. */
+const onNothing: When = (ctx, id) => id == null && ctx.ui.draft == null
 /** A key pressed while the task card has the keys. */
 const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 /** The keys are on a draft that is still there. */
-const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft)
+const onDraft: When = (ctx) => draftNote(ctx, {}) !== undefined
+/** The keys are on a note that is still there. */
+const onNote: When = (ctx) => plainNote(ctx, {}) !== undefined
 /** The keys are on a report that is still waiting. */
 const onReport: When = (ctx) => ctx.ui.draft != null && waitingReport(ctx, ctx.ui.draft) !== undefined
 const toLane =
@@ -1490,8 +1586,8 @@ export const ACTIONS: readonly ActionDef[] = [
     keys: ['+', 'o'],
     focus: 'field',
     label: 'new task',
-    when: (ctx, id, key) => (key === '+' ? kind(ctx, id) === 'project' : key === 'o' ? kind(ctx, id) === 'task' : kind(ctx, id) === 'project' || kind(ctx, id) === 'task'),
-    run: (ctx, t) => newRow(ctx, t, taskPlace(ctx, t)),
+    when: (ctx, id, key) => (key === '+' ? kind(ctx, id) === 'project' || onNothing(ctx, id) : key === 'o' ? kind(ctx, id) === 'task' || onNothing(ctx, id) : kind(ctx, id) === 'project' || kind(ctx, id) === 'task'),
+    run: fileTask,
   },
   {
     id: 'new-subtask',
@@ -1576,6 +1672,12 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
   { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
   { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  { id: 'open-note', keys: ['Enter'], focus: 'inbox', label: 'open', when: onNote, run: openNote },
+  { id: 'file-line', keys: ['m'], focus: 'inbox', label: 'file', when: onNote, run: fileLine },
+  { id: 'remove-note', keys: ['x'], focus: 'inbox', label: 'remove', when: onNote, run: dropNote },
+  { id: 'more-notes', keys: ['+'], focus: 'inbox', label: 'show every note', when: (ctx) => hiddenLines(ctx).length > 0, run: moreNotes },
+  { id: 'take', keys: ['y'], focus: 'inbox', label: 'yes', when: onWaiting, run: answer(true) },
+  { id: 'drop', keys: ['n'], focus: 'inbox', label: 'no', when: onWaiting, run: answer(false) },
   { id: 'open-report', keys: ['Enter'], focus: 'inbox', label: 'open', when: onReport, run: openReport },
   { id: 'dismiss-report', keys: ['x'], focus: 'inbox', label: 'dismiss', when: onReport, run: dismissReport },
   {
@@ -1592,21 +1694,23 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
+  { id: 'since', keys: ['O'], focus: 'any', label: 'while you were out', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'since' } }] }) },
+  // `u` and `U` reach these only from a line of that sheet (SinceSheet), where `u` is not undo.
+  { id: 'take-back', keys: ['u'], focus: 'sheet', label: 'take back', when: () => false, run: takeOneBack },
+  { id: 'take-back-all', keys: ['U'], focus: 'sheet', label: 'take back all', when: () => false, run: takeLotBack },
+  { id: 'online', keys: ['A'], focus: 'any', label: 'online', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'online' } }] }) },
+  { id: 'claude', keys: ['V'], focus: 'any', label: 'set up claude', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'claude' } }] }) },
   { id: 'wire', keys: ['w'], focus: 'any', label: 'wire', when: always, run: wire },
   { id: 'timesheet', keys: ['T'], focus: 'any', label: 'time', when: always, run: timesheet },
   { id: 'review', keys: ['W'], focus: 'any', label: 'review', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'review' } }] }) },
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids up to P3 the home has not built: filing a captured line, taking and dropping a proposal (all P3, the Wire). */
-export const LATER: readonly string[] = [
-  'file-line',
-  'take',
-  'drop',
-]
+/** Table ids up to P3 the home has not built: none. */
+export const LATER: readonly string[] = []
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'open-report', 'dismiss-report'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'since', 'online', 'claude', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report', 'open-note', 'file-line', 'remove-note', 'more-notes'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

@@ -31,6 +31,7 @@ describe('INITIAL_UI', () => {
       marks: [],
       clip: null,
       draft: null,
+      notes: false,
       filing: null,
     })
   })
@@ -144,6 +145,12 @@ describe('drafts and filing', () => {
     expect(reduce(filing, { type: 'escape' })).toMatchObject({ filing: null, draft: d.id, line: 'hero' })
     expect(reduce({ ...filing, edit: { kind: 'rename', id: 8 } }, { type: 'escape' })).toMatchObject({ filing: d.id, edit: null })
     expect(reduce(filing, { type: 'sheet', sheet: { kind: 'settings' } }).filing).toBeNull()
+  })
+  it('the note on the sheet: settle closes it once the note is gone; every note shows until a reset', () => {
+    const ui = run(INITIAL_UI, { type: 'notes' }, { type: 'sheet', sheet: { kind: 'note', note: d.id } })
+    expect(reduce(ui, { type: 'settle', doc: d.doc })).toBe(ui)
+    expect(reduce(ui, { type: 'settle', doc: removeNote(d.doc, d.id) })).toMatchObject({ sheet: null, notes: true })
+    expect(reduce(ui, { type: 'reset' })).toMatchObject({ sheet: null, notes: false })
   })
   it('settle drops a draft or filing whose note went; reset drops both', () => {
     const ui = run(INITIAL_UI, { type: 'draft', id: d.id }, { type: 'filing', id: d.id })

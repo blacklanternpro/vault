@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { genEnvelope } from '../../scripts/gen-board'
 
 /*
- * The speed harness for the new home at /, on the generated 1,000-item board
- * (scripts/gen-board.ts). Run with `npm run perf`. Same method as
- * board.perf.ts: keypress to next paint is the keydown's own timestamp to the
+ * The speed harness: the home at /, on the generated 1,000-item board
+ * (scripts/gen-board.ts). Run with `npm run perf`.
+ * Keypress to next paint is the keydown's own timestamp to the
  * second animation frame after it.
  *
  * Budget (the plan's Task 12), asserted hard: each keypress median under
@@ -23,11 +23,9 @@ import { genEnvelope } from '../../scripts/gen-board'
  *   PERF_SOFT=1   turns every miss into an annotation (and a ::warning:: in
  *                 GitHub Actions) instead of a failure. Nothing else is soft.
  *
- * Results are merged into e2e/perf/results.json, the file CI's summary reads,
- * under keys prefixed `home: `.
- *
- * Written on phase2/law against the stubs; it is expected to pass fully only
- * once the tracks are joined (the directory and board are what make it heavy).
+ * Results go to e2e/perf/results.json (not committed), the file CI's summary
+ * reads, under keys prefixed `home: `. A failed test restarts the worker, so
+ * what an earlier worker of the same run wrote is folded in.
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -48,7 +46,7 @@ const board = JSON.parse(envelope) as { doc: { nodes: Array<{ id: number; parent
 const TASK = board.doc.nodes.find((n) => n.parent === 1 && n.status === 'pending')!.id
 
 type Stat = { runs: number; median: number; p95: number; max: number; longTasks: number; verdict: 'ok' | 'over budget' | 'FAIL' }
-const results: { when: string; machine: Record<string, unknown>; items: number; keypress: Record<string, Stat>; swap?: { swaps: number; frames: number; medianFrame: number; p95Frame: number; longFrames: number; verdict: string } } = {
+const results: { when: string; machine: Record<string, unknown>; items: number; load?: Record<string, number>; keypress: Record<string, Stat>; swap?: { swaps: number; frames: number; medianFrame: number; p95Frame: number; longFrames: number; verdict: string } } = {
   when: new Date().toISOString(),
   machine: { platform: os.platform(), arch: os.arch(), cpus: os.cpus().length, cpu: os.cpus()[0]?.model, node: process.version, ci: !!process.env.CI },
   items: board.doc.nodes.length,
@@ -143,9 +141,33 @@ async function measure(page: Page, name: string, runs: number, step: (i: number)
 }
 
 const RUNS = Number(process.env.PERF_RUNS ?? 30)
+const LOADS = Number(process.env.PERF_LOADS ?? 5)
+const RUN_ID = process.env.PERF_RUN_ID ?? 'local'
 
 test('home: 1,000 items generated as asked', () => {
   expect(board.doc.nodes.length).toBe(1000)
+})
+
+test('initial load to interactive', async ({ page }) => {
+  const times: number[] = []
+  for (let i = 0; i < LOADS; i++) {
+    await page.goto('/')
+    // A card and a row drawn, and the frame that painted them done.
+    times.push(
+      await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const check = () => {
+              if (document.querySelector('[data-testid^="card-"]') && document.querySelector('[data-testid^="row-"]')) requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))
+              else requestAnimationFrame(check)
+            }
+            check()
+          }),
+      ),
+    )
+  }
+  results.load = { runs: times.length, median: r1(quantile(times, 0.5)), p95: r1(quantile(times, 0.95)), max: r1(Math.max(...times)) }
+  test.info().annotations.push({ type: 'perf', description: `load to interactive: median ${results.load.median}ms over ${LOADS} loads` })
 })
 
 test('keypress-to-paint: j x30 in the open directory', async ({ page }) => {
@@ -319,11 +341,12 @@ test(`the swap (v) x5: median frame at most 17.5 ms, at most ${MAX_LONG_FRAMES} 
 })
 
 test.afterAll(() => {
-  // Merge into the file board.perf.ts writes (CI's summary reads it): our rows under `home: `, the swap as a row of its own.
-  type Shared = { board?: Record<string, number>; budgetMs?: number; keypress?: Record<string, Stat> } & Record<string, unknown>
+  // Into the file CI's summary reads: our rows under `home: `, the swap as a row of its own, over what an earlier worker of this run left.
+  type Shared = { runId?: string; load?: Record<string, number>; board?: Record<string, number>; budgetMs?: number; keypress?: Record<string, Stat> } & Record<string, unknown>
   let shared: Shared = {}
   try {
-    shared = JSON.parse(fs.readFileSync(RESULTS, 'utf8')) as Shared
+    const prior = JSON.parse(fs.readFileSync(RESULTS, 'utf8')) as Shared
+    if (prior.runId === RUN_ID && RUN_ID !== 'local') shared = prior
   } catch {
     /* first write */
   }
@@ -333,7 +356,7 @@ test.afterAll(() => {
     const sw = results.swap
     keypress['home: swap (median frame, ms)'] = { runs: sw.frames, median: sw.medianFrame, p95: sw.p95Frame, min: 0, max: 0, longTasks: sw.longFrames, verdict: sw.verdict } as Stat
   }
-  const merged = { ...shared, board: shared.board ?? { items: results.items }, budgetMs: shared.budgetMs ?? MEDIAN_MS, home: results, keypress }
+  const merged = { ...shared, runId: RUN_ID, load: results.load ?? shared.load, board: shared.board ?? { items: results.items }, budgetMs: shared.budgetMs ?? MEDIAN_MS, home: results, keypress }
   fs.writeFileSync(RESULTS, JSON.stringify(merged, null, 2) + '\n')
   const rows = Object.entries(results.keypress).map(([n, s]) => `${n.padEnd(26)} ${String(s.median).padStart(7)} ${String(s.p95).padStart(7)} ${String(s.max).padStart(7)}  ${s.verdict}`)
   console.log(['', `VAULT home speed — ${results.items} items; median ${MEDIAN_MS}ms, p95 ${P95_MS}ms; swap median frame ${FRAME_MS}ms, at most ${MAX_LONG_FRAMES} frames over ${LONG_FRAME_MS}ms${SOFT ? ' (PERF_SOFT)' : ''}`, `${'keypress → paint (ms)'.padEnd(26)} ${'median'.padStart(7)} ${'p95'.padStart(7)} ${'max'.padStart(7)}`, ...rows, results.swap ? `swap: median frame ${results.swap.medianFrame}ms, ${results.swap.longFrames} long frame(s) (${results.swap.verdict})` : '', ''].join('\n'))

@@ -218,3 +218,122 @@ test('a helper not started for this address: the page says so and names the flag
   await expect(page.getByTestId('sheet')).not.toContainText('offline')
   expect(agent.read().rev).toBe(1)
 })
+
+/* ------------------------------------------------- first contact, offline, the token */
+
+/** The switch in the wire sheet, as a person turns it on. */
+async function turnOn(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('w')
+  await page.getByRole('switch', { name: 'Sync with the PC helper' }).click()
+}
+/** Nothing saved in this browser: it opens on the sample board, the bridge as `bridge` says. */
+const unsaved = (page: Page, bridge: Record<string, unknown> | null) =>
+  page.addInitScript((b) => {
+    if (sessionStorage.getItem('e2e:bridge-init')) return
+    sessionStorage.setItem('e2e:bridge-init', '1')
+    localStorage.clear()
+    localStorage.setItem('vault:test', '1')
+    if (b) localStorage.setItem('vault:bridge', JSON.stringify(b))
+  }, bridge)
+const exec = (page: Page, line: string) => page.evaluate((l) => window.__vault!.exec(l), line)
+const has = async (page: Page, title: string) => (await pageNodes(page)).some((n) => n.title === title)
+const fileHas = (title: string) => fileNodes().some((n) => n.title === title)
+const SOON = { timeout: 20_000 }
+
+test('a browser that never saved takes the helper’s board, with no restore mine that would push the sample over it', async ({ page }) => {
+  agent = await startAgent({ seed: { app: 'vault', version: 1, savedAt: Date.now(), rev: 3, doc: board() } })
+  await unsaved(page, { enabled: false, url: agent.url, token: agent.token })
+  await page.goto('/')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await turnOn(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('vault:doc') !== null), SOON).toBe(true)
+  await expect.poll(() => has(page, 'NETWORK MAP')).toBe(true)
+  await expect(page.getByTestId('home')).toContainText("took vault-agent's copy (rev 3)")
+  await expect(page.getByRole('button', { name: 'restore mine' })).toHaveCount(0)
+  expect(await has(page, 'SITE REDESIGN')).toBe(false)
+  // An edit here goes back to it; nothing of the sample does.
+  await exec(page, 'rename IMPORT "LEDGER EXPORT"')
+  await expect.poll(() => fileHas('LEDGER EXPORT'), SOON).toBe(true)
+  expect(fileHas('SITE REDESIGN')).toBe(false)
+  expect(fileNodes()).toHaveLength(31)
+})
+
+test('a token in the link is taken and stripped, the bridge stays off until turned on, and the sample is never pushed', async ({ page }) => {
+  agent = await startAgent()
+  await unsaved(page, { enabled: false, url: agent.url, token: '' })
+  await page.goto(`/#bridge-token=${agent.token}`)
+  await expect(page.getByTestId('say')).toContainText('bridge token saved')
+  expect(page.url()).not.toContain('bridge-token')
+  expect(page.url()).not.toContain(agent.token)
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('vault:bridge')))!)).toMatchObject({ enabled: false, token: agent.token })
+  await turnOn(page)
+  await expect(page.getByTestId('sheet')).toContainText('bridge on', SOON)
+  const titles = () => {
+    try {
+      return fileNodes().map((n) => n.title)
+    } catch {
+      return []
+    }
+  }
+  await page.waitForTimeout(1_500)
+  expect(titles()).toEqual([])
+  // The first board of the person's own goes.
+  await exec(page, 'mkdir kiln')
+  await expect.poll(titles, SOON).toContain('kiln')
+})
+
+test('a wrong token: the page says how to get the right one, and nothing is sent', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await init(page, env, { enabled: false })
+  await page.goto('/#bridge-token=stale-token')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await turnOn(page)
+  await expect(page.getByTestId('home')).toContainText('bridge refused: wrong token. run vault-agent token (or serve) for the link', SOON)
+  await exec(page, 'rename IMPORT "LEDGER EXPORT"')
+  await expect.poll(() => has(page, 'LEDGER EXPORT')).toBe(true)
+  await page.waitForTimeout(1_500)
+  expect(agent.read().rev).toBe(1)
+})
+
+test('no helper running: the sheet says so and the board carries on here', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await agent.stop()
+  await init(page, env, { enabled: false })
+  await page.goto('/')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await turnOn(page)
+  await expect(page.getByTestId('sheet')).toContainText('offline', SOON)
+  await exec(page, 'rename IMPORT "LEDGER EXPORT"')
+  await expect.poll(() => has(page, 'LEDGER EXPORT')).toBe(true)
+  await page.reload()
+  await expect.poll(() => has(page, 'LEDGER EXPORT')).toBe(true)
+})
+
+test('offline, both sides edit, the helper returns: merged, not replaced; restore mine puts yours on both, as one undo step', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env })
+  await init(page, env, { enabled: true })
+  await page.goto('/')
+  await expect(page.getByTestId('say')).toContainText('bridge on', SOON)
+  await agent.stop()
+  await expect(page.getByTestId('home')).toContainText('bridge offline · working locally', SOON)
+  await exec(page, 'rm PHONE')
+  await expect.poll(() => has(page, 'PHONE APP')).toBe(false)
+  expect((await agent.cli(['report', '4'], '- [ ] agent line\n')).code).toBe(0)
+
+  await agent.start()
+  const offer = page.getByTestId('offer')
+  await expect(offer).toContainText(/^merged \d+ changes? from vault-agent \(rev \d+\)/, SOON)
+  const both = async () => [await has(page, 'agent line'), await has(page, 'PHONE APP'), fileHas('agent line'), fileHas('PHONE APP')]
+  await expect.poll(both, SOON).toEqual([true, false, true, false])
+
+  await offer.getByRole('button', { name: 'restore mine' }).click()
+  await expect(page.getByTestId('say')).toHaveText(/^restored yours \(\d\d:\d\d\)\. theirs is in snapshots$/)
+  await expect.poll(both, SOON).toEqual([false, false, false, false])
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect.poll(both, SOON).toEqual([true, false, true, false])
+})

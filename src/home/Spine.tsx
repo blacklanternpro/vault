@@ -6,7 +6,7 @@ import { useVault, type Vault } from './useVault'
 /*
  * The icon spine: 52px, icons only (no numbers, no labels), each with a full
  * accessible name. Top to foot: the top (`cd ~`), find, inbox, tonight,
- * dusted; at the foot, the keys sheet, settings (the cog) and the old board.
+ * dusted; at the foot, the keys sheet and settings (the cog).
  * An icon is white while its place is active: dusted from the state; find,
  * inbox and tonight from where focus sits (home.css, :has()); the cog while
  * the settings sheet is open (sheet.css). The inbox carries a dot while
@@ -127,13 +127,6 @@ const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { d
           <circle cx="10" cy="10" r="2.2" />
         </Icon>
       </button>
-      <a className="spine-btn" href="/classic/" aria-label="Open the old board">
-        <Icon>
-          <rect x="3" y="4" width="4" height="12" rx="1" />
-          <rect x="8.5" y="4" width="4" height="8" rx="1" />
-          <rect x="14" y="4" width="3" height="10" rx="1" />
-        </Icon>
-      </a>
     </nav>
   )
 })

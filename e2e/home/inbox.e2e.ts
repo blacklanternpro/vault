@@ -3,7 +3,7 @@ import { plant, sample, settled } from '../helpers/home'
 
 /*
  * Paste a tree, inbox drafts, copy as tree. Ctrl+V of a list makes a draft in
- * inbox/ (a note, so /classic/ shows it too); `m` files it under a folder,
+ * inbox/ (a note in the save file); `m` files it under a folder,
  * `x` drops it, each one undo step. Pasted text is only ever names. Sample
  * ids: harbour 1, ledger 2 (TENANT PORTAL 20, subtasks 21–23; LEDGER IMPORT 24),
  * vault 3; 31 rows in all.
@@ -140,7 +140,7 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   await expect.poll(() => count(page)).toBe(36)
 })
 
-test('a draft dragged onto a folder files there, onto + new folder it is a folder of its own; /classic/ shows a draft among its notes', async ({ page }) => {
+test('a draft dragged onto a folder files there, onto + new folder it is a folder of its own; a draft is a note in the save file', async ({ page }) => {
   // Tall enough that inbox/ and the foot of the tree are both in view: a drag here never scrolls.
   await page.setViewportSize({ width: 1440, height: 1600 })
   await open(page)
@@ -159,8 +159,7 @@ test('a draft dragged onto a folder files there, onto + new folder it is a folde
 
   await paste(page, 'LAUNCH\n  write copy')
   await expect(head(page)).toHaveCount(1)
-  await page.goto('/classic/')
-  await expect(page.locator('[data-note-id^="draft-"] textarea')).toHaveValue('untitled/\n  LAUNCH\n    write copy')
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.notes.map((n: { id: string; text: string }) => [n.id.slice(0, 6), n.text]))).toEqual([['draft-', 'untitled/\n  LAUNCH\n    write copy']])
 })
 
 test('paste on the prompt line reads the clipboard; refused, it says to press ctrl+v', async ({ page, context }) => {

@@ -61,7 +61,8 @@ export function Drawer() {
         document.querySelector<HTMLElement>(`[data-testid="card-${before}"], [data-testid="row-${before}"] [data-part="name"]`)
       opener.current = null
       // The row and card are gone (another tab deleted the task): keep focus in the home, not on <body>.
-      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
+      // Nothing scrolls to it: a press on another row or card closed this one, and that one must stay under the pointer.
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus({ preventScroll: true })
     }
   }, [ui.open])
 
@@ -644,6 +645,7 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
       </button>
       <span className="dw-ltext" title={line.title}>
         {line.title.trim() || '_'}
+        {line.body && <span className="dw-lbody">{line.body}</span>}
       </span>
       {line.by === 'claude' && <ByClaude className="dw-claude" />}
       <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={drop}>

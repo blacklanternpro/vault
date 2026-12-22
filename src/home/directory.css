@@ -1,6 +1,6 @@
 /*
  * The directory: a hard, thin-lined, all-mono unix tree drawn sideways.
- * Values from the round-3 mock (.tr .nd .hd .c .pv .on .fold .tb .cur).
+ * Class names start `dr-`.
  * Column widths open 52, then as wide as the longest folder (132 to 240) and
  * the longest task (318 to 460), counted in characters (columns.ts); tucked
  * 0/96/150.
@@ -355,9 +355,11 @@
 }
 
 [data-face='board'] .dr-foot { padding-left: 20px; }
+/* Wide enough for `name it, or folder/ name it`. */
+.dr-foot .dr-field { width: 30ch; max-width: 100%; }
 
-/* A line in inbox/, a report or a draft's head: as wide as its words, so its x (on hover or focus) hangs at their end. A draft's first lines sit quietly under it, on the stems, dashed until filed. */
-.dr-dh > .dr-row { width: fit-content; max-width: calc(100% - 32px); }
+/* A line in inbox/, a change for a yes, a report or a draft's head: as wide as its words, so its handles (on hover or focus) hang at their end, and never past the pane's edge. What it holds sits quietly under it, on the stems, dashed until filed. */
+.dr-dh > .dr-row { width: fit-content; max-width: calc(100% - 64px); }
 [data-face='board'] .dr-dh > .dr-row { max-width: 100%; }
 .dr-dh .dr-handles { opacity: 0; }
 .dr-dh:hover .dr-handles,
@@ -366,8 +368,15 @@
 .dr-pc::before { border-top-style: dashed; }
 .dr-pc::after { border-left-style: dashed; }
 .dr-pl { overflow: hidden; text-overflow: ellipsis; }
+.dr-pw { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-pm { padding-left: 20px; }
-[data-face='board'] .dr-pv { display: none; }
+[data-face='board'] .dr-pv,
+[data-face='board'] :is([data-inbox='ask'], [data-inbox='proposal']) .dr-handles { display: none; }
+
+/* No hover to show them: they always show, so a tap never lands on an answer nobody could see. */
+@media (hover: none), (max-width: 899.98px) {
+  .dr-dh .dr-handles { opacity: 1; }
+}
 
 /* ----------------------------------------------------- drag and drop */
 
@@ -400,7 +409,6 @@
   .dr-row[data-cursor] { margin-left: 0; }
   .dr-row[data-cursor] > .dr-cur { margin-left: -6px; }
   .dr-tree .dr-name { white-space: normal; overflow-wrap: anywhere; }
-  .dr-dh > .dr-row { max-width: 100%; }
   .dr-dh .dr-meta { flex: 0 1 auto; white-space: normal; }
 
   /* A branch hangs from the name above it, so its stem starts at its top. */
@@ -413,5 +421,6 @@
 
   /* The handles sit at the pane's edge, over the end of the line, as they do tucked. */
   .dr-handles { left: auto; right: 0; box-shadow: -8px 0 8px -2px var(--sheet); }
+  .dr-dh > .dr-row { width: auto; max-width: none; padding-right: 60px; }
   .dr-foot { padding-left: 20px; }
 }

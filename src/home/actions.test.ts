@@ -6,6 +6,7 @@ import { addNode, byId, cardOf, childrenOf, pullCard, removeNode, sanitizeDoc, t
 import { seedDoc } from '../model/seed'
 import { clipOf } from '../model/clip'
 import { addDraft, draftsOf, parseTree } from '../model/draft'
+import { writeOne } from '../model/verbs'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
@@ -56,7 +57,7 @@ describe('the registry', () => {
   })
 })
 
-describe('a change is Jake’s, stamped now, with the trail line the classic writes', () => {
+describe('a change is Jake’s, stamped now, with its trail line', () => {
   type Case = [action: string, target: { id?: number; text?: string; parent?: number | null; before?: number | null }, row: number, event: { kind: string; text: string; node?: number } | null]
   const cases: Case[] = [
     ['set-active', { id: 8 }, 8, { kind: 'moved', text: '→ ACTIVE', node: 8 }],
@@ -393,6 +394,65 @@ describe('move, focus, pivot, prompt', () => {
   })
 })
 
+describe('a task with no folder', () => {
+  const loose = { type: 'edit', edit: { kind: 'new', parent: null, before: null, lane: 'rnd' } }
+  const folders = (doc: Doc) => childrenOf(doc, null).map((f) => f.title)
+  const made = (doc: Doc, title: string) => doc.nodes.find((n) => n.title === title)!
+
+  it('the lane + opens a field on an empty board', () => {
+    const empty = sanitizeDoc({ nodes: [], notes: [] })
+    expect(perform('new-task', ctx(empty), { lane: 'rnd' })).toEqual({ ui: [loose] })
+    expect(perform('new-task', ctx(), { lane: 'rnd' })).toEqual({ ui: [loose] })
+  })
+  it('o and + open it with no row under the cursor, in pending, or in the folder in scope; never over a draft', () => {
+    for (const k of [key('o'), key('+', { shiftKey: true })]) {
+      expect(actionForKey(k, ctx())?.id).toBe('new-task')
+      expect(actionForKey(k, ctx(seedDoc(), { face: 'tree', zone: 'tree' }))?.id).toBe('new-task')
+      expect(actionForKey(k, ctx(seedDoc(), { draft: 'd1' }))).toBeUndefined()
+    }
+    expect(perform('new-task', ctx()).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: null, before: null, lane: 'pending' } }])
+    expect(perform('new-task', ctx(seedDoc(), { cwd: 9 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 9, before: null } }])
+  })
+  it('a loose task lands in unsorted/ in the lane it was typed in, one undo step', () => {
+    const out = perform('new-task', ctx(), { parent: null, lane: 'rnd', text: 'CALL THE BANK !fri' })
+    const task = made(out.doc!, 'CALL THE BANK')
+    expect(task).toMatchObject({ status: 'rnd', due: '2026-12-11', touched: NOW })
+    expect(byId(out.doc!, task.parent)).toMatchObject({ title: 'unsorted', status: 'none', parent: null, touched: NOW })
+    expect(folders(out.doc!)).toEqual([...folders(seedDoc()), 'unsorted'])
+    // The folder and the task come in one doc (one undo step); the folder the board is on stays as it was.
+    expect(out.say).toEqual({ text: 'touch unsorted/CALL THE BANK', code: 0 })
+    expect(out.ui).toEqual([{ type: 'edit', edit: null }, { type: 'cursor', id: task.id }])
+  })
+  it('a second loose task reuses unsorted/; renamed, the next one makes a new one', () => {
+    const one = perform('new-task', ctx(), { parent: null, lane: 'rnd', text: 'A' }).doc!
+    const two = perform('new-task', ctx(one), { parent: null, text: 'B' }).doc!
+    expect(made(two, 'B')).toMatchObject({ parent: made(two, 'A').parent, status: 'pending' })
+    const renamed = updateNode(two, made(two, 'A').parent!, { title: 'money' })
+    const three = perform('new-task', ctx(renamed), { parent: null, text: 'C' }).doc!
+    expect(folders(three).slice(-2)).toEqual(['money', 'unsorted'])
+    expect(byId(three, made(three, 'C').parent)!.title).toBe('unsorted')
+  })
+  it('homepage/ SEND THE INVOICE !fri files into homepage, over the folder in scope and the row it was typed under', () => {
+    for (const t of [{ parent: null }, { parent: 9 }, { parent: 1, before: 8 }]) {
+      const out = perform('new-task', ctx(), { ...t, lane: 'active', text: 'Homepage/ SEND THE INVOICE !fri' })
+      expect(made(out.doc!, 'SEND THE INVOICE')).toMatchObject({ parent: 1, status: 'active', due: '2026-12-11' })
+      expect(folders(out.doc!)).not.toContain('unsorted')
+      expect(out.say).toEqual({ text: 'touch homepage/SEND THE INVOICE', code: 0 })
+    }
+  })
+  it('fix a/b test is a title', () => {
+    expect(perform('new-task', ctx(), { parent: null, text: 'fix a/b test' }).say).toEqual({ text: 'touch unsorted/fix a/b test', code: 0 })
+  })
+  it('the folder of the row under the cursor is still where a lane + goes', () => {
+    expect(perform('new-task', ctx(seedDoc(), { cursor: 10 }), { lane: 'rnd' }).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 9, before: 11, lane: 'rnd' } }])
+  })
+  it('nothing is made, folder included, when the line is refused or empty', () => {
+    expect(perform('new-task', ctx(), { parent: null, text: 'x !5/12' })).toEqual({ say: { text: NOT_A_DATE, code: 1 } })
+    expect(perform('new-task', ctx(), { parent: null, text: 'homepage/ ' })).toEqual({ say: { text: 'needs a name.', code: 1 } })
+    expect(perform('new-task', ctx(), { parent: null, text: '  ' })).toEqual({ ui: [{ type: 'edit', edit: null }] })
+  })
+})
+
 describe('copying', () => {
   it('cowork copies the text and opens the link', () => {
     const doc = seedDoc()
@@ -412,10 +472,6 @@ describe('copying', () => {
 })
 
 describe('drops that mean nothing (Review Focus 1 and 5)', () => {
-  it('new-task in a lane with no folder in scope asks which folder', () => {
-    expect(perform('new-task', ctx(), { lane: 'pending' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
-    expect(perform('new-task', ctx(), { lane: 'pending', text: 'X' })).toEqual({ say: { text: 'which folder? cd into one first.', code: 1 } })
-  })
   it('a row onto itself', () => {
     expect(perform('move', ctx(), { id: 8, parent: 8 }).doc).toBeUndefined()
     expect(perform('dock', ctx(), { id: 5, parent: 5 }).doc).toBeUndefined()
@@ -1089,6 +1145,14 @@ describe('every batch on one copy: exactly what one row at a time gives', () => 
   })
 })
 
+describe('a report applied by hand', () => {
+  it('its left-off note is still Claude’s to bring up to date', () => {
+    const out = perform('report', ctx(seedDoc()), { id: 2, rows: [{ kind: 'leftOff', text: 'at the hero' }] })
+    expect(writeOne(out.doc!, 2, 'leftOff', 'at the foot', 1).how).toBe('done')
+    expect(writeOne(perform('left-off', ctx(out.doc!), { id: 2, text: 'my own' }).doc!, 2, 'leftOff', 'x', 1).how).toBe('waits')
+  })
+})
+
 describe('paste a tree, inbox drafts, copy as tree', () => {
   // `d`: the seed with one draft, `site/` holding HERO and NAV.
   const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
@@ -1185,6 +1249,47 @@ describe('paste a tree, inbox drafts, copy as tree', () => {
     const on = ctx(d.doc, { face: 'tree', zone: 'tree', draft: d.id })
     for (const id of ['jump-inbox', 'file-draft', 'discard-draft']) expect(menuFor(on, 8).map((a) => a.id)).not.toContain(id)
     expect(['paste-tree', 'export-tree'].map((id) => ACTIONS.find((a) => a.id === id)!.label)).toEqual(['paste a tree', 'copy as tree'])
+  })
+})
+
+describe('a note in inbox/', () => {
+  const notes = [
+    { id: 'n1', date: '09.09.26', text: 'call petra\nabout the kiln', node: 8 },
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, date: '', text: `old ${i}` })),
+  ]
+  const doc = sanitizeDoc({ ...seedDoc(), notes })
+  const on = (draft: string, more: Partial<Ui> = {}) => ctx(doc, { face: 'tree', zone: 'tree', draft, marks: [8], ...more })
+  it('its keys: Enter reads it, m files it, x removes it, + shows the rest', () => {
+    expect(['Enter', 'm', 'x', '+'].map((k) => actionForKey(key(k), on('n1'))?.id)).toEqual(['open-note', 'file-line', 'remove-note', 'more-notes'])
+    expect(actionForKey(key('+'), on('n1', { notes: true }))).toBeUndefined()
+    for (const id of ['open-note', 'file-line', 'remove-note', 'more-notes']) expect(menuFor(on('n1'), 8).map((a) => a.id)).not.toContain(id)
+  })
+  it('open-note: the sheet, the keys on its line; a hidden one shows them all', () => {
+    expect(perform('open-note', on('n1')).ui).toEqual([{ type: 'draft', id: 'n1' }, { type: 'sheet', sheet: { kind: 'note', note: 'n1' } }])
+    expect(perform('open-note', on('n1'), { text: 'm5' }).ui![0]).toEqual({ type: 'notes' })
+  })
+  it('more-notes: the keys go to the first that was hidden', () => {
+    expect(perform('more-notes', on('n1')).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'notes' }, { type: 'draft', id: 'm4' }])
+  })
+  it('file-line: the picker; then a task, or a subtask, that is Jake’s and says on the trail where it came from', () => {
+    expect(perform('file-line', on('n1')).ui).toEqual([{ type: 'sheet', sheet: null }, { type: 'filing', id: 'n1' }])
+    const task = perform('file-line', on('n1'), { parent: 9 })
+    expect(task.say).toEqual({ text: 'filed 1 row → brand/ · undo', code: 0 })
+    const made = task.doc!.nodes.find((n) => n.title === 'call petra')!
+    expect(made).toMatchObject({ parent: 9, body: 'about the kiln', touched: NOW })
+    expect(made.by).toBeUndefined()
+    expect(lastEvent(task.doc!)).toMatchObject({ kind: 'created', node: made.id, text: 'created from a note of 09.09.26' })
+    expect(task.ui).toContainEqual({ type: 'cursor', id: made.id })
+    const sub = perform('file-line', on('m0'), { parent: 8 })
+    expect(lastEvent(sub.doc!)).toMatchObject({ node: 8, text: 'added “old 0” from a note' })
+    expect(sub.doc!.notes.map((n) => n.id)).not.toContain('m0')
+  })
+  it('remove-note: gone, the sheet closed, the keys on the next line; a note that is gone changes nothing', () => {
+    const out = perform('remove-note', on('n1'))
+    expect(out.say).toEqual({ text: 'rm note · gone. undo', code: 0 })
+    expect(out.ui).toEqual([{ type: 'sheet', sheet: null }, { type: 'draft', id: 'm0' }])
+    expect(out.doc!.notes).toHaveLength(6)
+    for (const id of ['open-note', 'file-line', 'remove-note']) expect(perform(id, on('n1'), { text: 'gone', parent: 9 })).toEqual({})
   })
 })
 

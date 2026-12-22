@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import type { Doc, Node } from '../../src/model/types'
 
 /*
- * The new home's test board: the round-3 mock's folders and tasks.
+ * The test board: three folders and their tasks.
  *
  * Ids (stable, every spec may rely on them):
  *   folders   harbour 1 · ledger 2 · vault 3

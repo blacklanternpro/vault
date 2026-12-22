@@ -134,11 +134,11 @@ describe('two tabs writing at the same moment', () => {
 
   it('a page brought back by the Back button reads what was saved while it was away', async () => {
     await open()
-    otherTab(updateNode(board(), 3, { title: 'edited at /classic/' }))
+    otherTab(updateNode(board(), 3, { title: 'edited elsewhere' }))
     await act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     await exec('rename kiln/site "site 2"')
     await wait(300) // the save comes a moment after the change
-    expect(titles(onDisk())).toEqual(['KILN', 'site 2', 'edited at /classic/'])
+    expect(titles(onDisk())).toEqual(['KILN', 'site 2', 'edited elsewhere'])
   })
 })
 
@@ -206,6 +206,17 @@ describe('saving, a moment after the change', () => {
     expect(titles(onDisk())).toContain('going')
     await wait(300)
     expect(titles(onDisk())).toContain('imported')
+  })
+
+  it('a clock is started or stopped only once the board it is on is on disk', async () => {
+    await open()
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    await act(async () => vault.run('rename', { id: 2, text: 'clocked' }))
+    await act(async () => vault.run('clock', { id: 2 }))
+    expect(titles(onDisk())).toContain('clocked')
+    const keys = writes.mock.calls.map(([k]) => k)
+    expect(keys.indexOf(DOC_KEY)).toBeGreaterThanOrEqual(0)
+    expect(keys.indexOf(DOC_KEY)).toBeLessThan(keys.indexOf('vault:session'))
   })
 
   it('moving about turns no board to text', async () => {

@@ -1,4 +1,4 @@
-import { addNode, byId, linesOf, logEvent, removeNode, setStatus, updateNode } from './doc.js'
+import { addNode, byId, linesOf, logEvent, setStatus, updateNode } from './doc.js'
 import type { Doc } from './types.js'
 
 /*
@@ -179,8 +179,6 @@ export type Applied = {
   summary: string
   ticked: number[]
   added: number[]
-  /** The left-off note before this report replaced it, when it did. */
-  leftOffWas?: string
 }
 
 /** Applies the rows as one Doc: every tick, add and note in it, then one `report` line on the trail. */
@@ -190,7 +188,6 @@ export function applyPlan(doc: Doc, taskId: number, rows: PlanRow[], at = Date.n
   let next = doc
   const ticked: number[] = []
   const added: number[] = []
-  let leftOffWas: string | undefined
   let noted = false
   for (const row of rows) {
     if (row.kind === 'tick') {
@@ -204,7 +201,6 @@ export function applyPlan(doc: Doc, taskId: number, rows: PlanRow[], at = Date.n
       next = made.doc
       added.push(made.id)
     } else if (row.kind === 'leftOff') {
-      if (!noted) leftOffWas = task.leftOff ?? ''
       noted = true
       next = updateNode(next, taskId, { leftOff: row.text })
     }
@@ -217,19 +213,5 @@ export function applyPlan(doc: Doc, taskId: number, rows: PlanRow[], at = Date.n
   if (next === doc) return { doc, summary, ticked, added }
   next = updateNode(next, taskId, { touched: at })
   next = logEvent(next, 'report', summary, taskId, at)
-  const out: Applied = { doc: next, summary, ticked, added }
-  if (noted) out.leftOffWas = leftOffWas
-  return out
-}
-
-/** Takes one applied report back out of whatever the doc is now, leaving everything done since alone. */
-export function revertApplied(current: Doc, taskId: number, applied: Applied): Doc {
-  let next = current
-  for (const id of applied.ticked) {
-    const line = byId(next, id)
-    if (line && line.status === 'done') next = setStatus(next, id, 'pending')
-  }
-  for (const id of applied.added) next = removeNode(next, id)
-  if (applied.leftOffWas !== undefined && byId(next, taskId)) next = updateNode(next, taskId, { leftOff: applied.leftOffWas })
-  return next
+  return { doc: next, summary, ticked, added }
 }

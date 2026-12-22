@@ -1,6 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
-import { byId, childrenOf, inSubtree } from '../model/doc'
+import { byId, cardOf, childrenOf, inSubtree } from '../model/doc'
 import { draftsOf } from '../model/draft'
+import { noteRow, plainNotes } from '../model/note'
 import type { Doc } from '../model/types'
 import { Float } from './Menu'
 import { useVault } from './useVault'
@@ -11,7 +12,8 @@ import { useVault } from './useVault'
  * for a folder (a folder never goes inside another row). Typing
  * narrows; Enter moves it into the first (or the one picked with ↑↓); Esc
  * cancels. Filing a draft (`m` on it in inbox/) it lists `+ new folder NAME/`,
- * then the folders, and Enter files it there.
+ * then the folders, and Enter files it there. Filing a note, the folders and
+ * tasks, the row it was about first.
  */
 
 /** `id` null: a new folder (filing a draft). */
@@ -41,6 +43,17 @@ function foldersFor(doc: Doc, name: string): Place[] {
   return [{ id: null, path: `+ new folder ${name}/` }, ...folders.map((f) => ({ id: f.id, path: `${f.title.trim() || '_'}/` }))]
 }
 
+/** Where a note can be filed: any folder or task, the one it is about first. */
+function placesForNote(doc: Doc, about: number | undefined): Place[] {
+  const all = childrenOf(doc, null)
+    .filter((f) => f.status !== 'dusted')
+    .flatMap((f): Place[] => {
+      const top = `${f.title.trim() || '_'}/`
+      return [{ id: f.id, path: top }, ...childrenOf(doc, f.id).filter((t) => t.status !== 'dusted').map((t) => ({ id: t.id, path: `${top}${t.title.trim() || '_'}/` }))]
+    })
+  return [...all.filter((p) => p.id === about), ...all.filter((p) => p.id !== about)]
+}
+
 export function Picker() {
   const { ui } = useVault()
   if (ui.filing != null) return <Filing key={ui.filing} id={ui.filing} />
@@ -56,12 +69,17 @@ function Pick({ id }: { id: number }) {
   return <Places title={title} echo={`mv ${title} →`} all={all} close={close} go={(to) => run('move', { id, parent: to.id })} />
 }
 
-/** Filing a draft: `id` is its note. */
+/** Filing a line of inbox/: `id` is its note, a draft's or a plain one. */
 function Filing({ id }: { id: string }) {
   const { doc, run, send } = useVault()
+  const note = useMemo(() => plainNotes(doc).find((n) => n.id === id), [doc, id])
   const close = useMemo(() => () => send({ type: 'filing', id: null }), [send])
   const name = useMemo(() => draftsOf(doc).find((d) => d.id === id)?.draft.name, [doc, id])
-  const all = useMemo(() => (name === undefined ? [] : foldersFor(doc, name)), [doc, name])
+  const all = useMemo(() => (note ? placesForNote(doc, cardOf(doc, note.node ?? -1)?.id ?? note.node) : name === undefined ? [] : foldersFor(doc, name)), [doc, name, note])
+  if (note) {
+    const title = noteRow(note.text).title
+    return <Places title={title} echo={`mv inbox/${title} →`} all={all} close={close} go={(to) => run('file-line', { text: id, parent: to.id })} />
+  }
   if (name === undefined) return null
   return <Places title={name} echo={`mv inbox/${name}/ →`} all={all} close={close} go={(to) => run('file-draft', { text: id, parent: to.id })} />
 }

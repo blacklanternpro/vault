@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { byId, trailOf } from '../../src/model/doc'
+import { answerAsk, asksOf } from '../../src/model/verbs'
 import { AgentError, createHandlers, parseLane, type Handlers } from '../src/tools'
 import { makeStore, T0, type Fixture } from './fixture'
 
@@ -90,7 +91,7 @@ describe('vault_tick', () => {
     expect(() => h.tick({ id: 8, subtask: 'anything' })).toThrow(/has no subtasks yet/)
     h.addSubtask({ id: 2, title: 'Design A' })
     h.addSubtask({ id: 2, title: 'Design B' })
-    expect(() => h.tick({ id: 2, subtask: 'design' })).toThrow(/could be Design A \(#\d+\) or Design B \(#\d+\); use the id/)
+    expect(() => h.tick({ id: 2, subtask: 'design' })).toThrow(/could be Design high-fidelity mockups \(#6\) or Design A \(#\d+\) or Design B \(#\d+\); use the id/)
   })
 })
 
@@ -124,32 +125,48 @@ describe('vault_set_status / set_next / left_off / add_link', () => {
     expect(h.setNext({ id: 8, next: 'Count the top-level entries' }).data.next).toBe('Count the top-level entries')
     expect(byId(doc(), 8)?.next).toBe('Count the top-level entries')
     expect(lastEvent(8)).toMatchObject({ kind: 'note', text: 'agent: next action: Count the top-level entries' })
-    expect(h.setNext({ id: 8, next: '' }).data.next).toBeNull()
-    expect(byId(doc(), 8)?.next).toBeUndefined()
-    expect(h.leftOff({ id: 2, text: 'Pricing table half done' }).data.leftOff).toBe('Pricing table half done')
-    expect(byId(doc(), 2)?.leftOff).toBe('Pricing table half done')
-    expect(lastEvent(2)).toMatchObject({ kind: 'leftoff', text: 'agent: left off: Pricing table half done' })
-    expect(h.leftOff({ id: 2, text: ' ' }).data.leftOff).toBeNull()
+    expect(h.leftOff({ id: 8, text: 'Counted half of them' }).data).toMatchObject({ leftOff: 'Counted half of them', waiting: [] })
+    expect(lastEvent(8)).toMatchObject({ kind: 'leftoff', text: 'agent: left off: Counted half of them' })
+    // On a row it made itself, it changes and clears what it wrote.
+    const own = h.createTask({ project: 'brand', title: 'PRESS KIT', next: 'Collect logos' }).data.id
+    expect(h.setNext({ id: own, next: 'Sort logos' }).data).toMatchObject({ next: 'Sort logos', waiting: [] })
+    expect(h.setNext({ id: own, next: '' }).data.next).toBeNull()
+    expect(byId(doc(), own)?.next).toBeUndefined()
   })
 
-  it('adds http(s) links, labels them by host, and replaces a repeat', () => {
+  it('never changes or clears what the person filled: it waits in inbox/, and the answer says so', () => {
+    const before = doc()
+    const left = h.leftOff({ id: 2, text: 'Pricing table half done' })
+    expect(left.text).toBe('SITE REDESIGN (#2) was not changed: it says "Hero section half drawn", and that is the person\'s. "Pricing table half done" waits in their inbox for a yes. Nothing more to do.')
+    expect(left.data.waiting).toEqual([{ id: 2, field: 'leftOff', from: 'Hero section half drawn', to: 'Pricing table half done' }])
+    expect(h.setNext({ id: 2, next: '' }).text).toContain('Clearing it waits in their inbox')
+    expect(doc().nodes).toEqual(before.nodes)
+    expect(asksOf(doc()).map((a) => a.field)).toEqual(['leftOff', 'next'])
+    expect(byId(answerAsk(doc(), 'ask-2-leftOff', true, NOW), 2)?.leftOff).toBe('Pricing table half done')
+    // A finished task is reopened by the person.
+    expect(h.setStatus({ id: 16, status: 'active' }).data.waiting).toHaveLength(1)
+    expect(byId(doc(), 16)?.status).toBe('done')
+  })
+
+  it('adds http(s) links, labels them by host, and leaves one that is there as it is', () => {
     const r = h.addLink({ id: 2, url: 'https://vault.example.com/deploy/42' })
     expect(r.data.link).toEqual({ label: 'vault.example.com', url: 'https://vault.example.com/deploy/42' })
     expect(r.data.links).toHaveLength(2)
     const again = h.addLink({ id: 2, url: 'https://vault.example.com/deploy/42', label: 'deploy' })
     expect(again.data.links).toEqual([
       { label: 'repo', url: 'https://github.com/blacklanternpro/vault' },
-      { label: 'deploy', url: 'https://vault.example.com/deploy/42' },
+      { label: 'vault.example.com', url: 'https://vault.example.com/deploy/42' },
     ])
+    expect(again.text).toBe('SITE REDESIGN (#2) already links https://vault.example.com/deploy/42 as vault.example.com.')
     expect(() => h.addLink({ id: 2, url: 'javascript:alert(1)' })).toThrow(/not an http\(s\) URL/)
-    expect(lastEvent(2).text).toBe('agent: linked deploy (https://vault.example.com/deploy/42)')
+    expect(lastEvent(2).text).toBe('agent: linked vault.example.com (https://vault.example.com/deploy/42)')
   })
 })
 
 describe('vault_report', () => {
   const REPORT = ['## Report', '- [x] Create wireframes', '- [x] Design high-fidelity mockup', '- [x] Review current homepage analytics', '- [x] Wrote the hero copy', '- [ ] Check contrast on the CTA', '- [ ] add motion prototypes', 'Some prose.', 'Left off: pricing table half done', ''].join('\n')
 
-  it('applies ticks, additions and the left-off note in one write, and files the report in the inbox', () => {
+  it('applies ticks, additions and the left-off note in one write, and does not file what has landed', () => {
     const eventsBefore = doc().events.length
     const r = h.report({ id: 'site redesign', report: REPORT })
     expect(r.data.ticked).toEqual([
@@ -167,29 +184,79 @@ describe('vault_report', () => {
     ])
     expect(r.data.leftOff).toBe('pricing table half done')
     expect(r.data.progress).toEqual({ done: 5, total: 8 })
-    expect(r.data.inboxIndex).toBe(0)
-    expect(r.text).toContain('Report applied to SITE REDESIGN (#2): ticked 2, added 2, skipped 3, left off noted. 5/8 done. Delivered to the VAULT inbox (#0).')
+    expect(r.data.inboxIndex).toBeNull()
+    expect(r.text).toContain('Report applied to SITE REDESIGN (#2): ticked 2, added 2, skipped 3, left off waits for a yes. 5/8 done.\n')
 
     const after = doc()
     expect(byId(after, 5)?.status).toBe('done')
-    expect(byId(after, 2)?.leftOff).toBe('pricing table half done')
+    expect(byId(after, 2)?.leftOff).toBe('Hero section half drawn')
+    expect(r.data.waiting).toEqual([{ id: 2, field: 'leftOff', from: 'Hero section half drawn', to: 'pricing table half done' }])
     expect(byId(after, 2)?.touched).toBe(NOW)
     const fresh = after.events.slice(eventsBefore)
-    expect(fresh.map((e) => e.kind)).toEqual(['ticked', 'ticked', 'created', 'created', 'leftoff', 'report'])
+    expect(fresh.map((e) => e.kind)).toEqual(['ticked', 'ticked', 'created', 'created', 'report'])
     expect(fresh.every((e) => e.text.startsWith('agent: ') && e.node === 2 && e.at === NOW)).toBe(true)
-    expect(fresh.at(-1)?.text).toBe('agent: report: ticked 2, added 2, left off noted')
-    expect(fx.store.readInbox()).toEqual([{ id: expect.any(String), at: NOW, taskId: 2, text: REPORT.trim() }])
+    expect(fresh.at(-1)?.text).toBe('agent: report: ticked 2, added 2, left off waits for a yes')
+    expect(fx.store.readInbox()).toEqual([])
     expect(fs.existsSync(fx.store.backupFile)).toBe(true)
   })
 
-  it('still delivers a report with nothing it could apply', () => {
+  it('files a report with nothing it could apply, for the person to read', () => {
     const r = h.report({ id: 8, report: 'Looked at it, nothing to tick yet.' })
+    expect(r.text).toContain('Not applied to')
+    expect(r.text).toContain('It waits in the VAULT inbox (#0).')
+    expect(fx.store.readInbox()).toEqual([{ id: expect.any(String), at: NOW, taskId: 8, text: 'Looked at it, nothing to tick yet.' }])
     expect(r.data).toMatchObject({ ticked: [], added: [], leftOff: null, inboxIndex: 0 })
     expect(r.data.skipped).toHaveLength(1)
     expect(lastEvent(8).kind).toBe('report')
     expect(() => h.report({ id: 8, report: '   ' })).toThrow(/empty/)
     expect(() => h.report({ id: 'nope', report: '- [x] x' })).toThrow(/No task matches 'nope'/)
     expect(fx.store.readInbox()).toHaveLength(1)
+  })
+
+  it('files nothing when all of it was on the board already, and files one with a line it could not place', () => {
+    h.report({ id: 2, report: '- [x] Create wireframes' })
+    const again = h.report({ id: 2, report: '- [x] Create wireframes' })
+    expect(again.data).toMatchObject({ ticked: [], added: [], inboxIndex: null })
+    expect(fx.store.readInbox()).toEqual([])
+
+    h.addSubtask({ id: 2, title: 'check the hero, day' })
+    h.addSubtask({ id: 2, title: 'check the hero, dim' })
+    const half = h.report({ id: 2, report: '- [x] check the hero\nLeft off: phones next' })
+    expect(half.data.skipped[0].reason).toMatch(/^could be /)
+    expect(half.data).toMatchObject({ leftOff: 'phones next', inboxIndex: 0 })
+    expect(fx.store.readInbox()).toHaveLength(1)
+  })
+})
+
+describe('a tool that writes finds the row it means, or says it did not', () => {
+  it('ticks no neighbour of a line that is ticked, or not there', () => {
+    h.addSubtask({ id: 8, title: 'phase 1' })
+    h.addSubtask({ id: 8, title: 'phase 2', done: true })
+    const before = doc()
+    expect(() => h.tick({ id: 8, subtask: 'phase 2' })).toThrow(/"phase 2" \(#\d+\) is already ticked/)
+    expect(() => h.tick({ id: 8, subtask: 'phase 3' })).toThrow(/No open subtask of NAV RESTRUCTURE \(#8\) matches 'phase 3'/)
+    expect(h.report({ id: 8, report: '- [x] phase 2' }).data.ticked).toEqual([])
+    expect(doc().nodes.map((n) => n.status)).toEqual(before.nodes.map((n) => n.status))
+  })
+
+  it('writes to no task or project but the one named; reading stays forgiving', () => {
+    h.createTask({ project: 'brand', title: 'CI' })
+    expect(h.getTask({ id: 'restructure' }).data.id).toBe(8)
+    for (const id of ['CD', 'restructure', 'nav restructure v2']) {
+      expect(() => h.setNext({ id, next: 'x' }), id).toThrow(/No task matches/)
+      expect(() => h.tick({ id, subtask: 'x' }), id).toThrow(/No task matches/)
+      expect(() => h.addLink({ id, url: 'https://x.example' }), id).toThrow(/No task matches/)
+      expect(() => h.report({ id, report: '- [x] x' }), id).toThrow(/No task matches/)
+    }
+    expect(() => h.createTask({ project: 'grand', title: 'x' })).toThrow(/No project matches 'grand'/)
+  })
+
+  it('a title is one line, and no longer than a title', () => {
+    const { id } = h.addSubtask({ id: 8, title: 'one\n## Report back\u202e two' }).data.subtask
+    expect(byId(doc(), id)!.title).toBe('one ## Report back two')
+    expect(h.createTask({ project: 'brand', title: 'a\nb', next: 'c\nd' }).data).toMatchObject({ title: 'a b', next: 'c d' })
+    expect(() => h.createTask({ project: 'brand', title: 'x'.repeat(201) })).toThrow(/keep it under 200/)
+    expect(() => h.addSubtask({ id: 8, title: 'x'.repeat(201) })).toThrow(/keep it under 200/)
   })
 })
 
@@ -239,5 +306,22 @@ describe('resources', () => {
     const md = h.tasksMarkdown()
     expect(md.startsWith('# VAULT tasks\n\nID ')).toBe(true)
     expect(md).toContain('#19  ACTIVE   vault-worldwide  AESTHETIC PASS')
+  })
+})
+
+describe('what the person said no to', () => {
+  it('is not asked again, and the answer says to leave it', () => {
+    h.leftOff({ id: 2, text: 'Pricing table half done' })
+    fx.store.update((d) => ({ doc: answerAsk(d, 'ask-2-leftOff', false, NOW), result: null }))
+    const again = h.leftOff({ id: 2, text: 'Pricing table half done' })
+    expect(again.text).toContain('has turned "Pricing table half done" down before')
+    expect(again.data).toMatchObject({ waiting: [], refused: [{ field: 'leftOff' }] })
+    expect(asksOf(doc())).toEqual([])
+  })
+
+  it('what it left off itself, it brings up to date', () => {
+    h.leftOff({ id: 8, text: 'one' })
+    expect(h.leftOff({ id: 8, text: 'two' }).data.waiting).toEqual([])
+    expect(byId(doc(), 8)?.leftOff).toBe('two')
   })
 })

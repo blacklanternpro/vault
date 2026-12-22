@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pullCard, setStatus, updateNode } from '../../src/model/doc'
-import { briefOf, doneWhen, dueLabel, stamp, taskSummary } from '../src/brief'
+import { cardText } from '../../src/model/verbs'
+import { briefOf, doneWhen, dueLabel, stamp } from '../src/brief'
 import { fixtureDoc, T0 } from './fixture'
 
 const NOW = new Date(2026, 10, 2, 9, 0, 0)
@@ -80,7 +81,7 @@ describe('pieces', () => {
 
   it('summarises a task for JSON', () => {
     const doc = fixtureDoc()
-    const s = taskSummary(doc, doc.nodes.find((n) => n.id === 2)!)
+    const s = cardText(doc, doc.nodes.find((n) => n.id === 2)!)
     expect(s).toMatchObject({ id: 2, title: 'SITE REDESIGN', kind: 'task', project: 'homepage', projectId: 1, status: 'active', urgent: true, tonight: true, due: '2026-11-05', next: 'Create wireframes', progress: { done: 2, total: 6 } })
     expect(s.subtasks.map((x) => [x.id, x.done, x.depth])).toEqual([
       [3, true, 1],

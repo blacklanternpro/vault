@@ -1,4 +1,5 @@
 import { highId, sanitizeDoc } from './doc.js'
+import { isMemory, joinMemory, withoutMemory } from './memory.js'
 import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.js'
 
 /*
@@ -10,13 +11,15 @@ import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.
  * The rules, in order:
  *
  *   1. Ids minted on both sides. Both sides count up from the same last id
- *      (`Doc.seq`), so the same new id can name two different tasks. Theirs keep their ids
+ *      (`Doc.seq`), so the same new id can name two different tasks (told by their names: one id and one name is one task). Theirs keep their ids
  *      (an agent may already have quoted the id back to someone); mine move to
  *      fresh ids above everything, and every reference follows: children's
  *      `parent`, notes' `node`, trail events' `node`. A task added identically
  *      on both sides is one task. Mine move too when theirs handed the id out
  *      and has since deleted that task. The merged counter is the highest of
- *      all sides. Notes collide the same way (rare: their ids
+ *      all sides. With `keepIds: 'mine'` it is theirs that move: this browser
+ *      then has a second board to answer to (the online one), and an id must
+ *      name one task there too. Notes collide the same way (rare: their ids
  *      are random) and mine get a suffix.
  *   2. Tasks and notes merge field by field against the base. A field changed
  *      on one side takes that side's value. Changed on both sides to the same
@@ -25,6 +28,8 @@ import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.
  *      clash is recorded in `conflicts`. Three fields are not clashes:
  *      `touched` and `lastSeen` take the later stamp, `spent` adds both
  *      sides' session time.
+ *      What the board remembers about Claude (memory.ts) is no clash either:
+ *      both sides' marks are joined, and nobody is told.
  *   3. Delete vs edit. Deleted on one side and untouched on the other: gone.
  *      Deleted on one side and edited on the other: the edit wins and the
  *      item stays (nothing anyone typed is dropped), recorded as a clash with
@@ -54,6 +59,8 @@ export type MergeResult = {
   conflicts: Conflict[]
   /** Mine's new task ids that collided with theirs, old → new. */
   remapped: Map<number, number>
+  /** With `keepIds: 'mine'`: theirs' new task ids that moved instead, old → new. */
+  theirsRemapped: Map<number, number>
   /** How many tasks and notes the other side added, changed or removed since the base (for "merged 3 changes from vault-agent"). */
   theirChanges: number
 }
@@ -94,8 +101,8 @@ export function sameDoc(a: Doc, b: Doc): boolean {
 
 /* ------------------------------------------------------------------ merge */
 
-export function merge(base: Doc, mine: Doc, theirs: Doc): MergeResult {
-  return mergeRaw(sanitizeDoc(base), sanitizeDoc(mine), sanitizeDoc(theirs))
+export function merge(base: Doc, mine: Doc, theirs: Doc, keepIds: Side = 'theirs'): MergeResult {
+  return mergeRaw(sanitizeDoc(base), sanitizeDoc(mine), sanitizeDoc(theirs), keepIds)
 }
 
 /** Stands for "the two sides differ here and there is no base to say who changed it". */
@@ -110,7 +117,7 @@ const UNKNOWN = Object.freeze({ '\u0000unknown': true })
  * by its side, so nothing either side has is dropped; a delete on one side
  * comes back. Safe, at the price of resurrecting deletes.
  */
-export function mergeFresh(mine: Doc, theirs: Doc): MergeResult {
+export function mergeFresh(mine: Doc, theirs: Doc, keepIds: Side = 'theirs'): MergeResult {
   const m = sanitizeDoc(mine)
   const t = sanitizeDoc(theirs)
   const tNodes = new Map(t.nodes.map((n) => [n.id, n]))
@@ -136,7 +143,7 @@ export function mergeFresh(mine: Doc, theirs: Doc): MergeResult {
     }
   }
   // Counted past both sides: with no base there is no telling which ids theirs handed out since.
-  return mergeRaw({ nodes, notes, events, seq: Math.max(highId(m), highId(t)) }, m, t)
+  return mergeRaw({ nodes, notes, events, seq: Math.max(highId(m), highId(t)) }, m, t, keepIds)
 }
 
 function intersect<T extends object>(a: T, b: T): T {
@@ -156,33 +163,68 @@ function same(a: unknown, b: unknown): boolean {
 
 type Rec = Record<string, unknown>
 
-function mergeRaw(b: Doc, mineIn: Doc, t: Doc): MergeResult {
-  const conflicts: Conflict[] = []
-
-  /* 1. ids minted on both sides: mine move */
+/**
+ * `doc`, with every row it added since the base under an id the `kept` side
+ * also handed out moved to a fresh one, and which moved. `fresh`: the first id
+ * nobody has used.
+ */
+function moveClashes(b: Doc, doc: Doc, kept: Doc, fresh: number, bHigh = highId(b)): { doc: Doc; moved: Map<number, number>; fresh: number } {
   const bIds = new Set(b.nodes.map((n) => n.id))
-  const tById = new Map(t.nodes.map((n) => [n.id, n]))
-  const remapped = new Map<number, number>()
-  let m = mineIn
-  const bHigh = highId(b)
-  const tHigh = highId(t)
-  let fresh = Math.max(bHigh, highId(m), tHigh) + 1
-  /** Handed out by theirs since the base, to a task that is gone again: an agent may still hold it. */
-  const spentByTheirs = (id: number) => id > bHigh && id <= tHigh && !tById.has(id)
+  const keptById = new Map(kept.nodes.map((n) => [n.id, n]))
+  const high = highId(kept)
+  /** Handed out by the kept side since the base (past `bHigh`), to a task that is gone again: someone may still hold it. */
+  const spent = (id: number) => id > bHigh && id <= high && !keptById.has(id)
+  const moved = new Map<number, number>()
   for (let round = 0; round < 1000; round++) {
     const map = new Map<number, number>()
-    for (const n of m.nodes) {
+    for (const n of doc.nodes) {
       if (bIds.has(n.id)) continue
-      const tn = tById.get(n.id)
-      if (tn ? !same(n, tn) : spentByTheirs(n.id)) map.set(n.id, fresh++)
+      const other = keptById.get(n.id)
+      if (other ? !same(n, other) : spent(n.id)) map.set(n.id, fresh++)
     }
     if (!map.size) break
     for (const [from, to] of map) {
-      const orig = [...remapped].find(([, v]) => v === from)?.[0] ?? from
-      remapped.set(orig, to)
+      const orig = [...moved].find(([, v]) => v === from)?.[0] ?? from
+      moved.set(orig, to)
     }
-    m = remapIds(m, map)
+    doc = remapIds(doc, map)
   }
+  return { doc, moved, fresh }
+}
+
+/**
+ * The base, with the rows both sides added under one id and one name: that is
+ * one task that reached them both and was changed since (a push that landed
+ * though its answer was lost), so its fields merge instead of there being two.
+ */
+function sharedToo(b: Doc, m: Doc, t: Doc): Doc {
+  const known = new Set(b.nodes.map((n) => n.id))
+  const theirs = new Map(t.nodes.map((n) => [n.id, n]))
+  const both = m.nodes.flatMap((n) => {
+    const other = known.has(n.id) ? undefined : theirs.get(n.id)
+    if (!other || other.title !== n.title || other.parent !== n.parent || same(n, other)) return []
+    // A field only one of them has was filled there since: it stays, not a clash with the other's nothing.
+    const base = intersect(n, other) as Rec
+    for (const k of Object.keys(base)) if (k !== 'by' && ((n as Rec)[k] === undefined || (other as Rec)[k] === undefined)) delete base[k]
+    return [base as Node]
+  })
+  return both.length ? { ...b, nodes: [...b.nodes, ...both] } : b
+}
+
+function mergeRaw(baseIn: Doc, mineIn: Doc, theirsIn: Doc, keepIds: Side): MergeResult {
+  const conflicts: Conflict[] = []
+  const b = sharedToo(baseIn, mineIn, theirsIn)
+
+  /* 1. ids minted on both sides: mine move, or theirs */
+  const first = Math.max(highId(b), highId(mineIn), highId(theirsIn)) + 1
+  const mineMove = keepIds === 'theirs'
+  // Mine stay because a third side goes by them too, and the base says nothing of what that one has handed out: any id used here is spent.
+  const clashes = mineMove ? moveClashes(b, mineIn, theirsIn, first) : moveClashes(b, theirsIn, mineIn, first, 0)
+  const { fresh } = clashes
+  let m = mineMove ? clashes.doc : mineIn
+  const t = mineMove ? theirsIn : clashes.doc
+  const none = new Map<number, number>()
+  const tById = new Map(t.nodes.map((n) => [n.id, n]))
   const bNoteIds = new Set(b.notes.map((n) => n.id))
   const tNoteById = new Map(t.notes.map((n) => [n.id, n]))
   const takenNoteIds = new Set([...b.notes, ...m.notes, ...t.notes].map((n) => n.id))
@@ -242,7 +284,7 @@ function mergeRaw(b: Doc, mineIn: Doc, t: Doc): MergeResult {
   const seen = [m.lastSeen, t.lastSeen].filter((x): x is number => typeof x === 'number')
   if (seen.length) doc.lastSeen = Math.max(...seen)
 
-  return { doc: sanitizeDoc(doc), conflicts, remapped, theirChanges: countChanges(b, t) }
+  return { doc: sanitizeDoc(doc), conflicts, remapped: mineMove ? clashes.moved : none, theirsRemapped: mineMove ? none : clashes.moved, theirChanges: countChanges(baseIn, t) }
 }
 
 /** How many tasks and notes were added, changed or removed going from `a` to `b`. */
@@ -252,7 +294,7 @@ export function countChanges(a: Doc, b: Doc): number {
     for (const id of new Set([...x.keys(), ...y.keys()])) if (!same(x.get(id), y.get(id))) n++
   }
   diff(new Map(a.nodes.map((x) => [x.id, x])), new Map(b.nodes.map((x) => [x.id, x])))
-  diff(new Map(a.notes.map((x) => [x.id, x])), new Map(b.notes.map((x) => [x.id, x])))
+  diff(new Map(withoutMemory(a).map((x) => [x.id, x])), new Map(withoutMemory(b).map((x) => [x.id, x])))
   return n
 }
 
@@ -274,7 +316,11 @@ function remapIds(doc: Doc, map: ReadonlyMap<number, number>): Doc {
 
 function mergeItems<K extends number | string, T extends { id: K }>(on: 'node' | 'note', b: Map<K, T>, m: Map<K, T>, t: Map<K, T>, conflicts: Conflict[]): Map<K, T> {
   const out = new Map<K, T>()
-  const clash = (id: K, field: string, kept: Side) => conflicts.push({ on, id, field, kept } as Conflict)
+  // What the board remembers for itself (memory.ts) is joined, and is no clash to tell anyone about.
+  const own = (id: K) => typeof id === 'string' && isMemory(id)
+  const clash = (id: K, field: string, kept: Side) => {
+    if (!own(id)) conflicts.push({ on, id, field, kept } as Conflict)
+  }
   const ids = new Set<K>([...b.keys(), ...m.keys(), ...t.keys()])
   for (const id of ids) {
     const bv = b.get(id)
@@ -323,7 +369,8 @@ function mergeFields<K, T extends object>(id: K, b: T, m: T, t: T, clash: (id: K
       const known = bv === undefined || typeof bv === 'number'
       v = known ? num(mv) + num(tv) - num(bv) : Math.max(num(mv), num(tv))
       if (!((v as number) > 0)) v = undefined
-    } else {
+    } else if (k === 'text' && typeof id === 'string' && isMemory(id) && typeof mv === 'string' && typeof tv === 'string') v = joinMemory(tv, mv)
+    else {
       v = mv
       clash(id, k, 'mine')
     }

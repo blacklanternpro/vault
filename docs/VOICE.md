@@ -1,6 +1,6 @@
 # VAULT — the voice sheet
 
-Every string VAULT shows, so every agent writes the same way. The rules come from [`LANGUAGE.md`](LANGUAGE.md) §8; the actions that produce these strings are in [`ACTIONS.md`](ACTIONS.md).
+Every string VAULT shows, so every agent writes the same way. The rules they serve are in [`LAW.md`](LAW.md); the actions that produce these strings are in [`ACTIONS.md`](ACTIONS.md).
 
 If you need a string that isn't here, write it by these rules and add its row in the same commit.
 
@@ -60,7 +60,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 ## 3. Full table — every message class
 
-`Was` is today's string in the retiring shell (`src/shell`, `src/model`), where there is one. Phase 2 replaces it with `Now`.
+`Was` is what the old five-lane board said (it went on 22 Dec 2026), where it said anything: a record, not a string in use.
 
 ### 3.1 State (raw seams)
 
@@ -99,7 +99,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | delete-inside | `rm -r SITE REDESIGN (+4) · gone. undo` | a task with subtasks | prompt line | same |
 | delete-batch | `rm 6 rows · gone. undo` | marked rows | prompt line | — |
 | delete-clock | `rm SITE REDESIGN · clock off · gone. undo` (`rm -r SITE REDESIGN (+4) · …`, `rm 6 rows · …` the same way) | a delete that takes the running clock's task, or its folder: the time is booked to the task first and the clock stops; undo brings the task back with its time | prompt line | — |
-| note-delete | `rm note · gone. undo` | a line in `inbox/` | prompt line | `Note removed` + Undo |
+| note-delete | `rm note · gone. undo` | `x` on a note in `inbox/`, `remove` in its sheet, `rm inbox/NAME` | prompt line | `Note removed` + Undo |
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
 | nothing-to-undo | `nothing to undo.` | Ctrl+Z on an empty stack | prompt line | — |
@@ -144,7 +144,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
 | which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several lines' names | prompt output | — |
-| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
+| which-folder | `which folder? cd into one first.` | a put with no row and no folder in scope (a new task with none goes to `unsorted/`) | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
 | no-link | `figma: no such link` · `rep: which one? repo, report` | `unlink` with a word that matches no link, or several | prompt line, prompt output | — |
@@ -160,8 +160,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` · `paste takes no words` | a home verb that takes nothing (`export` but `export --tree PATH`, `import`, `settings`, `snapshots`, `paste`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
-| no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
-| preview | `⏎ touch harbour/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
+| no-match | `no match.` | a folder's name and a slash with no task after it, matching no row (any other words that match nothing are the line that makes them, `preview`) | prompt line hint | — |
+| preview | `⏎ touch harbour/NETWORK MAP` · `⏎ touch unsorted/CALL THE BANK` (words that match nothing with no folder in scope; `harbour/ NETWORK MAP` names one) · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
 | redo-preview | `⏎ redo` · `nothing to redo.` | a bare `redo` on the prompt line | prompt line hint | — |
 | completions | `ledger/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
@@ -180,18 +180,27 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where |
 | --- | --- | --- | --- |
+| since-claude | `claude: 6 added, 3 changed, 2 ticked, 1 waiting` (only the ones there are) and `look` | something Claude did reached this browser: on opening, on coming back to the tab, or while you watch. Once: not looked at, it is not said again | prompt line |
+| since-sheet | `While you were out` · a folder `harbour/ 3` · `+ PRESS KIT · 4 subtasks` · `+ NETWORK MAP · legend` · `~ NETWORK MAP · next call petra` · `~ SALES DECK · active` · `~ SALES DECK · note: they want it blue` · `x NETWORK MAP · motion pass` · `? NETWORK MAP · due 24 dec → 30 jan` · `? ALT TEXT · 2 rows` · the time `23:12` (`21 dec 23:12` when it was another day) · `take back` · `take it` `leave it` · `take back all 9` | what Claude did, by folder, oldest first. The signs are blue, being Claude's; a screen reader hears `added`, `changed`, `ticked`, `waits for your yes` | the sheet |
+| take-back | `took back: NETWORK MAP · due 30 jan · undo` · `took back 8 · undo` · `took back 7 · left 1: you have worked on it since · undo` · `… left 3: each says why when you take it back alone` | `u`, `U`, `takeback` | prompt line |
+| take-back-no | `not taken back: you have worked on it since` · `… claude did more to it since. take that back first` · `… it says something else now` · `… what it said before is only in snapshots` · `… it is not there any more` · `… it waits for your yes: y or n` · `nothing to take back.` · `nothing of claude’s by that name.` · `which one? …` · `takeback NAME — or takeback all` | it cannot be done cleanly, so nothing changed | prompt line |
 | claude-marker | `←`, named `Claude wrote this` (the same words on hover) | a row Claude wrote and Jake hasn't touched | row end; after the folder on a card (`card-by`); after the name and each subtask in the task card |
 | push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
-| receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
-| proposal | `← claude · tick "wireframes" in SITE REDESIGN · y n` | an automatic write waits in `inbox/` | `inbox/` row |
-| take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
-| drop-proposal | `dropped. undo` | `n` on a proposal | prompt line |
-| take-all | `took 5 proposals` | `take all` | prompt line |
+| receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` · `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes` · `→ harbour/ · OLD SITE (done) · reopening waits for your yes` · `→ harbour/ · PRESS KIT +2 more · 1 new task · 3 changes wait for your yes` · `→ harbour/ · NETWORK MAP · due already turned down` · `→ harbour/ · PRESS KIT · nothing new` · `→ harbour/ · LAUNCH · 1 ticked · not ticked: hero copy` | what "vault it" answers in the chat: what changed, then what waits, then what Jake said no to before, then finished lines that name no subtask for sure (`src/model/verbs.ts`). More than two tasks: the first and how many more. A finished task says so in brackets | Claude's reply |
+| receipt-waits | `→ inbox/ · harbour/ · ALT TEXT · 2 subtasks · waits for your yes` · `… · waits for your yes · 1 already turned down` · `→ inbox/ · harbour/ · ALT TEXT · already turned down` | Claude pushed something nobody asked for: none of it is on the board | Claude's reply |
+| receipt-tidy | `→ harbour/ · 3 dusted` · `→ harbour/ · nothing to dust` | he asked Claude to tidy a folder | Claude's reply |
+| ask | `NETWORK MAP · due 24 dec → 30 jan` · `NETWORK MAP · next call petra → none` · `OLD SITE · done → active` | Claude wants to change a field Jake filled, clear it, or reopen something finished. A long text shows its first 40 characters, and more under the line while the keys are on it | `inbox/` row, `y` `n` on hover or focus |
+| proposal | `harbour/ · 5 rows`, its lines under it: `ALT TEXT · r&d · due 25 dec`, `[ ] home` | a tree Claude noticed unprompted waits whole: the folder it is for, the rows it would make | `inbox/` row, `y` `n` |
+| field-words | `due` · `start` · `next` · `description` · `prompt` · `left off` · `reopening` | the field a change is about | receipts, `inbox/` rows, the names `take` and `drop` go by |
+| take | `took it: NETWORK MAP · due 30 jan · undo` · `took it: harbour/ · 5 rows · undo` | `y` on what waits, `take NAME` | prompt line |
+| drop-proposal | `dropped. undo` · `dropped 3. undo` | `n` on what waits, `drop NAME`; `drop all` | prompt line |
+| take-all | `took 5. undo` | `take all` | prompt line |
+| nothing-waiting | `nothing waiting.` · `nothing waiting by that name.` · `which one? NETWORK MAP due, NETWORK MAP next` | `take` or `drop` with nothing there, no such name, or several that start so | prompt output |
 | pasted | `pasted a tree → inbox/ · 9 lines` · `pasted a tree → inbox/ · 1 line` | Ctrl+V of a tree (not your own yank, which is a put), `paste` on the prompt line, right-click → paste a tree: the lines the draft holds | prompt line |
 | pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
 | no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
 | draft-pushed | `← claude pushed a draft → inbox/ · 9 lines` | `vault_push` to an unknown place, or a paste from a chat | prompt line |
-| filed | `filed 9 rows → harbour/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
+| filed | `filed 9 rows → harbour/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made; a note, `filed 1 row → harbour/ · undo` | prompt line |
 | draft-dropped | `draft dropped. undo` | `x` / discard on a draft, `rm inbox/NAME` | prompt line |
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
 | draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
@@ -201,11 +210,15 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
 | report-line | `report · NETWORK MAP · 2h` · `report · no task · 3d` (`now`, `4m`, `2h`, `3d`; tucked, no age) | a report an agent left waits: the task it is for, or none (it named no task, or that task is gone), and how long ago | `inbox/` |
 | report-dismissed | `report dismissed. put it back` | `x` on its line, `dismiss` in its sheet, `rm inbox/NAME`. `put it back` is the way back: no row changed, so undo is not | prompt line |
+| note-line | `note · call the printer about proofs` · `note · call petra · NETWORK MAP` | a note Jake wrote before there was an `inbox/`: its first line (cut at 80 characters with `…`), and the row it was about | `inbox/`, below drafts |
+| notes-more | `+ 12 more` | more than five notes: the rest are counted | under the notes in `inbox/` |
+| note-place | `a note goes into a folder or a task` | `mv inbox/NAME /` on a note | prompt line |
+| trail-note | `created from a note of 09.09.26` · `added “call petra” from a note of 09.09.26` (no date: `from a note`) | a note was filed: the task's own trail, or its task's | the trail |
 | report-gone | `that report is no longer waiting.` | it was applied or dismissed in another tab while its sheet stood open here (the sheet closes), or just before the press | prompt line |
 
 ### 3.5 Sync: the local bridge (Phase 1) and the Wire (Phase 3) — data: plain, no jokes
 
-**Phase 1 — the local bridge (what ships now, G1 + G3).** The bridge can't tell who wrote a change, so every string names `vault-agent`, never `claude`, and an outside copy that isn't merged goes to **snapshots**, not `inbox/`. These are the strings in `src/model/sync.ts` (`adoptMessage`), `src/shell/useBridge.ts` and `agent/src/http.ts`; keep them in step.
+**Phase 1 — the local bridge (what ships now, G1 + G3).** The bridge can't tell who wrote a change, so every string names `vault-agent`, never `claude`, and an outside copy that isn't merged goes to **snapshots**, not `inbox/`. These are the strings in `src/model/sync.ts` (`adoptMessage`), `src/session/useBridge.ts` and `agent/src/http.ts`; keep them in step.
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
@@ -218,37 +231,50 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | wire-status | `bridge on · localhost:7331 · token saved` (the state line, then the token line) | `wire status` | prompt line | — |
 | usage-wire | `wire on — or wire off, wire status` | `wire` with words it does not take | prompt output | — |
 | nothing-to-restore | `nothing to restore.` | `restore mine` or `M` with no `restore mine` standing on the prompt line | prompt line | — |
-| token-saved | `bridge token saved` · `bridge token saved. turn the bridge on in the menu to connect` | the app read `#bridge-token=` from the link | prompt line | — |
+| token-saved | `bridge token saved` · `bridge token saved. press w to turn the bridge on` | the app read `#bridge-token=` from the link | prompt line | — |
 | token-missing | `bridge refused: no token. run vault-agent token (or serve) for the link` | 401 with no stored token | notice | — |
 | token-wrong | `bridge refused: wrong token. run vault-agent token (or serve) for the link` | 401 with a stored token | notice | — |
 | agent-old | `bridge refused: vault-agent is older than this page. restart it from the latest code` | `/health` names an older board format, or none | notice | — |
 | token-server | `missing or wrong bridge token. Run vault-agent token on this PC and open the link it prints …` | the helper's own 401 body (for scripts and curl, not the app) | HTTP response | — |
-| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
-| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
-| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
-| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
+| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | the prompt line, its own mark; stays until answered or the board changes | — |
+| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | the prompt line, its own mark; stays until answered or the board changes | — |
+| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | the prompt line, its own mark; stays until answered or the board changes | — |
 | restored-mine | `restored yours (21:12). theirs is in snapshots` | `restore mine` | prompt line | — |
-| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | the prompt line, its own mark; stays until answered or the board changes | — |
 | stale-refused | `write refused: rev 41 is newer. merging` | a 409 from a versioned write | prompt line, transient | — |
 
 The app strings say `token (or serve)` because both `vault-agent token` and `vault-agent serve` print the link that hands the app its token. *(The app's current text names only `serve`; G1/G3 should align it to the strings above.)*
 
-**Phase 3 — the Wire (target).** The Wire signs every write, so it does know who wrote: these strings name `claude`, and a clash goes to `inbox/` as a proposal instead of snapshots.
+**The online board** (`src/home/onlineWords.ts`, `src/session/useOnline.ts`). It never says who wrote: a change can be Claude's or Jake's own from another device, so the strings name `the online board`. What Claude did is told apart, by name, in *while you were out*. Quiet by rule: a copy that comes in without a clash says nothing of its own.
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| wire-off | `wire off · local only` | the switch is off | the `w` panel (Phase 3) | — |
-| wire-on | `wire on · synced 21:14` | connected and in step | the prompt line's right end, in place of `saved` (Phase 3) | — |
-| wire-offline | `wire offline · 3 unpushed · working locally` | can't reach it | the prompt line's right end (Phase 3) | — |
-| wire-login | `wire: logged out. log in to sync` | the login expired | notice | — |
-| wire-merged | `merged 3 changes from claude (rev 41) · restore mine` | both sides changed, no clash | notice | — |
-| wire-conflict | `you and claude both changed NETWORK MAP. kept yours; theirs is in inbox/` | the same field changed on both sides | notice; theirs waits in `inbox/` as a proposal (`y` `n`) | — |
+| online-state | `off` · `connecting` · `on · saved 21:14` (`on · saved 21:14 14 Nov` when it was another day) · `offline · 3 changes waiting` (`1 change waiting`, `nothing waiting`) · `which board?` · `signed out · 3 changes waiting` · `missing · yours is safe here` · `damaged · yours is safe here` · `too big · 3 changes waiting` · `reload the page · 3 changes waiting` · `page is newer · nothing waiting` · `no answer · 3 changes waiting` | always; a change is a row or a note | the settings sheet, beside online; the head of the online sheet | `wire on · synced 21:14`, `wire offline · 3 unpushed` (never built) |
+| online-none | `no online board is set up for this site.` | the site has none: this one line and nothing else | the online sheet, Set up Claude | — |
+| online-intro | `one board on every device, and Claude can add to it. this browser keeps its own copy and works offline.` | not signed in | the online sheet, quiet | — |
+| online-signin | the field `passphrase`, the button `sign in` (`connect this browser` when its sign-in still stands) · `wrong passphrase.` · `too many wrong. locked for 15 min.` · `offline. signing in needs a connection.` · `the online board gives no answer. try again in a minute.` | signing in | the online sheet, under the field in the late colour | — |
+| online-choice | `this browser: 31 rows · saved 21:14` (`this browser: only the sample board`) · `online: 42 rows · saved 20:02` (`online: nothing yet`) · `put this board online` · `take the online board` · `start with an empty board` · `the one you do not take goes to snapshots.` · `the online board changed while you were reading. look again.` | the first connection of a browser | the online sheet | — |
+| online-chosen | `this board is online · 31 rows` · `took the online board · 42 rows. yours is in snapshots` · `an empty board is online` | the question is answered | prompt line | — |
+| online-trouble | `offline · working locally` · `online: this sign-in has ended. sign in again to sync` (with `sign in`) · `the online board is missing. yours is safe here` · `the online board is damaged. yours is safe here` (with `look`) · `too big to go online: over 4 MB. working locally` · `this page is older than the online board. reload it` · `this page is newer than the online board. working locally, trying again` · `the online board isn't answering. working locally` · `no online board is set up for this site. working locally` · `online again` | once, when it starts; `online again` when it is over | prompt line; those with a word to press, as the offer mark | `wire: logged out. log in to sync` (never built) |
+| online-help | `this sign-in has ended. sign in again and what waits goes online.` · `the online board is gone. put this one back, or an earlier copy.` · `the online board cannot be read. put this one back, or an earlier copy.` · `a board online can be 4 MB. export this one, then delete what you no longer need.` · `the online board is on a newer version. reload, and what waits goes online.` · `the online board is on an older version. it tries again by itself.` · `the online board gives no answer. it tries again by itself.` · `changes wait here and go online when you are back.` | under the state, while it lasts | the online sheet, quiet | — |
+| online-repair | `put this board back online` · `this board is back online · 33 rows` | the online board is missing or damaged, and this browser has it | the online sheet · prompt line | — |
+| online-clash | `you and the online board both changed NETWORK MAP. kept yours; theirs is in snapshots` (`… and 2 more`) · `merged 3 changes from the online board (rev 41) · 1 you deleted came back` | the same field changed here and online, or a deleted row was changed online | prompt line, the offer mark, with `look` (opens snapshots) | `you and claude both changed …; theirs is in inbox/` (never built) |
+| online-restored | `the online board went back to an earlier copy. yours is in snapshots` | a kept copy was put back, here or on another device | prompt line, the offer mark, with `look` | — |
+| online-undid | `undid what came from online · redo` | an undo that steps back over it | prompt line, the offer mark | — |
+| online-out | `signed out. this browser keeps its board` | `sign out` | prompt line | — |
+| online-devices | `signed in 3` · `Chrome on Windows` `this browser` `sign out` · `Claude (claude.ai)` `since 21:14 14 Nov` `end` · `new sign-ins are locked until 21:30` `unlock` | signed in | the online sheet | — |
+| online-copies | `earlier copies 12` · `21:14 14 Nov` `restore` · `a copy goes back for every device. yours goes to snapshots first.` | signed in | the online sheet | — |
+| claude-setup | `Set up Claude` · `Once, then say “vault it” in any chat, phone or computer.` · `1 Add the connector` `Paste this address into Claude, under Connectors.` `copy the address` · `2 Sign in once` `With your VAULT passphrase, on VAULT’s own page. If Claude does not ask, say “vault status” to it.` `copy “vault status”` · `3 Try it` `Say “vault it” in a chat. The receipt comes back in one line.` `copy a test line` · `done` · `copied` · `not copied` | the steps a person follows by hand, so they are ordinary sentences in the sans, from the mock | Set up Claude | — |
+| claude-heard | `Last heard from Claude 4 minutes ago` (`just now`) · `Not heard from Claude yet` · `Disconnect` · `sign in here too, to see what is done.` · `offline, so what is done cannot be told.` · `this browser is not on the online board yet. see online, in settings.` | under the steps; heard: its last change to the board, or its last sign-in or renewal of one | Set up Claude | — |
+| claude-lines | `more lines for Claude` · `project line` · `first sweep` · `nightly sweep` · `copy` | what each copies is in `CLAUDE_LINES`; both sweeps say `agreed: false`, so what they bring waits for a yes | Set up Claude | — |
 
 **The sign-in page** (`wire/page.ts`, served at `/authorize` when Claude connects).
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
 | signin-head | `connect Claude (claude.ai)` · `connect localhost` · `it will read and write your board. you go back to claude.ai.` | Claude asks to connect; a client that registered itself goes by the host it sends you back to, never by the name it gives | the page | — |
+| signin-claude | `go on only if you just pressed connect in Claude. a link from anyone else connects them, not you.` | the way back is Claude's own | the page | — |
 | signin-loopback | `this sends you back to a program on this computer. go on only if you started it.` | the way back is a loopback address (Claude Code) | the page | — |
 | signin-wrong | `wrong passphrase.` | a wrong one | under the field | — |
 | signin-locked | `too many wrong. locked for 15 min.` | five wrong in 15 minutes, and any try until the lock ends; also for 15 minutes after a damaged sign-in file was put aside | under the field | — |
@@ -307,7 +333,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | time-cols | `folder` · `this month` · `hours` · `all time` · `total` | the timesheet's column heads and its foot row; a folder with none in the month reads `—`, an empty month `_` | sheet table | `Project` · `This month` · `Hours` · `All time` · `Total` |
 | not-a-month | `not a month. try nov, 2026-11` | `time` with a word that is no month (`time 13`) | prompt line | — |
 | review-dust | `dust` (name `Dust NAV RESTRUCTURE`) | a stuck or rotting line in the review sheet: puts the task in `.dusted/` | sheet row, quiet | `→ DUSTED` |
-| since | `since 14 Nov: 4 moved, 2 done · show` | first open after a gap | prompt line | `Since last time (3 days): …` |
+| since | `since 14 Nov: 4 moved, 2 done · show` (not built: *while you were out*, `since-claude`, tells of Claude's work, and Jake knows his own) | first open after a gap | prompt line | `Since last time (3 days): …` |
 | grey | `untouched 15d` | two weeks (tooltip only) | row hover, review, stuck lines | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
@@ -327,11 +353,10 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | find field placeholder | `find, or : a command` | `Search, or > a command, or p: s: ! to filter` |
 | prompt | `$` | `$` |
 | help | `?` → sheet titled `man vault` | `Keyboard shortcuts` |
-| old board | `classic` (spine link to `/classic/`) | — |
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
+| settings list | `export` · `import` · `snapshots` · `online` · `set up claude` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge` |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
@@ -343,12 +368,11 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox`; while anything waits, `Go to the inbox, 3 waiting` (every line, reports and drafts; and a small dot on the icon, drawn and hidden from screen readers) | same |
+| spine: inbox | `Go to the inbox`; while anything waits, `Go to the inbox, 3 waiting` (every line: changes for a yes, reports, drafts and notes; and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
 | spine: settings (the cog, icon only) | `Settings` | same |
-| spine: old board (link to `/classic/`) | `Open the old board` | same |
 | tucked directory's ground | `Open the directory` | same |
 | tucked board's ground | `Open the board` | same |
 | directory pane | `Directory` | same |
@@ -361,10 +385,10 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
-| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `While you were out` · `Online board` · `Set up Claude` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
 | the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
-| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`, `time`, `review`), each once its action is in | same |
+| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `online`, `claude`, `wire`, `time`, `review`), each once its action is in | same |
 | a sheet with an empty list | `_` | same |
 | the wire sheet | drawn title `wire` (mono); the state line (§3.5 `bridge-off` …), the token line (`token-state`: whether one is saved, never the token), and one switch: drawn `on` · `off`, name `Sync with the PC helper` (a switch; `aria-checked` carries the state) | same |
 | the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |
@@ -399,14 +423,17 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | claude mark on a row | `←` in blue | `Claude wrote this` | directory row, after its last word |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
 | a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
+| a change in inbox/ | the task (reverse video while the keys are on it), then the `ask` or `proposal` words; `y` and `n` on hover or focus. Tucked, its name alone and no answers: a click opens the directory on it | `Yes to NETWORK MAP due` · `No to NETWORK MAP due` · `Yes to harbour/` | directory, `inbox/` |
 | a report in inbox/ | `report · NETWORK MAP · 2h` (`report-line`; reverse video while the keys are on it), `x` on hover or focus | the line is its words; the `x` is `Dismiss the report for NETWORK MAP` · `Dismiss the report with no task` | directory, `inbox/` |
+| a note in inbox/ | `note-line` (reverse video while the keys are on it), `x` on hover or focus; after five, `notes-more` | the line is its words; the `x` is `Remove the note call petra` | directory, `inbox/` |
+| a note's sheet | `note · 09.09.26`, the note in full, `file`, `remove` | `Note` | sheet |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` · `note` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Note` · `Rename` · `New row` · `New folder name` | directory, typed in place |
 | lane heads | `Pending` · `R&D` · `Active` · `Done`, drawn in bold caps by the style (the string stays title case), a small `01` to `04` before (its place in the run; `1` `2` `3` are the keys that send a card there), the count after a dash (`— 2`, `— 2/3`) | — | board lane head; the tucked pile head has no figure before it |
 | board project | the selected folder's name, drawn in caps by the style (`HARBOUR`), no slash; nothing when the board shows every project | — | top left of the board, level with `directory` |
-| new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
+| new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in, or with no folder in scope `name it, or folder/ name it` (with the directory open, the same field at its foot) | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
 | folder on a card | `harbour`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
 | done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`ledger`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, ledger, done today 9:40` | board, the done column |
 | done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |

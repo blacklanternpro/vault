@@ -22,14 +22,11 @@ import {
   MAX_ID,
   staleCards,
   trailOf,
-  restoreNote,
-  restoreRemoved,
   dockCard,
   hitchNote,
   indentNode,
   kindOf,
   moveCard,
-  moveNote,
   outdentNode,
   progressOf,
   pullCard,
@@ -179,38 +176,18 @@ describe('writing', () => {
     expect(dockCard(d, 2, 3)).toBe(d)
   })
 
-  it('keeps notes by id through edits and reorders', () => {
+  it('keeps notes by id through edits', () => {
     let { doc, id } = addNote(tiny(), '')
     doc = setNoteText(doc, id, 'line one\nline two "quoted"')
-    doc = moveNote(doc, 1, 0)
-    expect(doc.notes[0]).toMatchObject({ id, text: 'line one\nline two "quoted"' })
+    expect(doc.notes[1]).toMatchObject({ id, text: 'line one\nline two "quoted"' })
     doc = hitchNote(doc, id, 5)
-    expect(doc.notes[0].node).toBe(5)
+    expect(doc.notes[1].node).toBe(5)
     doc = removeNote(doc, id)
     expect(doc.notes.map((n) => n.id)).toEqual(['a'])
   })
 })
 
-describe('restoring after a delete', () => {
-  it('puts the deleted subtree back without undoing later changes', () => {
-    const before = tiny()
-    const after = removeNode(before, 2)
-    const later = moveCard(after, 5, 'done')
-    const back = restoreRemoved(later, before, [2, 3, 4])
-    expect(childrenOf(back, 1).map((n) => n.id)).toEqual([2, 5])
-    expect(childrenOf(back, 2).map((n) => n.id)).toEqual([3, 4])
-    expect(byId(back, 5)?.status).toBe('done')
-    expect(back.notes[0].node).toBe(3)
-  })
-
-  it('a note comes back where it was', () => {
-    let doc = addNote(tiny(), 'two').doc
-    const id = doc.notes[1].id
-    const after = removeNote(doc, id)
-    doc = restoreNote(after, doc, id)
-    expect(doc.notes.map((n) => n.text)).toEqual(['hitched', 'two'])
-  })
-
+describe('nested lines', () => {
   it('nested lines are counted and listed in tree order', () => {
     const d = addNode(tiny(), { parent: 3, title: 'deeper' }).doc
     expect(linesOf(d, 2).map((l) => [l.node.title, l.depth])).toEqual([
@@ -606,7 +583,7 @@ describe('the id counter', () => {
     const d = withSeq(three(), 20)
     const after = [
       updateNode(d, 2, { title: 'x' }), setStatus(d, 2, 'done'), logEvent(d, 'note', 'n'), addNote(d, 'n').doc,
-      removeNode(d, 1), editRows(d, [{ id: 2, status: 'rnd' }], 1), reparentNode(d, 3, 2), restoreRemoved(removeNode(d, 3), d, [3]),
+      removeNode(d, 1), editRows(d, [{ id: 2, status: 'rnd' }], 1), reparentNode(d, 3, 2),
     ]
     for (const a of after) expect(highId(a)).toBe(20)
   })

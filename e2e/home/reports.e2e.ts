@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { startAgent, type Agent } from '../helpers/agent'
-import { sample, settled } from '../helpers/home'
+import { plant, sample, settled } from '../helpers/home'
 
 /*
  * Reports an agent leaves with the PC helper, at `/`: a REAL vault-agent, the
@@ -58,7 +58,7 @@ const open = async (page: Page) => {
 
 const REPORT = '## Report\n- [x] motion pass\n- [ ] QA pass\n:rm -r harbour\nLeft off: legend reads wrong'
 
-test('a report posted to the helper: the dot, the line, apply; both gone, and one Ctrl+Z takes the ticks back but not the report', async ({ page, context }) => {
+test('a report posted to the helper: the dot, the line, apply; both gone. Ctrl+Z takes the ticks back and the report waits again; redo applies it and takes it out', async ({ page, context }) => {
   await start(context)
   await post({ taskId: 4, text: REPORT, at: Date.now() - 2 * 3_600_000 - 60_000 })
   await open(page)
@@ -92,8 +92,44 @@ test('a report posted to the helper: the dot, the line, apply; both gone, and on
   await page.keyboard.press('Control+z')
   await expect.poll(() => statusOf(page, 8)).toBe('pending')
   await expect.poll(() => titled(page, 'QA pass')).toBe(0)
+  // Its words are off the board, so they wait again, kept here: the helper has let it go, and a reload keeps them.
+  await expect(lines(page)).toHaveCount(1)
+  await expect(dot(page)).toHaveCount(1)
   await page.waitForTimeout(6000) // past the next contact
+  await expect(lines(page)).toHaveCount(1)
+  await page.keyboard.press('Control+Shift+z')
+  await expect.poll(() => titled(page, 'QA pass')).toBe(1)
   await expect(lines(page)).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(lines(page)).toHaveCount(1)
+  await page.reload()
+  await expect(lines(page).locator('.dr-row')).toHaveText(/^report · NETWORK MAP/)
+  await lines(page).locator('[data-part="name"]').click()
+  await expect(page.getByTestId('report-input')).toHaveValue(REPORT)
+  await page.getByRole('button', { name: 'apply 3' }).click()
+  await expect(lines(page)).toHaveCount(0)
+  await expect.poll(() => titled(page, 'QA pass')).toBe(1)
+})
+
+test('the helper off: undo puts an applied report back too, and it is still one line when the helper returns', async ({ page, context }) => {
+  await start(context)
+  await post({ taskId: 4, text: '- [ ] QA pass' })
+  await open(page)
+  await expect(lines(page)).toHaveCount(1, SOON)
+  await agent.stop()
+  await lines(page).locator('[data-part="name"]').click()
+  await page.getByRole('button', { name: 'apply 1' }).click()
+  await expect(lines(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => titled(page, 'QA pass')).toBe(0)
+  await expect(lines(page)).toHaveCount(1)
+  await agent.start()
+  await page.waitForTimeout(8000) // past the next contact
+  await expect(lines(page)).toHaveCount(1)
+  await page.evaluate(() => window.__vault!.exec('rm inbox/net'))
+  await expect(lines(page)).toHaveCount(0)
+  await expect.poll(onHelper, SOON).toEqual([])
 })
 
 test('the helper drops off with a report open: it still applies, once, and does not come back with the helper', async ({ page, context }) => {
@@ -183,14 +219,19 @@ test('a report whose task is gone opens to its words, as text; x dismisses it, a
   expect(await nodes(page)).toEqual(before)
 })
 
-test('what `vault-agent report` already did itself: nothing is left to apply, and the sheet dismisses it', async ({ page, context }) => {
+test('`vault-agent report` lands on the board and does not wait; one it could not apply waits', async ({ page, context }) => {
   await start(context)
   await open(page)
   await expect(say(page)).toContainText('bridge on', SOON)
   const r = await agent.cli(['report', '4'], '- [x] motion pass\n- [ ] QA pass\nLeft off: legend reads wrong\n')
   expect(r.code, r.stderr).toBe(0)
-  await expect(lines(page)).toHaveCount(1, SOON)
   await expect.poll(() => titled(page, 'QA pass'), SOON).toBe(1)
+  expect(await onHelper()).toEqual([])
+  await expect(lines(page)).toHaveCount(0)
+
+  // The same words left by hand: nothing in them is left to apply.
+  await post({ taskId: 4, text: '- [x] motion pass\n- [ ] QA pass\nLeft off: legend reads wrong' })
+  await expect(lines(page)).toHaveCount(1, SOON)
   await page.evaluate(() => window.__vault!.exec('open inbox/network'))
   await expect(sheet(page)).toContainText('already there: motion pass · QA pass · left off: legend reads wrong')
   await expect(page.getByRole('button', { name: 'apply' })).toBeDisabled()
@@ -198,5 +239,34 @@ test('what `vault-agent report` already did itself: nothing is left to apply, an
   await page.keyboard.press('Enter')
   await expect(sheet(page)).toHaveCount(0)
   await expect(lines(page)).toHaveCount(0)
+
+  const words = 'Looked at it. Nothing to tick yet.'
+  expect((await agent.cli(['report', '4'], words)).code).toBe(0)
+  await expect(lines(page)).toHaveCount(1, SOON)
+  await page.evaluate(() => window.__vault!.exec('open inbox/network'))
+  await expect(page.getByTestId('report-input')).toHaveValue(words)
+  await expect(page.getByRole('button', { name: 'apply' })).toBeDisabled()
+  await page.getByRole('button', { name: 'dismiss', exact: true }).click()
+  await expect(lines(page)).toHaveCount(0)
   await expect.poll(onHelper, SOON).toEqual([])
+})
+
+test('a report left in this browser by another page: it shows without a reload, applies and dismisses, and the inbox is empty after', async ({ page, context }) => {
+  await plant(context, sample())
+  await open(page)
+  const other = await context.newPage()
+  await other.goto('/')
+  const leave = (list: unknown[]) => other.evaluate((l) => localStorage.setItem('vault:inbox', JSON.stringify(l)), list)
+  await leave([
+    { at: Date.now(), taskId: 4, text: '- [x] motion pass' },
+    { at: Date.now() + 1, text: 'which one is this for' },
+  ])
+  await expect(lines(page)).toHaveCount(2)
+  await lines(page).first().locator('[data-part="name"]').click()
+  await page.getByRole('button', { name: 'apply 1' }).click()
+  await expect.poll(() => statusOf(page, 8)).toBe('done')
+  await expect(lines(page)).toHaveCount(1)
+  await page.evaluate(() => window.__vault!.exec('rm inbox/no'))
+  for (const p of [page, other]) await expect(lines(p)).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('vault:inbox'))).toBeNull()
 })
