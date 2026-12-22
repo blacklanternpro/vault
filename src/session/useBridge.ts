@@ -14,11 +14,12 @@ import {
   type BridgeSettings,
   type InboxEntry,
 } from '../model/bridge'
-import { sameDoc } from '../model/merge'
+import { sameDoc, type Side } from '../model/merge'
 import { DOC_KEY, onDisk, snapshot } from '../model/store'
-import { adoptMessage } from '../model/sync'
+import { adoptMessage, agreedAcross, type Agreed } from '../model/sync'
 import type { Doc } from '../model/types'
 import { createBridgeSync, type Adoption } from './bridgeSync'
+import type { Turn } from './turns'
 
 /*
  * Keeps the browser's board and the local agent bridge (`vault-agent serve`)
@@ -48,6 +49,10 @@ import { createBridgeSync, type Adoption } from './bridgeSync'
  * When a merge moved ids of yours (both sides minted the same new id), the
  * map goes to `adopt` so the shell can follow them (open card, selection,
  * session clock).
+ *
+ * With the online board on as well (useOnline.ts), that one wins: `keepIds`
+ * says so, `turn` keeps the two from running at once, and `across` with
+ * `agreeOn` tells this side what an online copy does to the ids it knows.
  *
  * Inbox entries are removed by id only. An entry without an id (an agent
  * from before Phase 1) is dropped from view but never removed by position.
@@ -90,8 +95,15 @@ type Options = {
   notify: (text: string, action?: Action, notice?: boolean) => void
   /** The last notice's action no longer applies (the board moved on): keep the words, drop the button. */
   retract?: () => void
+  /** Whose new row moves when an agent's and one of ours have the same id: ours, unless the online board goes by it too. */
+  keepIds?: () => Side
+  /** Never at the same time as the online board's contacts. */
+  turn?: Turn
+  /** A contact that brought something in is over. */
+  settled?: () => void
 }
 
+const NO_TURN: Turn = (job) => job()
 const POLL_MS = 5000
 const PUSH_DEBOUNCE_MS = 800
 const TOKEN_HINT = 'run vault-agent token (or serve) for the link'
@@ -99,7 +111,7 @@ const TOKEN_HINT = 'run vault-agent token (or serve) for the link'
 const OLD_AGENT = 'bridge refused: vault-agent is older than this page. restart it from the latest code'
 
 /** When this browser last saved the board (0 for a board never saved, such as the first-run sample). */
-function localSavedAt(): number {
+export function localSavedAt(): number {
   try {
     const raw = window.localStorage.getItem(DOC_KEY)
     const at = raw ? (JSON.parse(raw) as { savedAt?: unknown }).savedAt : 0
@@ -131,7 +143,7 @@ function takeTokenFromLink(): string | null {
   }
 }
 
-export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retract }: Options) {
+export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retract, keepIds, turn = NO_TURN, settled }: Options) {
   // The link `vault-agent serve` prints carries the token in the hash: take it before reading the settings.
   const [tokenFromLink] = useState(takeTokenFromLink)
   const [settings, setSettingsState] = useState<BridgeSettings>(readBridgeSettings)
@@ -153,6 +165,9 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
   notifyRef.current = notify
   const retractRef = useRef(retract)
   retractRef.current = retract
+  const together = useRef({ keepIds, turn, settled })
+  together.current = { keepIds, turn, settled }
+  const engineRef = useRef<ReturnType<typeof createBridgeSync> | null>(null)
   const wasOnline = useRef(false)
   /** One contact with the bridge; null while the bridge is off. */
   const contactRef = useRef<(() => Promise<void>) | null>(null)
@@ -272,6 +287,7 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
       },
       mine: current,
       mineUnsaved: () => localSavedAt() === 0,
+      keepIds: () => together.current.keepIds?.() ?? 'theirs',
       agreed: readBridgeBase(url),
       loadAgreed: () => {
         const stored = readBridgeBase(url)
@@ -287,7 +303,7 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
     })
 
     const contact = async () => {
-      const outcome = await engine.run()
+      const outcome = await together.current.turn(engine.run)
       if (stopped) return
       if (outcome === 'refused') return wrongAddress()
       if (outcome === 'old') return outdated()
@@ -301,12 +317,14 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
         const action = p.action && current() === p.on ? p.action : undefined
         noticeOn.current = action ? p.on : null
         notifyRef.current(p.text, action, true)
+        together.current.settled?.()
       }
       const entries = await pullInbox(target).catch(() => null)
       if (!stopped && entries) setInbox(entries)
     }
     contactRef.current = contact
     agreedRef.current = engine.agreed
+    engineRef.current = engine
 
     void contact()
     const t = window.setInterval(() => void contact(), POLL_MS)
@@ -314,6 +332,7 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
       stopped = true
       contactRef.current = null
       agreedRef.current = null
+      engineRef.current = null
       window.clearInterval(t)
     }
   }, [settings.enabled, settings.url, settings.token, current])
@@ -365,5 +384,16 @@ export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retr
     [settings.url, settings.token],
   )
 
-  return { settings, setSettings, status, inbox, dismissInbox, syncNow }
+  /** What was agreed with the helper as it reads once an online copy is on screen, whether the bridge is on or waits to be; for `agreeOn` when it is. */
+  const across = useCallback((before: Doc, next: Doc, moved?: ReadonlyMap<number, number>): Agreed | null => {
+    if (engineRef.current) return engineRef.current.across(before, next, moved)
+    const stored = readBridgeBase(settings.url)
+    return stored && agreedAcross(stored, before, next, moved)
+  }, [settings.url])
+  const agreeOn = useCallback((agreed: Agreed) => {
+    if (engineRef.current) engineRef.current.agreeOn(agreed)
+    else if (savedRef.current?.() !== false) writeBridgeBase(settings.url, { ...agreed, at: Date.now() })
+  }, [settings.url])
+
+  return { settings, setSettings, status, inbox, dismissInbox, syncNow, across, agreeOn }
 }

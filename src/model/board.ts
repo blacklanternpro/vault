@@ -70,8 +70,8 @@ export function laneCount(doc: Doc, lane: Lane, cwd: number | null, today: strin
   return sum
 }
 
-/** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE`. */
-const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})$`)
+/** A trail line that says a card changed lane: the app writes `→ DONE` (or `pulled → DONE`), vault-agent `moved to DONE` (`moved to DUSTED (was DONE)`). */
+const LANE_MOVE = new RegExp(`^(?:(?:pulled )?→|moved to) (${Object.values(LANE_LABEL).join('|')})(?: \\(was [^)]*\\))?$`)
 const LANE_OF_LABEL = new Map(Object.entries(LANE_LABEL).map(([lane, label]) => [label, lane as Lane]))
 
 /**

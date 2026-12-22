@@ -236,15 +236,19 @@ export function newer(mine: { savedAt: number }, theirs: { savedAt: number }): '
 
 /* ------------------------------------------------------- the agreed base */
 
-/** The last doc this browser and the bridge at `url` both had, and its rev; null when there is none. */
-export function readBridgeBase(url: string): Agreed | null {
+/** The last doc this browser and the bridge at `url` both had, and its rev; null when there is none. The online board keeps its own under another `key` (online.ts). */
+export function readBridgeBase(url: string, key = BRIDGE_BASE_KEY): Agreed | null {
   try {
-    const raw = localStorage.getItem(BRIDGE_BASE_KEY)
+    const raw = localStorage.getItem(key)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as { url?: unknown; rev?: unknown; doc?: unknown; at?: unknown }
+    const parsed = JSON.parse(raw) as { url?: unknown; rev?: unknown; doc?: unknown; at?: unknown; moved?: unknown }
     if (parsed.url !== url || typeof parsed.rev !== 'number' || !Number.isInteger(parsed.rev)) return null
     const out: Agreed = { rev: parsed.rev, doc: sanitizeDoc(parsed.doc) }
     if (typeof parsed.at === 'number' && Number.isFinite(parsed.at)) out.at = parsed.at
+    if (Array.isArray(parsed.moved)) {
+      const moved = parsed.moved.filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger))
+      if (moved.length) out.moved = new Map(moved)
+    }
     return out
   } catch {
     return null
@@ -252,10 +256,10 @@ export function readBridgeBase(url: string): Agreed | null {
 }
 
 /** Keeps the agreed base, with when it was agreed (`at`, now if not given), so other tabs can tell whose is newer. */
-export function writeBridgeBase(url: string, agreed: Agreed | null): void {
+export function writeBridgeBase(url: string, agreed: Agreed | null, key = BRIDGE_BASE_KEY): void {
   try {
-    if (!agreed) localStorage.removeItem(BRIDGE_BASE_KEY)
-    else localStorage.setItem(BRIDGE_BASE_KEY, JSON.stringify({ url, rev: agreed.rev, at: agreed.at ?? Date.now(), doc: agreed.doc }))
+    if (!agreed) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify({ url, rev: agreed.rev, at: agreed.at ?? Date.now(), ...(agreed.moved?.size && { moved: [...agreed.moved] }), doc: agreed.doc }))
   } catch {
     /* full or private: the base still lives in memory for this tab */
   }

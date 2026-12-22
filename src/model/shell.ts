@@ -21,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
  */
 
 /** Every verb. */
-export const HOME_VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const
+export const HOME_VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'online', 'connect', 'since', 'takeback', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
 export function isHomeVerb(word: string): word is HomeVerb {
@@ -385,8 +385,11 @@ export const HOME_HELP = [
   'close · pivot · undo · redo',
   'export             write the board to a file · export --tree [path] copies it as a tree',
   'import             read a board file; yours goes to snapshots first',
-  'settings           export, import, snapshots, wire, time, review',
+  'settings           export, import, snapshots, online, claude, wire, time, review',
   'snapshots          list them · restore N puts the Nth back',
+  'online             one board on every device: sign in, devices, earlier copies',
+  'connect claude     how to set Claude up, and whether it worked',
+  'since              what claude did while you were out · takeback NAME · takeback all',
   'wire on            sync with the PC helper · wire off · wire status',
   'mark path          mark or unmark a row; an action on a marked row acts on them all',
   'yank path          copy a row and what is in it · put dest/ pastes the copies',
@@ -586,6 +589,8 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'snapshots':
     case 'paste':
     case 'review':
+    case 'online':
+    case 'since':
       // `export --tree [PATH]`: the row, else the working folder, else the whole board. A path that names nothing is refused, so it stays a search.
       if (word === 'export' && args[0]?.toLowerCase() === '--tree') {
         const hit = args.length > 1 ? find(args.slice(1).join(' ')) : { ok: true as const, node: cwd == null ? null : (byId(doc, cwd) ?? null) }
@@ -595,6 +600,13 @@ function exec(line: string, ctx: ShellContext): Out {
       // Else they take no words. Refused, a search that starts with one (`import contacts`) stays a search.
       if (args.length) return fail(`${word} takes no words`)
       return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word === 'paste' ? 'paste-tree' : word })
+    case 'connect':
+      // `connect`, or `connect claude`; anything more stays a search.
+      if (!args.length || (args.length === 1 && args[0].toLowerCase() === 'claude')) return calls({ verb: 'do', action: 'claude' })
+      return fail('connect claude')
+    case 'takeback':
+      if (!args.length) return fail('takeback NAME — or takeback all')
+      return calls({ verb: 'do', action: args.length === 1 && args[0].toLowerCase() === 'all' ? 'take-back-all' : 'take-back', text: rest.trim() })
     case 'take':
     case 'drop':
       // The home knows what waits and by which names; one that fits nothing is refused there, so `drop shadows` stays a search.

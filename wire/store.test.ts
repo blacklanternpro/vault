@@ -171,7 +171,7 @@ describe('BlobFileStore, the parts Blob is particular about', () => {
 
 describe('readBoard', () => {
   it('answers rev 0, no rows and a null etag when nothing is stored', async () => {
-    expect(await readBoard(new MemoryStore())).toEqual({ rev: 0, savedAt: 0, doc: EMPTY, etag: null })
+    expect(await readBoard(new MemoryStore())).toEqual({ rev: 0, savedAt: 0, doc: EMPTY, claudeAt: null, restored: 0, etag: null })
   })
   it.each([
     ['empty', ''],
@@ -302,7 +302,7 @@ describe('putBoard', () => {
     const s = new MemoryStore()
     await updateBoard(s, add('real'), T0)
     const res = await putBoard(s, doc('demo'), 0, T0 + 1)
-    expect(res).toEqual({ ok: false, board: { rev: 1, savedAt: T0, doc: doc('real') } })
+    expect(res).toEqual({ ok: false, board: { rev: 1, savedAt: T0, doc: doc('real'), claudeAt: T0, restored: 0 } })
     expect((await readBoard(s)).rev).toBe(1)
   })
   it('hands back the board that won when it loses the race', async () => {
@@ -480,7 +480,7 @@ describe('restoreBoard', () => {
   it('puts a copy back on top, and keeps the board it replaced, so it can be undone', async () => {
     const s = await three()
     const done = (await restoreBoard(s, await idOf(s, 1), 3, now))!
-    expect({ ...done, doc: titles(done.doc) }).toEqual({ rev: 4, savedAt: now, doc: ['one'] })
+    expect({ ...done, doc: titles(done.doc) }).toEqual({ rev: 4, savedAt: now, doc: ['one'], claudeAt: null, restored: 4 })
     expect((await readBoard(s)).rev).toBe(4)
     await restoreBoard(s, await idOf(s, 3), 4, now + 1)
     expect(await readBoard(s)).toMatchObject({ rev: 5, doc: doc('three') })

@@ -235,27 +235,34 @@ const own = (b: Open, row: number, field: TextField, value: string) => setNotes(
 /** Each field as Jake reads it. VOICE `field-words`. */
 export const FIELD_WORD: Record<AskField, string> = { due: 'due', start: 'start', next: 'next', body: 'description', prompt: 'prompt', leftOff: 'left off', status: 'reopening' }
 
-/** A field written, as the trail tells it. */
-function fieldLine(field: TextField, value: string): { kind: EventKind; text: string } {
+/** What a line about a long text that took the place of another ends in: the other is not in the trail. */
+export const IN_PLACE = ' (in place of an earlier one)'
+
+/** A field written, as the trail tells it, with what it said before: since.ts takes a change back by it. */
+function fieldLine(field: TextField, value: string, was: string): { kind: EventKind; text: string } {
   const kind: EventKind = field === 'due' ? 'due' : field === 'leftOff' ? 'leftoff' : 'note'
   if (!value) return { kind, text: `cleared the ${{ due: 'due date', start: 'start date', next: 'next action', body: 'description', prompt: 'prompt', leftOff: 'left-off note' }[field]}` }
-  if (field === 'body' || field === 'prompt') return { kind, text: `wrote the ${FIELD_WORD[field]}` }
-  return { kind, text: `${field === 'next' ? 'next action:' : field === 'leftOff' ? 'left off:' : field === 'start' ? 'starts' : 'due'} ${value}` }
+  const before = !was ? '' : field === 'due' || field === 'start' || field === 'next' ? ` (was ${was})` : IN_PLACE
+  if (field === 'body' || field === 'prompt') return { kind, text: `wrote the ${FIELD_WORD[field]}${before}` }
+  return { kind, text: `${field === 'next' ? 'next action:' : field === 'leftOff' ? 'left off:' : field === 'start' ? 'starts' : 'due'} ${value}${before}` }
 }
 
 function writeField(b: Open, node: Node, field: TextField, value: string): void {
+  const was = node[field]?.trim() ?? ''
   if (value) node[field] = value
   else delete node[field]
   touch(b, node)
-  const line = fieldLine(field, value)
+  const line = fieldLine(field, value, was)
   log(b, line.kind, line.text, cardId(b, node))
 }
 
 function writeLane(b: Open, node: Node, lane: Lane): void {
+  // `pending` is where a row starts, so only another lane is worth the words.
+  const was = node.status === 'pending' || node.status === 'none' ? '' : ` (was ${LANE_LABEL[node.status]})`
   node.status = lane
   touch(b, node)
-  if (isCard(b.doc, node) || lane !== 'done') log(b, 'moved', `moved to ${LANE_LABEL[lane]}`, cardId(b, node))
-  else log(b, 'ticked', `ticked "${node.title}"`, cardId(b, node))
+  if (isCard(b.doc, node) || lane !== 'done') log(b, 'moved', `moved to ${LANE_LABEL[lane]}${was}`, cardId(b, node))
+  else log(b, 'ticked', `ticked "${node.title}"${was}`, cardId(b, node))
 }
 
 /** Every value Claude has for a row that exists goes through here: written, or asked. */

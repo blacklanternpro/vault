@@ -30,3 +30,15 @@ export function dueDate(due: string, now = new Date()): string {
   const d = dateOf(due)
   return `${DAYS[d.getDay()]} ${dayMonth(d, now)}`
 }
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+/** A stretch of time in one unit: "20 minutes", "5 hours", "2 days". */
+export function spanLabel(ms: number): string {
+  const one = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
+  if (ms < HOUR) return one(Math.max(1, Math.floor(ms / MINUTE)), 'minute')
+  if (ms < DAY) return one(Math.floor(ms / HOUR), 'hour')
+  return one(Math.floor(ms / DAY), 'day')
+}

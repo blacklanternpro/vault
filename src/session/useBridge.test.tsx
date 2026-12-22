@@ -356,7 +356,7 @@ describe('useBridge', () => {
     const agent = fakeAgent(board(), 1)
     agent.schema = undefined
     const h = mount(board())
-    await until(() => h.toasts.length > 0)
+    await until(() => h.toasts.length > 0 && h.bridge.status !== 'connecting')
     expect(h.bridge.status).toBe('offline')
     expect(h.toasts[0]).toMatchObject({ text: 'bridge refused: vault-agent is older than this page. restart it from the latest code', notice: true })
     expect(agent.puts).toEqual([])

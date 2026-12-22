@@ -155,7 +155,8 @@ export class BlobFileStore implements FileStore {
 
 /* ------------------------------------------------------------- the board */
 
-export type Board = { rev: number; savedAt: number; doc: Doc }
+/** `claudeAt`: when Claude last changed it, null for never. `restored`: the rev a kept copy last came back as, 0 for never: a browser that knew an older rev keeps its own copy before it takes this one. */
+export type Board = { rev: number; savedAt: number; doc: Doc; claudeAt: number | null; restored: number }
 
 /** Who writes: Claude's tools through `updateBoard`, Jake's own copy through `putBoard`. */
 type Writer = 'claude' | 'jake'
@@ -163,7 +164,7 @@ type Writer = 'claude' | 'jake'
 /** Every write adds a `mark` of its own and the newest few stay, so a writer whose answer was lost still finds its change under someone else's. */
 type Loaded = Board & { etag: string | null; text: string; writer: string; marks: string[] }
 
-const NOTHING: Loaded = { rev: 0, savedAt: 0, doc: sanitizeDoc({ nodes: [], notes: [], events: [] }), etag: null, text: '', writer: '', marks: [] }
+const NOTHING: Loaded = { rev: 0, savedAt: 0, doc: sanitizeDoc({ nodes: [], notes: [], events: [] }), claudeAt: null, restored: 0, etag: null, text: '', writer: '', marks: [] }
 
 function parse(text: string): Omit<Loaded, 'etag' | 'text'> {
   try {
@@ -171,7 +172,8 @@ function parse(text: string): Omit<Loaded, 'etag' | 'text'> {
     const { rev, savedAt } = raw
     if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) throw new Error('no rev')
     if (typeof savedAt !== 'number' || !Number.isSafeInteger(savedAt) || savedAt < 0 || savedAt >= LAST_TIME) throw new Error('no time')
-    return { rev, savedAt, doc: sanitizeDoc(raw.doc), writer: String(raw.writer ?? ''), marks: Array.isArray(raw.marks) ? raw.marks.map(String) : [] }
+    const count = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
+    return { rev, savedAt, doc: sanitizeDoc(raw.doc), claudeAt: count(raw.claudeAt) || null, restored: count(raw.restored), writer: String(raw.writer ?? ''), marks: Array.isArray(raw.marks) ? raw.marks.map(String) : [] }
   } catch {
     // The reason could quote the file, so it stays here.
     throw new BoardFileError('damaged', 'the stored board is damaged')
@@ -188,16 +190,17 @@ async function load(s: FileStore): Promise<Loaded> {
 
 /** The stored board. With none stored yet: rev 0, an empty doc and a null etag. A caller that already knew a rev must not merge with a lower one. */
 export async function readBoard(s: FileStore): Promise<Board & { etag: string | null }> {
-  const { rev, savedAt, doc, etag } = await load(s)
-  return { rev, savedAt, doc, etag }
+  const { rev, savedAt, doc, claudeAt, restored, etag } = await load(s)
+  return { rev, savedAt, doc, claudeAt, restored, etag }
 }
 
 /** Writes over `from`, keeping the copy it replaces when that is due. */
-async function save(s: FileStore, from: Loaded, doc: Doc, how: { writer: Writer; mark: string; now: number; rev?: number; keep?: boolean }): Promise<number> {
+async function save(s: FileStore, from: Loaded, doc: Doc, how: { writer: Writer; mark: string; now: number; rev?: number; keep?: boolean; restored?: Board }): Promise<number> {
   const { writer, mark, now, rev = from.rev + 1 } = how
+  const claudeAt = writer === 'claude' ? now : (from.claudeAt ?? how.restored?.claudeAt ?? null)
   const marks = [...from.marks, mark].slice(-KEEP_MARKS)
   // The id counter never goes down, whatever copy is written over it.
-  const text = JSON.stringify({ rev, savedAt: now, writer, marks, doc: withSeq(sanitizeDoc(doc), highId(from.doc)) })
+  const text = JSON.stringify({ rev, savedAt: now, writer, marks, claudeAt, restored: how.restored ? rev : from.restored, doc: withSeq(sanitizeDoc(doc), highId(from.doc)) })
   if (Buffer.byteLength(text) > MAX_BOARD_BYTES) throw new BoardTooBigError('the board is over 4 MB')
   const due = from.etag !== null && (how.keep ?? (from.writer !== writer || Math.floor(from.savedAt / HOUR) !== Math.floor(now / HOUR)))
   if (due) await archive(s, from)
@@ -241,7 +244,7 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
     if (i > 0 && cur.marks.includes(mark)) return { ok: true, rev: baseRev + 1 }
     // Revs only go up, so this is not the board the browser knew: it was lost, or lost and started again. Merging with it would delete rows.
     if (cur.rev < baseRev) throw new BoardFileError('missing', 'the stored board is older than the copy it was sent')
-    if (cur.rev !== baseRev) return { ok: false, board: { rev: cur.rev, savedAt: cur.savedAt, doc: cur.doc } }
+    if (cur.rev !== baseRev) return { ok: false, board: { rev: cur.rev, savedAt: cur.savedAt, doc: cur.doc, claudeAt: cur.claudeAt, restored: cur.restored } }
     try {
       return { ok: true, rev: await save(s, cur, doc, { writer: 'jake', mark, now }) }
     } catch (err) {
@@ -305,8 +308,8 @@ export async function readPast(s: FileStore, id: string): Promise<Board | null> 
   const file = past && (await s.read(past.path))
   if (!file) return null
   try {
-    const { rev, savedAt, doc } = parse(file.text)
-    return { rev, savedAt, doc }
+    const { rev, savedAt, doc, claudeAt, restored } = parse(file.text)
+    return { rev, savedAt, doc, claudeAt, restored }
   } catch {
     throw new BoardFileError('past', 'that copy is damaged')
   }
@@ -367,9 +370,9 @@ export async function restoreBoard(s: FileStore, id: string, knownRev: number, n
     if (last && cur.marks.includes(mark)) return last
     const past = (await listHistory(s)).map((p) => p.rev)
     const rev = Math.max(cur.rev, knownRev, ...past) + (lost || cur.rev < knownRev ? LOST_GAP : 1)
-    last = { rev, savedAt: now, doc: copy.doc }
+    last = { rev, savedAt: now, doc: copy.doc, claudeAt: cur.claudeAt ?? copy.claudeAt, restored: rev }
     try {
-      await save(s, cur, copy.doc, { writer: 'jake', mark, now, rev, keep: !lost })
+      await save(s, cur, copy.doc, { writer: 'jake', mark, now, rev, keep: !lost, restored: copy })
       return last
     } catch (err) {
       if (!(err instanceof ConflictError)) throw err
