@@ -240,6 +240,18 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | wire-merged | `merged 3 changes from claude (rev 41) · restore mine` | both sides changed, no clash | notice | — |
 | wire-conflict | `you and claude both changed NETWORK MAP. kept yours; theirs is in inbox/` | the same field changed on both sides | notice; theirs waits in `inbox/` as a proposal (`y` `n`) | — |
 
+**The sign-in page** (`wire/page.ts`, served at `/authorize` when Claude connects).
+
+| id | Now | When | Where | Was |
+| --- | --- | --- | --- | --- |
+| signin-head | `connect Claude (claude.ai)` · `it will read and write your board. you go back to claude.ai.` | Claude asks to connect | the page | — |
+| signin-loopback | `this sends you back to a program on this computer. go on only if you started it.` | the way back is a loopback address (Claude Code) | the page | — |
+| signin-wrong | `wrong passphrase.` | a wrong one | under the field | — |
+| signin-locked | `too many wrong. locked for 15 min.` | five wrong in 15 minutes, and any try until the lock ends; also for 15 minutes after a damaged sign-in file was put aside | under the field | — |
+| signin-expired | `this sign-in page expired. go back to Claude and press connect again.` | the page was open over 10 minutes | the page, under `not connected.` | — |
+| signin-down | `the sign-in state could not be read or written, so nobody can sign in. try again in a minute.` | the store cannot be reached | the page, under `not connected.` | — |
+| not-set-up | `not set up` | a setting is missing or too short | every connector route, 503 | — |
+
 ### 3.6 Files, snapshots, errors (data: plain, no jokes)
 
 | id | Now | When | Where | Was |

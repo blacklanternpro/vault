@@ -22,7 +22,7 @@
 
 1. Jake edits offline on two devices while Claude pushes: nothing is lost, clashes are recorded, his version stands.
 2. Many wrong passphrases arriving at the same moment are counted one by one.
-3. A sign-in code or refresh token used twice is refused the second time, and a reused refresh token ends that whole sign-in.
+3. A sign-in code used twice is refused the second time. A refresh token sent again within 60 seconds gets the same answer (a phone that lost the reply); later than that, it ends that whole sign-in.
 4. The first upload: a browser holding the demo board must never replace the real one.
 5. The file on Vercel is missing, empty, or damaged: the app says so and keeps working locally.
 
@@ -53,7 +53,7 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
 - `vault/auth.json` holds: failed-attempt count and lock time, used code ids, one record per sign-in (id, label, created, last used, current refresh id), and a `version` that ends every sign-in when raised.
 - An attempt is recorded **before** the passphrase is compared. Five wrong in 15 minutes locks new sign-ins for 15 minutes, doubling to a day. Signed-in devices keep working.
 - The passphrase is at least 16 characters, compared in constant time. The public origin comes from `VAULT_ORIGIN`, never from a header.
-- Codes work once, for 60 seconds. Refresh tokens rotate; a reused one ends that sign-in.
+- Codes work once, for 60 seconds. Refresh tokens rotate; one reused more than 60 seconds after its swap ends that sign-in.
 - Redirects: Claude's published callbacks and loopback only, as the spike has it.
 - The browser signs in with the same passphrase at `POST /api/session` and gets an `HttpOnly; Secure; SameSite=Strict` cookie for 30 days, renewed on use. Writes check `Origin`.
 
@@ -62,6 +62,13 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
 **Files:** `api/board.ts`, `wire/api.ts`, `vercel.json` (headers: content security policy, no framing, no sniffing; `/classic/` redirect), tests.
 
 `GET /api/board` → `{ rev, savedAt, doc, schema }`. `PUT /api/board` `{ base, doc }` → `{ rev }` or 409 with the current copy. `GET /api/history`, `GET /api/history/:id`. An older `schema` is refused in plain words.
+
+Added after the review of Tasks 1 and 2 (22 Dec):
+
+- `POST /api/restore` `{ id }`, signed in only: puts a history copy back as the newest board, at a rev above every rev in the history and above the caller's own. It is the only way back from a lost or damaged board, and nothing does it by itself. `GET /api/board` on a lost board answers 410 `the online board is missing` with the newest copy's date; the browser keeps working locally.
+- Rev 0 from the store when the browser already holds a rev means lost, not new.
+- `POST /api/unlock`, signed in only: lifts the sign-in lock, so a stranger's wrong guesses can never keep Jake off a new phone.
+- Close the review's open minors: an empty passphrase is not a guess anywhere; a cookie touched in the last day is not written again; a registered client is shown by its host, never by the name it gives itself; one Claude change that lands but is answered "refused" is applied once (keep the last few write marks in the file).
 
 ### Task 4: The tools
 
