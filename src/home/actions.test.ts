@@ -73,7 +73,7 @@ describe('a change is Jake’s, stamped now, with the trail line the classic wri
     ['left-off', { id: 8, text: 'got to the footer' }, 8, { kind: 'leftoff', text: 'left off: got to the footer', node: 8 }],
     ['set-body', { id: 8, text: 'new words' }, 8, { kind: 'note', text: 'description edited', node: 8 }],
     ['set-urgent', { id: 8 }, 8, null],
-    ['set-next', { id: 8, text: 'call marty' }, 8, null],
+    ['set-next', { id: 8, text: 'call petra' }, 8, null],
     ['set-start', { id: 8, text: 'fri' }, 8, null],
     ['set-prompt', { id: 8, text: 'do it' }, 8, null],
     ['link', { id: 8, text: 'https://github.com/x/y repo' }, 8, null],
@@ -94,8 +94,8 @@ describe('a change is Jake’s, stamped now, with the trail line the classic wri
   }
   it('a note is a line on the trail, as typed; the row itself is left as it was', () => {
     const before = claudeDoc()
-    const out = perform('note', ctx(before), { id: 8, text: '  marty wants   the legend moved ' })
-    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'note', text: 'marty wants the legend moved', node: 8 })
+    const out = perform('note', ctx(before), { id: 8, text: '  petra wants   the legend moved ' })
+    expect(lastEvent(out.doc!)).toEqual({ at: NOW, kind: 'note', text: 'petra wants the legend moved', node: 8 })
     expect(byId(out.doc!, 8)).toEqual(byId(before, 8)) // still Claude's, same touched: a note is said about a row, not done to it
     expect(out.say).toEqual({ code: 0, text: 'NAV RESTRUCTURE noted' })
     // On a subtask it goes on its card's trail and names the subtask.
@@ -142,9 +142,9 @@ describe('says what VOICE says', () => {
     expect(say('set-due', { id: 8, text: '-' }, updateNode(seedDoc(), 8, { due: '2026-12-11' }))).toEqual({ text: 'no due', code: 0 })
     expect(say('set-start', { id: 8, text: 'fri' })).toEqual({ text: 'NAV RESTRUCTURE waits till fri', code: 0 })
     expect(say('set-start', { id: 8, text: '-' }, updateNode(seedDoc(), 8, { start: '2026-12-11' }))).toEqual({ text: 'no wait', code: 0 })
-    expect(say('set-next', { id: 8, text: 'call marty' })).toEqual({ text: 'NAV RESTRUCTURE > call marty', code: 0 })
+    expect(say('set-next', { id: 8, text: 'call petra' })).toEqual({ text: 'NAV RESTRUCTURE > call petra', code: 0 })
     expect(say('tonight', { id: 8 })).toEqual({ text: '→ tonight 1/3', code: 0 })
-    expect(say('new-folder', { text: 'r1i' })).toEqual({ text: 'mkdir r1i/', code: 0 })
+    expect(say('new-folder', { text: 'harbour' })).toEqual({ text: 'mkdir harbour/', code: 0 })
     expect(say('new-task', { parent: 1, text: 'NETWORK MAP !fri' })).toEqual({ text: 'touch homepage/NETWORK MAP', code: 0 })
     expect(say('move', { id: 8, parent: 9 })).toEqual({ text: 'mv NAV RESTRUCTURE → brand/', code: 0 })
     expect(say('reorder', { id: 8, text: '↑' }, seedDoc(), { face: 'tree', zone: 'tree' })).toEqual({ text: 'mv NAV RESTRUCTURE ↑ above SITE REDESIGN', code: 0 })
@@ -219,9 +219,9 @@ describe('text-taking actions work in two steps', () => {
     expect(perform('new-subtask', ctx(seedDoc(), { cursor: 5 })).ui).toEqual([{ type: 'edit', edit: { kind: 'new', parent: 2, before: 6 } }])
   })
   it('new-task, new-subtask and capture parse the line', () => {
-    const out = perform('new-task', ctx(), { parent: 1, lane: 'rnd', text: 'NETWORK MAP !fri ^urgent > call marty' })
+    const out = perform('new-task', ctx(), { parent: 1, lane: 'rnd', text: 'NETWORK MAP !fri ^urgent > call petra' })
     const made = out.doc!.nodes.find((n) => n.title === 'NETWORK MAP')!
-    expect(made).toMatchObject({ parent: 1, status: 'rnd', due: '2026-12-11', urgent: true, next: 'call marty' })
+    expect(made).toMatchObject({ parent: 1, status: 'rnd', due: '2026-12-11', urgent: true, next: 'call petra' })
     expect(out.ui).toEqual([
       { type: 'edit', edit: null },
       { type: 'cursor', id: made.id },
@@ -336,8 +336,8 @@ describe('delete', () => {
     expect(perform('rm-r-folder', asked, { id: 1, text: 'n' })).toEqual({ ui: [{ type: 'confirm', confirm: null }] })
   })
   it('an empty folder just goes', () => {
-    const doc = perform('new-folder', ctx(), { text: 'r1i' }).doc!
-    const id = doc.nodes.find((n) => n.title === 'r1i')!.id
+    const doc = perform('new-folder', ctx(), { text: 'harbour' }).doc!
+    const id = doc.nodes.find((n) => n.title === 'harbour')!.id
     expect(byId(perform('delete', ctx(doc), { id }).doc!, id)).toBeUndefined()
   })
 })

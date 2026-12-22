@@ -4,10 +4,10 @@ import { readLine } from './prompt'
 import { seedDoc } from './seed'
 import type { Doc } from './types'
 
-const r1i = (): Doc =>
+const harbour = (): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
       { id: 3, title: 'hero image', status: 'pending', parent: 1 },
       { id: 4, title: 'hero copy', status: 'active', parent: 1 },
@@ -22,17 +22,17 @@ describe('readLine', () => {
     expect(readLine('   ', { doc: seedDoc(), cwd: null })).toEqual({ kind: 'empty' })
   })
   it('words that match rows are a filter', () => {
-    expect(readLine('hero', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 2, hint: '2 match · esc clears' })
+    expect(readLine('hero', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 2, hint: '2 match · esc clears' })
   })
   it('no match at ~ is a filter that says so', () => {
-    expect(readLine('zzz', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+    expect(readLine('zzz', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
   })
   it('no match inside a folder offers the create line, with the folder and the name as typed', () => {
-    expect(readLine('zzz', { doc: r1i(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text: 'zzz', hint: '⏎ touch r1i/zzz' })
+    expect(readLine('zzz', { doc: harbour(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text: 'zzz', hint: '⏎ touch harbour/zzz' })
   })
   it('the create line keeps apostrophes, quotes and slashes: it is never re-read as a command', () => {
     for (const text of ["zzq it's here", 'zzq "hero" copy', 'zzq a/b test']) {
-      expect(readLine(text, { doc: r1i(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text, hint: `⏎ touch r1i/${text}` })
+      expect(readLine(text, { doc: harbour(), cwd: 1 })).toEqual({ kind: 'create', parent: 1, text, hint: `⏎ touch harbour/${text}` })
     }
   })
   it('a command says what it will print: the shell\'s own words, or the preview\'s for a board change', () => {
@@ -87,22 +87,22 @@ describe('readLine', () => {
     expect(r.kind === 'command' && r.hint).toMatch(/no such path: navx/)
   })
   it('a bare verb that matches nothing is a command, dry-run like any other', () => {
-    expect(readLine('mv', { doc: r1i(), cwd: null })).toMatchObject({ kind: 'command', ok: false })
-    expect(readLine('pwd', { doc: r1i(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/r1i' })
+    expect(readLine('mv', { doc: harbour(), cwd: null })).toMatchObject({ kind: 'command', ok: false })
+    expect(readLine('pwd', { doc: harbour(), cwd: 1 })).toEqual({ kind: 'command', ok: true, hint: '⏎ ~/harbour' })
   })
   it('a bare verb inside a folder is still the verb, never a task by that name', () => {
-    const r = readLine('mv', { doc: r1i(), cwd: 1 })
+    const r = readLine('mv', { doc: harbour(), cwd: 1 })
     expect(r.kind).toBe('command')
-    expect(readLine('pwd', { doc: r1i(), cwd: 1 }).kind).toBe('command')
+    expect(readLine('pwd', { doc: harbour(), cwd: 1 }).kind).toBe('command')
   })
   it('words that are not a verb: the create line inside a folder, no match at ~', () => {
-    expect(readLine('frobnicate x', { doc: r1i(), cwd: 1 }).kind).toBe('create')
-    expect(readLine('frobnicate x', { doc: r1i(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
+    expect(readLine('frobnicate x', { doc: harbour(), cwd: 1 }).kind).toBe('create')
+    expect(readLine('frobnicate x', { doc: harbour(), cwd: null })).toEqual({ kind: 'filter', hits: 0, hint: 'no match.' })
   })
   it('hits win: a bare verb that matches a row keeps filtering', () => {
     const doc = sanitizeDoc({
       nodes: [
-        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 1, title: 'harbour', status: 'none', parent: null },
         { id: 2, title: 'undo the latch', status: 'pending', parent: 1 },
       ],
       notes: [],
@@ -114,7 +114,7 @@ describe('readLine', () => {
   it('a verb and a space: a command when its dry run succeeds or nothing matches; a filter when it fails and words match', () => {
     const doc = sanitizeDoc({
       nodes: [
-        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 1, title: 'harbour', status: 'none', parent: null },
         { id: 2, title: 'next steps for the deck', status: 'pending', parent: 1 },
         { id: 3, title: 'due diligence', status: 'pending', parent: 1 },
         { id: 4, title: 'open issues list', status: 'pending', parent: 1 },

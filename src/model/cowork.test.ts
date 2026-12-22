@@ -6,7 +6,7 @@ import type { Doc } from './types'
 const full = (leftOff = 'nav labels half done'): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       {
         id: 2,
         title: 'NETWORK MAP',
@@ -31,7 +31,7 @@ const full = (leftOff = 'nav labels half done'): Doc =>
 const bare = (): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'NETWORK MAP', status: 'pending', parent: 1 },
     ],
     notes: [],
@@ -39,10 +39,10 @@ const bare = (): Doc =>
 
 describe('thinBrief', () => {
   it('writes the task, next, left off, subtasks and links', () => {
-    expect(thinBrief(full(), 2)).toBe('Task: r1i/NETWORK MAP\nNext: redraw the hero\nLeft off: nav labels half done\nSubtasks: 2 of 5 done\nLinks: repo, preview')
+    expect(thinBrief(full(), 2)).toBe('Task: harbour/NETWORK MAP\nNext: redraw the hero\nLeft off: nav labels half done\nSubtasks: 2 of 5 done\nLinks: repo, preview')
   })
   it('leaves out empty lines, never a dash', () => {
-    expect(thinBrief(bare(), 2)).toBe('Task: r1i/NETWORK MAP')
+    expect(thinBrief(bare(), 2)).toBe('Task: harbour/NETWORK MAP')
   })
 })
 
@@ -56,7 +56,7 @@ describe('coworkText', () => {
     const t = coworkText(full('x'.repeat(20000)), 2)
     expect(t.length).toBeLessThanOrEqual(COWORK_MAX)
     expect(t.endsWith(GRILL)).toBe(true)
-    expect(t.startsWith('Task: r1i/NETWORK MAP')).toBe(true)
+    expect(t.startsWith('Task: harbour/NETWORK MAP')).toBe(true)
   })
 })
 
@@ -70,11 +70,11 @@ describe('the cut', () => {
   it('never splits a surrogate pair: an emoji at the cut is dropped whole, and the link encodes', () => {
     const tail = `\n\n${GRILL}`
     const room = COWORK_MAX - tail.length
-    // `Task: r1i/` is 10 characters; pad the name so an emoji straddles the cut.
-    const name = 'x'.repeat(room - 10 - 1) + '🔥' + 'y'.repeat(50)
+    // `Task: harbour/` is 14 characters; pad the name so an emoji straddles the cut.
+    const name = 'x'.repeat(room - 14 - 1) + '🔥' + 'y'.repeat(50)
     const doc = sanitizeDoc({
       nodes: [
-        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 1, title: 'harbour', status: 'none', parent: null },
         { id: 2, title: name, status: 'pending', parent: 1 },
       ],
       notes: [],

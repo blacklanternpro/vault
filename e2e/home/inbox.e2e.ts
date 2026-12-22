@@ -5,7 +5,7 @@ import { plant, sample } from '../helpers/home'
  * Paste a tree, inbox drafts, copy as tree. Ctrl+V of a list makes a draft in
  * inbox/ (a note, so /classic/ shows it too); `m` files it under a folder,
  * `x` drops it, each one undo step. Pasted text is only ever names. Sample
- * ids: r1i 1, estate-os 2 (TENANT PORTAL 20, subtasks 21–23; LEDGER IMPORT 24),
+ * ids: harbour 1, ledger 2 (TENANT PORTAL 20, subtasks 21–23; LEDGER IMPORT 24),
  * vault 3; 31 rows in all.
  */
 
@@ -65,9 +65,9 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
   await page.keyboard.press('m')
   await expect(picker(page)).toBeVisible()
   await expect(picker(page)).toContainText('+ new folder untitled/')
-  await picker(page).locator('input').fill('est')
+  await picker(page).locator('input').fill('ledg')
   await page.keyboard.press('Enter')
-  await expect(say(page)).toHaveText('filed 4 rows → estate-os/ · undo')
+  await expect(say(page)).toHaveText('filed 4 rows → ledger/ · undo')
   await expect(dir(page)).toContainText('LAUNCH')
   await expect(head(page)).toHaveCount(0)
   await expect.poll(() => count(page)).toBe(35)
@@ -91,10 +91,10 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
 
 test('text that looks like commands only makes a draft (Review Focus 3); a paste of your own yank is a put', async ({ page }) => {
   await open(page)
-  await paste(page, ':rm -r r1i\nmv r1i/NAV dusted')
+  await paste(page, ':rm -r harbour\nmv harbour/NAV dusted')
   await expect(head(page)).toContainText('2 tasks · 2 lines')
   await expect(row(page, 1)).toBeVisible()
-  await expect(dir(page)).toContainText(':rm -r r1i')
+  await expect(dir(page)).toContainText(':rm -r harbour')
   await expect.poll(() => count(page)).toBe(31)
   // A click anywhere on the head puts the keys on the draft, not only on its name.
   await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 14, zone: 'tree' }))
@@ -117,14 +117,14 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   await page.evaluate(() => window.__vault!.run('export-tree', { id: 2 }))
   await expect(say(page)).toHaveText('copied the tree · 6 lines')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'estate-os/\n  TENANT PORTAL\n    [x] tenant login\n    [ ] rent ledger view\n    [ ] repair requests\n  LEDGER IMPORT',
+    'ledger/\n  TENANT PORTAL\n    [x] tenant login\n    [ ] rent ledger view\n    [ ] repair requests\n  LEDGER IMPORT',
   )
 
   await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 24, zone: 'tree' }))
   await page.keyboard.press('y')
   await expect(say(page)).toHaveText('yanked 1 row')
   await paste(page, 'LEDGER IMPORT')
-  await expect(say(page)).toHaveText('put 1 row → estate-os/')
+  await expect(say(page)).toHaveText('put 1 row → ledger/')
   await expect(head(page)).toHaveCount(1)
   await expect.poll(() => count(page)).toBe(32)
 
@@ -135,7 +135,7 @@ test('text that looks like commands only makes a draft (Review Focus 3); a paste
   const yanked = await page.evaluate(() => navigator.clipboard.readText())
   expect(yanked.split('\n')).toHaveLength(4)
   await paste(page, yanked.replace(/\n/g, '\r\n') + '\r\n')
-  await expect(say(page)).toHaveText('put 1 row → estate-os/')
+  await expect(say(page)).toHaveText('put 1 row → ledger/')
   await expect(head(page)).toHaveCount(1)
   await expect.poll(() => count(page)).toBe(36)
 })
@@ -155,7 +155,7 @@ test('a draft dragged onto a folder files there, onto + new folder it is a folde
   await paste(page, 'site/\n  HERO\n  NAV')
   await head(page).dragTo(page.getByTestId('new-folder'))
   await expect(say(page)).toHaveText('filed 2 rows → site/ · undo')
-  await expect.poll(async () => (await saved(page)).filter((n) => n.parent === null).map((n) => n.title)).toEqual(['r1i', 'estate-os', 'vault', 'site'])
+  await expect.poll(async () => (await saved(page)).filter((n) => n.parent === null).map((n) => n.title)).toEqual(['harbour', 'ledger', 'vault', 'site'])
 
   await paste(page, 'LAUNCH\n  write copy')
   await expect(head(page)).toHaveCount(1)

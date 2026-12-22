@@ -148,7 +148,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 3. A card: a mono path line only for a subtask pulled out as its own card (`loose`), the name (plaque for Jake, mono for Claude), a mono meta line. Soft depth belongs to cards only; the spine, directory and prompt line are flat.
 4. **Tucked**, the board has its own layout: ACTIVE in full as slim cards plus the free slot; R&D and pending as piles (the top card, the edges of the rest beneath); done as a slot.
 5. **Connectors** show only for the card you're on: a solid line to a subtask pulled out of it. The dotted "waits on" line waits for Phase 4.
-6. **Focus on a project:** click a folder name or `cd r1i`; the board shows only that project, the prompt reads `~/r1i $`; `cd ~` clears. There are no project toggles.
+6. **Focus on a project:** click a folder name or `cd harbour`; the board shows only that project, the prompt reads `~/harbour $`; `cd ~` clears. There are no project toggles.
 7. The task card (420px) slides in from the right **over the board**, from either side; the lanes never reshuffle.
 
 **The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`, a marked card's dashed grey ring, the running clock's dot and time.
@@ -242,7 +242,7 @@ The prompt line may run commands, including ones that make things. That is how i
 2. **A verb runs.** A line that starts with a verb and a space (`touch …`, `mv …`), or with `>`, is a command. The right end of the line says what Enter will do before you press it; Esc clears.
 3. **No match offers a create, visibly.** When plain words match nothing, the line says `+ touch <here>/<WORDS>`, spelled out. Enter runs that line and nothing else; Ctrl+Z takes it back.
 4. **When anything matches, the match is the default**, never the create row.
-5. **One-line capture** sets fields as it creates: `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero` (due, urgent, next action). The inline new row in the tree reads the same sigils.
+5. **One-line capture** sets fields as it creates: `touch harbour/NETWORK MAP !fri ^urgent > redraw the hero` (due, urgent, next action). The inline new row in the tree reads the same sigils.
 
 ---
 

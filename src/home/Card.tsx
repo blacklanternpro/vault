@@ -26,7 +26,7 @@ export type CardView = {
   folder: string
   title: string
   next?: string
-  /** A loose card (a subtask pulled onto the board): the path of the task it came out of, `r1i/network map`. */
+  /** A loose card (a subtask pulled onto the board): the path of the task it came out of, `harbour/network map`. */
   from?: string
   /** `2/5`, or empty with no subtasks. */
   progress: string

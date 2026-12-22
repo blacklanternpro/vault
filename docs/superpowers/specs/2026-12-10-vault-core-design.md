@@ -46,10 +46,10 @@ Three columns: a thin icon spine, the directory, and the card board. One of the 
 │▪ │ directory    │ board                                │
 │⌕ │ tonight/ ─┬─ │ pending    r&d        active   done  │
 │✉ │ inbox/  ──┘  │ ┌──────┐   ┌──────┐   ┌──────┐  ┌──┐  │
-│☾ │ r1i/ ──┬─ ▓▓ │ │      │   │      │   │▓▓▓▓▓▓│  │↓ │  │
-│◷ │        ├─    │ └──────┘   └──────┘   └──────┘  │  │  │
-│  │        └─    │ ┌──────┐   ┌──────┐   ┌──────┐  │  │  │
-│⚙ │ estate-os/   │ └──────┘   └──────┘   └──────┘  └──┘  │
+│☾ │ harbour/ ┬─  │ │      │   │      │   │▓▓▓▓▓▓│  │↓ │  │
+│◷ │          ├─  │ └──────┘   └──────┘   └──────┘  │  │  │
+│  │          └─  │ ┌──────┐   ┌──────┐   ┌──────┐  │  │  │
+│⚙ │ ledger/      │ └──────┘   └──────┘   └──────┘  └──┘  │
 ├──┴──────────────┴──────────────────────────────────────┤
 │ jake@vault ~/ $ _                                      │
 └────────────────────────────────────────────────────────┘
@@ -100,17 +100,17 @@ Every move is one undo step, offered at the right end of the prompt line. A four
 
 Added 10 Dec. The directory does the filtering; there are no project toggles.
 
-- **Focus on a project.** Click a folder name in the directory, or type `cd r1i`, and the board shows only that project's cards. The prompt reads `~/r1i $`. Click `~/` or type `cd ~` to see everything again.
+- **Focus on a project.** Click a folder name in the directory, or type `cd harbour`, and the board shows only that project's cards. The prompt reads `~/harbour $`. Click `~/` or type `cd ~` to see everything again.
 - **Preview by hovering.** Hover a folder and its cards stay lit while the rest dim.
 - **Grouped in the lanes.** With everything showing, each lane groups its cards by project in directory order. The folder name sits once above its group, not on every card.
 - **Clicking the tucked directory.** A click on a folder name focuses the board. A click anywhere else on the strip opens the directory. This is the one part to feel-check on the first preview.
 
 ```
 pending              4
-r1i/
+harbour/
   redraw the hero
   NAV RESTRUCTURE
-estate-os/
+ledger/
   LEDGER IMPORT
 vault/
   PHONE APP
@@ -123,8 +123,8 @@ The directory is a full editor, not a viewer: everything the board can do to a p
 | To do this | With the mouse | Key | Command |
 | --- | --- | --- | --- |
 | Add a project | `+ new folder` at the foot of the first column | `N` | `mkdir NAME` |
-| Add a task | The `_` ghost row at the end of a folder's branch, or `+` beside the folder on hover | `+` on a folder, `o` on a task | `touch r1i/NAME` |
-| Add a subtask | The `_` ghost row at the end of a task's branch, or `+` beside the task on hover | `+` on a task, `o` on a subtask | `touch r1i/TASK/NAME` |
+| Add a task | The `_` ghost row at the end of a folder's branch, or `+` beside the folder on hover | `+` on a folder, `o` on a task | `touch harbour/NAME` |
+| Add a subtask | The `_` ghost row at the end of a task's branch, or `+` beside the task on hover | `+` on a task, `o` on a subtask | `touch harbour/TASK/NAME` |
 | Rename anything | Double-click the name | `r` or `F2` | `rename PATH "NAME"` |
 | Tick a subtask | Click its `[ ]` | `d` | `done PATH` |
 | Delete | `x` beside the row on hover | `x` or `Delete` | `rm PATH` |
@@ -134,7 +134,7 @@ The directory is a full editor, not a viewer: everything the board can do to a p
 | Set due, urgent, next action | Right-click the row | `!` `^` `>` | `due PATH fri` |
 
 - **Typing happens in place.** A new or renamed row becomes a text field on its branch. Enter keeps it, Esc backs out, and an empty new row disappears.
-- **One line can carry the details.** `NAV RESTRUCTURE !fri ^urgent > call marty` sets the due date, urgency and next action as the row is made.
+- **One line can carry the details.** `NAV RESTRUCTURE !fri ^urgent > call petra` sets the due date, urgency and next action as the row is made.
 - **Hover shows the handles.** `+` and `x` appear at the end of the row under the pointer. Right-click lists every action for that row with its key, so the mouse teaches the keyboard.
 - **Nothing asks "are you sure"** except deleting a folder that still has things in it. Everything else is one undo step.
 - **Tucked, the directory still edits.** Rename, add, delete and drag all work in the narrow strip; only the subtask column is folded away.
@@ -171,7 +171,7 @@ Claude reaches VAULT through one connector: an MCP server that sits on Vercel be
 
 - `y` keeps a proposal and `n` drops it. Nothing automatic touches the real board.
 - Claude never deletes or renames Jake's rows. When Claude removes something, it moves to the dusted folder.
-- Jake can ask Claude to tidy up ("clear what's done in r1i"), and that lands directly because he asked.
+- Jake can ask Claude to tidy up ("clear what's done in harbour"), and that lands directly because he asked.
 
 ### The button on the card
 
@@ -183,7 +183,7 @@ Claude reaches VAULT through one connector: an MCP server that sits on Vercel be
 6. Claude saves the finished prompt onto the card. Jake runs it now or parks it.
 
 ```
-Task: r1i/NETWORK MAP
+Task: harbour/NETWORK MAP
 Next: redraw the hero
 Left off: nav labels half done
 Subtasks: 2 of 5 done

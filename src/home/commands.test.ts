@@ -37,10 +37,10 @@ function cmd(line: string, doc: Doc = seedDoc(), cwd: number | null = null): Out
 /** Ids, times and event stamps aside: is the board the same? */
 const board = (doc: Doc | undefined) => doc && { nodes: doc.nodes, events: doc.events.map((e) => ({ kind: e.kind, text: e.text, node: e.node })) }
 
-const r1iDoc = (): Doc =>
+const harbourDoc = (): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
       { id: 3, title: 'NAV LABELS', status: 'pending', parent: 1 },
       { id: 4, title: 'HERO', status: 'active', parent: 1, by: 'claude' },
@@ -89,9 +89,9 @@ describe('a command and a key write the same board and say the same words', () =
     same('urgent nav', 'set-urgent', 8)
     same('rename nav "NAV"', 'rename', 8, seedDoc(), 'NAV')
     same('defer nav fri', 'set-start', 8, seedDoc(), 'fri')
-    same('next nav "call marty"', 'set-next', 8, seedDoc(), 'call marty')
+    same('next nav "call petra"', 'set-next', 8, seedDoc(), 'call petra')
     same('leftoff nav "the footer"', 'left-off', 8, seedDoc(), 'the footer')
-    same('note nav "marty rang"', 'note', 8, seedDoc(), 'marty rang')
+    same('note nav "petra rang"', 'note', 8, seedDoc(), 'petra rang')
     same('body nav "a body"', 'set-body', 8, seedDoc(), 'a body')
     same('prompt nav "a prompt"', 'set-prompt', 8, seedDoc(), 'a prompt')
     same('link nav https://github.com/x/y repo', 'link', 8, seedDoc(), 'https://github.com/x/y repo')
@@ -102,7 +102,7 @@ describe('a command and a key write the same board and say the same words', () =
   })
 
   it('the claude mark clears however it is changed', () => {
-    for (const line of ['st hero rnd', 'urgent hero', 'next hero "x"', 'due hero fri']) expect(byId(cmd(line, r1iDoc(), 1).doc!, 4)?.by, line).toBeUndefined()
+    for (const line of ['st hero rnd', 'urgent hero', 'next hero "x"', 'due hero fri']) expect(byId(cmd(line, harbourDoc(), 1).doc!, 4)?.by, line).toBeUndefined()
   })
 })
 
@@ -111,9 +111,9 @@ describe('what each command does and says', () => {
     const made = cmd('mkdir side quests')
     expect(made.say!.text).toBe('mkdir side quests/')
     expect(made.doc!.nodes.find((n) => n.title === 'side quests')).toMatchObject({ parent: null, status: 'none' })
-    const t = cmd('touch homepage/NETWORK MAP !fri ^urgent > call marty')
+    const t = cmd('touch homepage/NETWORK MAP !fri ^urgent > call petra')
     expect(t.say!.text).toBe('touch homepage/NETWORK MAP')
-    expect(t.doc!.nodes.find((n) => n.title === 'NETWORK MAP')).toMatchObject({ parent: 1, due: '2026-12-11', urgent: true, next: 'call marty' })
+    expect(t.doc!.nodes.find((n) => n.title === 'NETWORK MAP')).toMatchObject({ parent: 1, due: '2026-12-11', urgent: true, next: 'call petra' })
     expect(cmd('touch homepage/site/check copy').say!.text).toBe('touch homepage/SITE REDESIGN/check copy')
     expect(cmd('touch homepage/X !zzz')).toMatchObject({ say: { text: NOT_A_DATE, code: 1 } })
     expect(cmd('rename homepage/nav "NAV"').say!.text).toBe('rename NAV RESTRUCTURE → NAV')
@@ -126,7 +126,7 @@ describe('what each command does and says', () => {
     expect(byId(cmd('mv homepage/nav /').doc!, 8)?.parent).toBeNull()
     expect(cmd('mv homepage/site homepage/site/create').say).toEqual({ text: "can't move SITE REDESIGN into itself", code: 1 })
     expect(cmd('mv homepage/site homepage').say).toEqual({ text: 'SITE REDESIGN is already in homepage/', code: 1 })
-    const above = cmd('mv NAV LABELS --above NAV RESTRUCTURE', r1iDoc())
+    const above = cmd('mv NAV LABELS --above NAV RESTRUCTURE', harbourDoc())
     expect(above.say!.text).toBe('mv NAV LABELS ↑ above NAV RESTRUCTURE')
     expect(childrenOf(above.doc!, 1).map((n) => n.id)).toEqual([3, 2, 4])
     expect(cmd('rm homepage/nav').say!.text).toBe('rm NAV RESTRUCTURE · gone. undo')
@@ -173,8 +173,8 @@ describe('what each command does and says', () => {
     expect(cmd('defer nav soonish').say).toEqual({ text: NOT_A_DATE, code: 1 })
     expect(cmd('due nav 5/12').say).toEqual({ text: NOT_A_DATE, code: 1 })
     expect(cmd('due nav -', cmd('due nav fri').doc!).say!.text).toBe('no due')
-    const n = cmd('next nav "call marty"')
-    expect(byId(n.doc!, 8)?.next).toBe('call marty')
+    const n = cmd('next nav "call petra"')
+    expect(byId(n.doc!, 8)?.next).toBe('call petra')
     expect(byId(cmd('next nav ""', n.doc!).doc!, 8)?.next).toBeUndefined()
     const text = 'line one\nsays "hi" there'
     expect(byId(cmd('body nav "x"', seedDoc()).doc!, 8)?.body).toBe('x')

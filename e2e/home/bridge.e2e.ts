@@ -63,7 +63,7 @@ test('a helper write lands at / as one undo step, and start, prompt and by survi
   expect(kept(fileNodes())).toEqual(KEPT)
 
   // The home writes back: its push keeps the fields too.
-  await page.evaluate(() => window.__vault!.exec('rename LEDGER "LEDGER EXPORT"'))
+  await page.evaluate(() => window.__vault!.exec('rename IMPORT "LEDGER EXPORT"'))
   await expect.poll(() => fileNodes().some((n) => n.title === 'LEDGER EXPORT'), { timeout: 20_000 }).toBe(true)
   expect(kept(fileNodes())).toEqual(KEPT)
 

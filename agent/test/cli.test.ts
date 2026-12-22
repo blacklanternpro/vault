@@ -125,7 +125,7 @@ describe('vault-agent', () => {
     while (!err.join('').includes('open the app with its token')) await new Promise((r) => setTimeout(r, 10))
     await new Promise((r) => setTimeout(r, 20))
     const banner = err.join('')
-    expect(banner).toContain(`https://vault-lilac-six.vercel.app, https://b.example\n`)
+    expect(banner).toContain(`${LIVE_SITE_ORIGIN}, https://b.example\n`)
     expect(banner).toContain(`token:    ${tokenFile} (new)`)
     expect(banner).toContain('max body: 256 KiB')
     expect(banner).toContain(`${LIVE_SITE_ORIGIN}/#bridge-token=`)

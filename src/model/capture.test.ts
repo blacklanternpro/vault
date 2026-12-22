@@ -6,8 +6,8 @@ const now = new Date('2026-12-10T22:00:00')
 
 describe('parseCapture', () => {
   it('reads name, due, urgent and next action', () => {
-    expect(parseCapture('NAV RESTRUCTURE !fri ^urgent > call marty', now)).toEqual({
-      ok: true, title: 'NAV RESTRUCTURE', due: '2026-12-11', urgent: true, next: 'call marty',
+    expect(parseCapture('NAV RESTRUCTURE !fri ^urgent > call petra', now)).toEqual({
+      ok: true, title: 'NAV RESTRUCTURE', due: '2026-12-11', urgent: true, next: 'call petra',
     })
   })
 

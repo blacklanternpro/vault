@@ -33,7 +33,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | rename | rename | action | double-click the title · right-click → rename | `r` · `F2` | field | `rename PATH "NAME"` | P2 | part | y | Conflict: today Enter renames in the tree; Enter now opens. `r` (call: G4) |
 | drawer-open | open the drawer / go into it | action | click a card · right-click a row or card → open | `Enter` | field | `open PATH` | P2 | part | - | slides in from the right, over the board, from either side |
 | drawer-close | close the drawer / back out | action | click `x` on the drawer · click the tree or an empty lane | `Esc` | drawer | `close` | P2 | part | - | Esc backs out one level (LANGUAGE §7.3) |
-| focus-project | focus the board on a folder | action | click a folder name · click `~/` or `_` in the spine to clear | `Enter` on a folder | field | `cd FOLDER` | P2 | part | - | the board shows that folder's cards only; the prompt reads `~/r1i $`; `cd ~` clears |
+| focus-project | focus the board on a folder | action | click a folder name · click `~/` or `_` in the spine to clear | `Enter` on a folder | field | `cd FOLDER` | P2 | part | - | the board shows that folder's cards only; the prompt reads `~/harbour $`; `cd ~` clears |
 | delete | delete a row | action | hover `x` · right-click → delete | `x` · `Delete` · `Backspace` | field | `rm PATH` | P2 | part | y | prints `gone. undo`; never asks. A task with subtasks: `rm -r` in the shell, plain Delete by key. Conflict: today `x` ticks in the tree; tick is now `d` |
 | rm-r-folder | delete a folder with things in it | action | hover `x` on a folder · right-click → delete | `x` · `Delete` · `Backspace` on a non-empty folder | field | `rm -r FOLDER` | P2 | part | y | the one confirm: `this takes 14 things with it. sure?` — `y` / `n`, focus on `n`, Esc = `n` |
 | move | move into a folder or task | action | drag onto a folder or task in the directory · right-click → move | `m` then pick a target | field | `mv PATH DEST/` | P2 | part | y | the picker is a filtered list of folders and tasks; Enter files, Esc cancels. Today: `mv`, lane drag |
@@ -152,7 +152,7 @@ Later: `take drop` (P3), `theme ulimit ln log blame receipt crontab` (P4).
 ### One-line capture
 
 ```
-touch r1i/NETWORK MAP !fri ^urgent > redraw the hero
+touch harbour/NETWORK MAP !fri ^urgent > redraw the hero
 ```
 
 - `!DATE` sets the due date. `^urgent` (or a bare `^`) flags urgent. `> TEXT` sets the next action and runs to the end of the line, so it comes last. `!` and `^` may come in any order before it.

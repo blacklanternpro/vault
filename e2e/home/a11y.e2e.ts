@@ -18,7 +18,7 @@ type Screen = { name: string; doc?: () => Doc; open: (page: Page) => Promise<voi
 function full(): Doc {
   const doc = sample()
   Object.assign(doc.nodes.find((n) => n.id === 4)!, {
-    body: 'The map of every R1i site, redrawn as one line.',
+    body: 'The map of every Harbour site, redrawn as one line.',
     next: 'redraw the hero',
     leftOff: 'the legend reads wrong at 1280',
     start: '2026-01-01',
@@ -47,7 +47,7 @@ const SCREENS: Screen[] = [
     open: async (page) => {
       await page.getByTestId('card-4').click()
       await expect(page.getByTestId('drawer')).toBeVisible()
-      await expect(page.getByTestId('drawer-body')).toHaveValue(/R1i/)
+      await expect(page.getByTestId('drawer-body')).toHaveValue(/Harbour/)
     },
   },
   {

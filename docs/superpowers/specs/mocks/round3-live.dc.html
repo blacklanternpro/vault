@@ -195,12 +195,12 @@ class Component extends DCLogic {
 seed() {
 const S = (a) => a.map((x) => ({ t: x[0], d: !!x[1] }));
 return [
-{ id: 'nm', f: 'r1i', name: 'NETWORK MAP', st: 'active', due: 'fri', tn: true, subs: S([['wireframes', 1], ['information hierarchy', 1], ['hi-fi mockups', 0], ['motion pass', 0], ['handover notes', 0]]) },
-{ id: 'rh', f: 'r1i', name: 'redraw the hero', st: 'pending', cl: true, subs: S([['new headline', 0], ['swap the photo', 0], ['check on mobile', 0]]) },
-{ id: 'nr', f: 'r1i', name: 'NAV RESTRUCTURE', st: 'pending', late: '2d late', subs: [] },
-{ id: 'sd', f: 'r1i', name: 'SALES DECK', st: 'rnd', due: '12 dec', tn: true, subs: S([['outline', 1], ['pricing slide', 0], ['case study', 0], ['close', 0]]) },
-{ id: 'tp', f: 'estate-os', name: 'TENANT PORTAL', st: 'active', due: '19 dec', subs: S([['tenant login', 1], ['rent ledger view', 0], ['repair requests', 0]]) },
-{ id: 'li', f: 'estate-os', name: 'LEDGER IMPORT', st: 'pending', subs: [] },
+{ id: 'nm', f: 'harbour', name: 'NETWORK MAP', st: 'active', due: 'fri', tn: true, subs: S([['wireframes', 1], ['information hierarchy', 1], ['hi-fi mockups', 0], ['motion pass', 0], ['handover notes', 0]]) },
+{ id: 'rh', f: 'harbour', name: 'redraw the hero', st: 'pending', cl: true, subs: S([['new headline', 0], ['swap the photo', 0], ['check on mobile', 0]]) },
+{ id: 'nr', f: 'harbour', name: 'NAV RESTRUCTURE', st: 'pending', late: '2d late', subs: [] },
+{ id: 'sd', f: 'harbour', name: 'SALES DECK', st: 'rnd', due: '12 dec', tn: true, subs: S([['outline', 1], ['pricing slide', 0], ['case study', 0], ['close', 0]]) },
+{ id: 'tp', f: 'ledger', name: 'TENANT PORTAL', st: 'active', due: '19 dec', subs: S([['tenant login', 1], ['rent ledger view', 0], ['repair requests', 0]]) },
+{ id: 'li', f: 'ledger', name: 'LEDGER IMPORT', st: 'pending', subs: [] },
 { id: 'nh', f: 'vault', name: 'THE NEW HOME', st: 'rnd', subs: S([['icon spine', 1], ['directory nest', 1], ['card canvas', 0], ['the swap', 1], ['night', 0]]) },
 { id: 'pa', f: 'vault', name: 'PHONE APP', st: 'pending', subs: [] }
 ];
@@ -282,7 +282,7 @@ drop: (e) => { e.preventDefault(); let id = (this.state || {}).drag; if (!id) { 
 const special = !nd;
 const roots = special ? ['tonight', 'inbox'] : [];
 const groups = [];
-['r1i', 'estate-os', 'vault'].forEach((f) => { const ts = tasks.filter((t) => t.f === f && match(t)); if (ts.length) { roots.push(f); groups.push({ f: f, ts: ts }); } });
+['harbour', 'ledger', 'vault'].forEach((f) => { const ts = tasks.filter((t) => t.f === f && match(t)); if (ts.length) { roots.push(f); groups.push({ f: f, ts: ts }); } });
 const curT = tasks.find((t) => t.id === cur);
 const onIdx = curT && match(curT) ? roots.indexOf(curT.f) : -1;
 const gc = (i) => 'c g' + (i === 0 ? ' f' : '') + (i === roots.length - 1 ? ' l' : '') + (onIdx >= 0 && i < onIdx ? ' pv' : '') + (i === onIdx ? ' on' : '');

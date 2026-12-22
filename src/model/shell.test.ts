@@ -329,10 +329,10 @@ describe('palette', () => {
 
 /* ------------------------------------------------------- the home's verbs */
 
-const r1iDoc = (): Doc =>
+const harbourDoc = (): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'NAV RESTRUCTURE', status: 'pending', parent: 1 },
       { id: 3, title: 'NAV LABELS', status: 'pending', parent: 1 },
       { id: 4, title: 'HERO', status: 'active', parent: 1, by: 'claude' },
@@ -377,9 +377,9 @@ describe('the home parses and resolves; the registry changes the board', () => {
       ['rename homepage/nav "NAV, FLATTER"', { verb: 'rename', row: 8, text: 'NAV, FLATTER' }],
       ['due nav FRI', { verb: 'due', row: 8, text: 'FRI' }],
       ['defer nav -', { verb: 'defer', row: 8, text: '-' }],
-      ['next nav "call marty"', { verb: 'next', row: 8, text: 'call marty' }],
+      ['next nav "call petra"', { verb: 'next', row: 8, text: 'call petra' }],
       ['leftoff nav ""', { verb: 'leftoff', row: 8, text: '' }],
-      ['note nav "marty rang"', { verb: 'note', row: 8, text: 'marty rang' }],
+      ['note nav "petra rang"', { verb: 'note', row: 8, text: 'petra rang' }],
       ['body nav "a\nb"', { verb: 'body', row: 8, text: 'a\nb' }],
       ['prompt nav "do it"', { verb: 'prompt', row: 8, text: 'do it' }],
       ['link nav https://github.com/x/y repo', { verb: 'link', row: 8, text: 'https://github.com/x/y repo' }],
@@ -391,7 +391,7 @@ describe('the home parses and resolves; the registry changes the board', () => {
       expect(r, line).toMatchObject({ ok: true, code: 0, text: '', call })
       expect(r.doc, line).toBeUndefined()
     }
-    expect(go('mv NAV LABELS --above NAV RESTRUCTURE', r1iDoc()).call).toEqual({ verb: 'mv-above', row: 3, above: 2 })
+    expect(go('mv NAV LABELS --above NAV RESTRUCTURE', harbourDoc()).call).toEqual({ verb: 'mv-above', row: 3, above: 2 })
   })
   it('the row a call names gets the cursor; a delete does not', () => {
     expect(go('done homepage/nav').select).toBe(8)
@@ -406,7 +406,7 @@ describe('the home parses and resolves; the registry changes the board', () => {
     expect(go('st homepage/nav prev')).toMatchObject({ ok: false, code: 1 })
     expect(go('st homepage/archive/old next')).toMatchObject({ ok: false, code: 1 })
     expect(go('mv homepage/nav --above brand/UPDATE')).toMatchObject({ ok: false, code: 1, text: 'NAV RESTRUCTURE and UPDATE BRANDING are not siblings. mv it there first' })
-    expect(go('mv NAV RESTRUCTURE --above NAV LABELS', r1iDoc())).toMatchObject({ ok: true, text: 'NAV RESTRUCTURE is already above NAV LABELS' })
+    expect(go('mv NAV RESTRUCTURE --above NAV LABELS', harbourDoc())).toMatchObject({ ok: true, text: 'NAV RESTRUCTURE is already above NAV LABELS' })
     expect(go('mv homepage .')).toMatchObject({ ok: false, text: 'homepage is already at the top' })
     expect(go('rm homepage/site')).toMatchObject({ ok: false, code: 1 })
     expect(go('done homepage')).toMatchObject({ ok: false, text: 'homepage/ is a project; done takes a task or subtask' })
@@ -430,7 +430,7 @@ describe('loose names', () => {
     expect(id(resolveLoose(doc, 9, 'd'))).toBe(11) // prefers cards under cwd
   })
   it('an ambiguous loose name is refused with the candidates', () => {
-    const r = go('mv na a', r1iDoc())
+    const r = go('mv na a', harbourDoc())
     expect(r).toMatchObject({ ok: false, text: 'which one? NAV LABELS, NAV RESTRUCTURE', code: 1 })
     expect(r.doc).toBeUndefined()
   })
@@ -446,7 +446,7 @@ describe('effects', () => {
     expect(go('brief homepage').effect).toBeUndefined()
   })
   it('cowork copies the cowork text and opens the link', () => {
-    const doc = r1iDoc()
+    const doc = harbourDoc()
     const text = coworkText(doc, 3)
     expect(go('cowork NAV LABELS', doc)).toMatchObject({
       ok: true,
@@ -759,8 +759,8 @@ describe('the old board is unchanged without home', () => {
     expect(byId(r.doc!, r.select!)).toMatchObject({ title: 'X !fri ^urgent' })
   })
   it('does not claim a by:claude row', () => {
-    expect(byId(old('st r1i/hero a', r1iDoc()).doc ?? r1iDoc(), 4)?.by).toBe('claude')
-    expect(byId(runShell('st r1i/hero a', { doc: r1iDoc(), cwd: null }).doc!, 4)?.by).toBe('claude')
+    expect(byId(old('st harbour/hero a', harbourDoc()).doc ?? harbourDoc(), 4)?.by).toBe('claude')
+    expect(byId(runShell('st harbour/hero a', { doc: harbourDoc(), cwd: null }).doc!, 4)?.by).toBe('claude')
   })
   it('help is the old sheet', () => {
     expect(old('help').text).toBe(HELP)
@@ -786,7 +786,7 @@ describe('an unquoted multi-word name never writes', () => {
 describe('the old board keeps its words', () => {
   const old = (line: string, doc: Doc = seedDoc()) => runShell(line, { doc, cwd: null, now: NOW })
   it('make, rename, move, delete, lanes and urgent', () => {
-    expect(old('mkdir r1i').text).toBe('made r1i/')
+    expect(old('mkdir harbour').text).toBe('made harbour/')
     expect(old('touch homepage/NETWORK MAP').text).toBe('created NETWORK MAP in homepage/')
     expect(old('rename homepage/nav "NAV"').text).toBe('renamed NAV RESTRUCTURE → NAV')
     expect(old('mv homepage/nav brand/').text).toBe('moved NAV RESTRUCTURE → brand/')
@@ -794,7 +794,7 @@ describe('the old board keeps its words', () => {
     expect(old('done homepage/nav').text).toBe('done NAV RESTRUCTURE')
     expect(old('st homepage/nav dusted').text).toBe('NAV RESTRUCTURE → DUSTED')
     expect(old('urgent homepage/nav').text).toBe('NAV RESTRUCTURE is urgent')
-    for (const l of ['mkdir r1i', 'touch homepage/X', 'mv homepage/nav brand/', 'done homepage/nav', 'urgent homepage/nav', 'rename homepage/nav "N"']) expect(old(l).call, l).toBeUndefined()
+    for (const l of ['mkdir harbour', 'touch homepage/X', 'mv homepage/nav brand/', 'done homepage/nav', 'urgent homepage/nav', 'rename homepage/nav "N"']) expect(old(l).call, l).toBeUndefined()
   })
   it('brief and prompt copies at the home', () => {
     const doc = seedDoc()

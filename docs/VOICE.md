@@ -77,7 +77,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | cap | `2/3` · `4/3` (red) | ACTIVE head and rail slot | lane head, rail | `2 of 3` (until 11 Dec) |
 | free | `one slot free` · `2 slots free` · `3 slots free` (open board, one dashed slot) · `free` (tucked board, a slot each) | an open ACTIVE slot (fewer than three) | under ACTIVE's cards | `free` a slot (until 11 Dec) |
 | waiting | `waits till fri` | a row with a start date later than today; it is off the board until then | row, card meta | — |
-| loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `r1i/network map/` | card foot | — |
+| loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `harbour/network map/` | card foot | — |
 | card-progress | `2 of 5` · `no subtasks` | a card on the open board says its subtasks in words, bold, under its name; the seam under them draws the same thing, a segment a subtask | card | `2/5` in the card's foot (until 11 Dec; the tucked slim card still says `2/5`) |
 | card-count | `2 / 4 · 50%` | the task card's SUBTASKS head, right, with a thin bar under it; nothing when there are no subtasks | task card | — |
 | card-by | `claude` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `← claude` in blue (until 11 Dec; the directory and the task card keep `← claude`) |
@@ -101,9 +101,9 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | undo | `undone: rm SITE REDESIGN` | Ctrl+Z | prompt line | `Undone` |
 | redo | `redone: rm SITE REDESIGN` | Ctrl+Shift+Z / Ctrl+Y | prompt line | `Redone` |
 | nothing-to-undo | `nothing to undo.` | Ctrl+Z on an empty stack | prompt line | — |
-| make | `mkdir r1i/` · `touch r1i/NETWORK MAP` | a row is created | prompt line | `made r1i/` · `created X in r1i/` |
+| make | `mkdir harbour/` · `touch harbour/NETWORK MAP` | a row is created | prompt line | `made harbour/` · `created X in harbour/` |
 | rename | `rename NAV → NAV RESTRUCTURE` | rename | prompt line | `renamed X → Y` |
-| move | `mv NETWORK MAP → r1i/` | moved into a folder or task | prompt line | `moved X → Y` |
+| move | `mv NETWORK MAP → harbour/` | moved into a folder or task | prompt line | `moved X → Y` |
 | move-above | `mv NETWORK MAP ↑ above HERO` | dropped above a row; `Alt+↑`; `mv PATH --above ROW` | prompt line | (proto) |
 | move-below | `mv NETWORK MAP ↓ below HERO` | `Alt+↓` | prompt line | — |
 | status | `NETWORK MAP → ACTIVE` | status set | prompt line | `X → ACTIVE` |
@@ -122,14 +122,14 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | prompt-saved | `NETWORK MAP prompt saved` · `NETWORK MAP prompt cleared` | `'` / `prompt PATH "TEXT"` | prompt line | — |
 | link | `NETWORK MAP linked repo` | `@` / `link` | prompt line | — |
 | unlink | `NETWORK MAP unlinked repo` | `x` on a link line in the task card / `unlink` | prompt line | — |
-| fold | `folded r1i` · `unfolded r1i` | `fold` / `unfold` on the prompt line | prompt output | — |
+| fold | `folded harbour` · `unfolded harbour` | `fold` / `unfold` on the prompt line | prompt output | — |
 | left-off-ask | `where did you get to?` | drawer closed after ten minutes open | drawer foot | `Where did you get to?` |
 | tonight | `→ tonight 2/3` · `off tonight 1/3` | put on / taken off Tonight | prompt line | — |
 | tonight-full | `tonight holds three. drop one first.` | a fourth onto Tonight (a hard limit, unlike ACTIVE) | prompt line | `Tonight holds three. Finish or drop one first.` |
 | filter-cleared | `cleared p:homepage to show it` | a new row would be hidden by a filter | prompt line | `Cleared the project filter so you can see the new task` |
 | batch | `r&d · 4 rows · undo` | an action ran on marked rows (one row changed: that row's own words) | prompt line | — |
 | yank | `yanked 1 row` · `yanked 5 rows` | `y` / `Ctrl+C` / right-click → copy / `yank PATH` (on a marked row: the marked rows, a row inside a marked one counted once) | prompt line | — |
-| put | `put 1 row → r1i/` · `put 5 rows → r1i/` | `p` / `P` / right-click → paste here / `put DEST/`: the top rows put, and the folder or row they went into (`~` for the top) | prompt line | — |
+| put | `put 1 row → harbour/` · `put 5 rows → harbour/` | `p` / `P` / right-click → paste here / `put DEST/`: the top rows put, and the folder or row they went into (`~` for the top) | prompt line | — |
 | nothing-yanked | `nothing yanked.` | `put DEST/` before anything was yanked (`p` and paste here wait for a yank) | prompt line, prompt line hint | — |
 | ulimit | `ulimit active 3` · `ulimit active 0 · no cap` | `ulimit` | prompt line | — |
 | theme | `night.` · `day.` · `theme follows the system` | `I` / `theme` | prompt line | — |
@@ -159,18 +159,18 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
 | no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
-| preview | `⏎ touch r1i/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
+| preview | `⏎ touch harbour/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
 | redo-preview | `⏎ redo` · `nothing to redo.` | a bare `redo` on the prompt line | prompt line hint | — |
-| completions | `estate-os/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
+| completions | `ledger/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
 | needs-r | `SITE REDESIGN has 4 inside. rm -r takes them too` | `rm` on a row with children | prompt output | `X has 4 children; use rm -r` |
 | into-itself | `can't move SITE REDESIGN into itself` | mv into own subtree | prompt output | `cannot move X into itself` |
-| already | `NETWORK MAP is already in r1i/` | mv to where it is | prompt output | same idea |
+| already | `NETWORK MAP is already in harbour/` | mv to where it is | prompt output | same idea |
 | no-change | `nothing changed.` | a command that asks for what is already so (`done` on a done task, `start` on an ACTIVE one, the same name again) | prompt line, prompt line hint | — |
 | usage | `usage: mv path dest/` | a verb with missing arguments | prompt output | `mv path dest/ — or …` |
 | bad-date | `!13.05: not a date. try fri, tmrw, +3d, 2026-12-05` | capture or `due` can't read a date | prompt output | — |
 | bad-lane | `which lane? pending, rnd, active, done, dusted` · `which lane? done, dusted` | `st` with no or bad lane; `mv PATH d` (a prefix of two lanes that names no row) | prompt output | same |
-| create-row | `+ touch r1i/NETWORK MAP` | palette words match nothing | palette's only row | — |
+| create-row | `+ touch harbour/NETWORK MAP` | palette words match nothing | palette's only row | — |
 | search-count | `4 rows` | palette words match | palette, right | `N tasks` |
 | man | see §5 | `man VERB`, `?` | sheet | `Keyboard shortcuts` sheet |
 
@@ -179,8 +179,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | id | Now | When | Where |
 | --- | --- | --- | --- |
 | claude-marker | `← claude` | a row Claude wrote and Jake hasn't touched | row end, card meta (accent-deep) |
-| push-landed | `← claude pushed 4 rows → r1i/` | an asked write lands (rows type in) | prompt line |
-| receipt | `→ r1i/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
+| push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
+| receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
 | proposal | `← claude · tick "wireframes" in SITE REDESIGN · y n` | an automatic write waits in `inbox/` | `inbox/` row |
 | proposal-report | `← claude · report for SITE REDESIGN: 2 ticked, 1 added · y n` | a report arrives | `inbox/` row (was `1 report waiting for X — Review`) |
 | take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
@@ -190,7 +190,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
 | no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
 | draft-pushed | `← claude pushed a draft → inbox/ · 9 lines` | `vault_push` to an unknown place, or a paste from a chat | prompt line |
-| filed | `filed 9 rows → r1i/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
+| filed | `filed 9 rows → harbour/ · undo` | a draft dragged or `m`'d onto a folder, or `mv inbox/NAME DEST/`; onto `+ new folder`, the new folder's name (`filed 3 rows → site/ · undo`), the rows its lines made | prompt line |
 | draft-dropped | `draft dropped. undo` | `x` / discard on a draft, `rm inbox/NAME` | prompt line |
 | not-a-tree | `can't read that as a tree. nothing changed.` | paste that isn't a list | prompt line |
 | draft-meta | `3 tasks · 9 lines · drag onto a folder` · `1 task · 1 line · drag onto a folder` | a draft's head row: its top lines (tasks) and all its lines | `inbox/` |
@@ -326,7 +326,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | new-folder field | `New folder name` | same |
 | prompt line input | `Command` | same |
 | prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers) | same |
-| prompt path | `~/ $` at the top, `~/r1i $` focused (drawn, mono) | same |
+| prompt path | `~/ $` at the top, `~/harbour $` focused (drawn, mono) | same |
 | prompt placeholder | `find, or : a command` (§4) | same |
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
@@ -342,7 +342,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | move picker | `Move to` (the list too) | same |
 | move picker input | `Move NAV RESTRUCTURE to` (the real title); filing a draft, `Move site to` (the draft's name) | same |
 | move picker echo | `mv NAV RESTRUCTURE →` (drawn, mono); filing a draft, `mv inbox/site/ →` | same |
-| move picker places | `r1i/` · `r1i/NETWORK MAP/`; filing a draft, `+ new folder site/` then the folders; none left: `_` | same |
+| move picker places | `harbour/` · `harbour/NETWORK MAP/`; filing a draft, `+ new folder site/` then the folders; none left: `_` | same |
 | `undo` on a say | `undo` (a bare word, §1 rule 10) | same |
 | held-save notice action | `save over it` (a bare word) | same |
 | delete confirm | `this takes 14 things with it. sure?` (the real count) | same |
@@ -372,12 +372,12 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | new-folder ghost | `+ new folder` | same | directory foot |
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` · `note` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Note` · `Rename` · `New row` · `New folder name` | directory, typed in place |
 | lane heads | `Pending` · `R&D` · `Active` · `Done`, drawn in bold caps by the style (the string stays title case), a small `01` to `04` before (its place in the run; `1` `2` `3` are the keys that send a card there), the count after a dash (`— 2`, `— 2/3`) | — | board lane head; the tucked pile head has no figure before it |
-| board project | the selected folder's name, drawn in caps by the style (`R1I`), no slash; nothing when the board shows every project | — | top left of the board, level with `directory` |
+| board project | the selected folder's name, drawn in caps by the style (`HARBOUR`), no slash; nothing when the board shows every project | — | top left of the board, level with `directory` |
 | new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
-| folder on a card | `r1i`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
-| done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`estate-os`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, estate-os, done today 9:40` | board, the done column |
+| folder on a card | `harbour`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
+| done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`ledger`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, ledger, done today 9:40` | board, the done column |
 | done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |
-| loose card | `r1i/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
+| loose card | `harbour/network map/` above the name as typed, `pulled out of its task` (`loose-foot`) at its foot | — | board card |
 | a free ACTIVE slot | `one slot free` · `2 slots free` (open board) · `free` (tucked) | — | board, active lane and the tucked pile |
 | empty pile | `_` | — | tucked board |
 
@@ -388,12 +388,12 @@ The card is dark glass over the board and speaks the board's sans (Manrope): a b
 | Thing | Drawn | Name | Where |
 | --- | --- | --- | --- |
 | the sheet | — | the task's name (`NETWORK MAP`), a dialog | `Drawer.tsx` |
-| path above the name | `r1i / active` (folder, lane; lower case, mono) | — | head |
+| path above the name | `harbour / active` (folder, lane; lower case, mono) | — | head |
 | close | a drawn cross | `Close the task card` | head, right |
 | the name | `Network Map` (title case as on the board; blue while Claude wrote it) | the field while renaming: `Rename` | head |
 | status word | `Pending` · `R&D` · `Active` · `Done` · `Dusted`, underlined (white, purple, green, quiet, quiet) | — | head, first |
 | toggles | `tonight` · `urgent` (on: underlined, ink; `urgent` in red. off: quiet, no underline) | `On tonight` · `Urgent` (pressed or not) | head, after the status |
-| folder | `r1i`, underlined, as on the cards | — | head, after the toggles |
+| folder | `harbour`, underlined, as on the cards | — | head, after the toggles |
 | claude mark | `← claude` (blue) | — | head, a subtask line |
 | section labels | `done` (a done card only) · `description` · `metadata` · `subtasks` · `links` · `handoff` · `prompt` · `trail` | the label is the field's name where the section is one field | each part |
 | metadata labels | `due` · `starts` · `next` · `left off` | the label is the field's name | metadata: due and starts share a line, next and left off take one each |
@@ -407,7 +407,7 @@ The card is dark glass over the board and speaks the board's sans (Manrope): a b
 | a link | its label, underlined | the label | links |
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
 | add a link | `+ add a link` (the plus is drawn, not said) | `add a link`; the field: `New link` | links, foot |
-| the brief | the thin brief (`Task: r1i/NETWORK MAP` …) | — | handoff |
+| the brief | the thin brief (`Task: harbour/NETWORK MAP` …) | — | handoff |
 | buttons | `open in cowork` · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report`: one outlined family, none louder than the rest | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |
@@ -436,7 +436,7 @@ KEYS
     m, then pick a target · drag onto a folder, above a row, or onto the rail
 
 EXAMPLES
-    mv r1i/net hero/
+    mv harbour/net hero/
     mv nav a
 
 SEE ALSO

@@ -6,7 +6,7 @@ import { plant, sample } from '../helpers/home'
  * opens the sheet on the task; the pasted text becomes a plan of ticks, new
  * lines and a left-off note, shown before anything lands; apply writes it as
  * one undo step. A command in the text is only ever a note.
- * Sample ids: r1i 1, NETWORK MAP 4 (subtasks 5–9; 8 is `motion pass`).
+ * Sample ids: harbour 1, NETWORK MAP 4 (subtasks 5–9; 8 is `motion pass`).
  */
 
 const say = (page: Page) => page.getByTestId('say')
@@ -31,10 +31,10 @@ test('paste report in the task card: the plan shows, apply lands it, one Ctrl+Z 
   await expect(page.getByTestId('drawer')).toHaveCount(0)
   await expect(sheet(page)).toContainText('report · NETWORK MAP')
 
-  await page.getByTestId('report-input').fill('## Report\n- [x] motion pass\n- [ ] QA pass\n:rm -r r1i\nLeft off: legend reads wrong')
+  await page.getByTestId('report-input').fill('## Report\n- [x] motion pass\n- [ ] QA pass\n:rm -r harbour\nLeft off: legend reads wrong')
   await expect(page.getByTestId('report-plan')).toContainText('tick motion pass')
   await expect(page.getByTestId('report-plan')).toContainText('add QA pass')
-  await expect(sheet(page)).toContainText('not applied: :rm -r r1i')
+  await expect(sheet(page)).toContainText('not applied: :rm -r harbour')
 
   const before = await count(page)
   await page.getByRole('button', { name: 'apply 3' }).click()

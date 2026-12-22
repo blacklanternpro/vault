@@ -2,7 +2,7 @@
 
 Every decision the build made on Jake's behalf while executing [`2026-12-10-new-home.md`](2026-12-10-new-home.md), in the order made, with what it costs if it is wrong. Anything here can be reversed; say which.
 
-Branch `phase2/home` · preview `vault-git-phase2-home-jake1987king-1642s-projects.vercel.app` · nothing is on `main`.
+Branch `phase2/home` · preview `<app url>` · nothing is on `main`.
 
 ## For the feel check: questions only Jake can answer
 
