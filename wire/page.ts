@@ -49,7 +49,7 @@ export function authorizePage(o: PageOpts): string {
 <p class="mark">VAULT<b>_</b></p>
 <h1>connect ${escapeHtml(o.clientLabel)}</h1>
 <p>it will read and write your board. you go back to <span class="who">${escapeHtml(o.returnHost)}</span>.</p>
-${o.loopback ? '<p class="warn">this sends you back to a program on this computer. go on only if you started it.</p>' : ''}
+<p class="warn">${o.loopback ? 'this sends you back to a program on this computer. go on only if you started it.' : 'go on only if you just pressed connect in Claude. a link from anyone else connects them, not you.'}</p>
 <form method="post" action="/authorize" autocomplete="off">
 <input type="hidden" name="txn" value="${escapeHtml(o.txn)}">
 <label for="pp">passphrase</label>

@@ -17,6 +17,8 @@ export const HISTORY_PREFIX = 'vault/history/'
 /** Where a damaged board goes when a restore takes its place. */
 export const BOARD_PARKED_PREFIX = 'vault/board-unreadable-'
 export const MAX_BOARD_BYTES = 4 * 1024 * 1024
+/** Left free when Claude writes: the last of the room is for Jake, whose next edit must not be refused for what Claude filed. */
+const JAKES_ROOM = 256 * 1024
 /** How often a write that lost a race is tried again on the newer copy. */
 const TRIES = 5
 
@@ -41,7 +43,7 @@ export class BoardFileError extends Error {
     this.kind = kind
   }
 }
-/** The board would pass MAX_BOARD_BYTES. */
+/** The board would pass MAX_BOARD_BYTES, or leave too little room under it when Claude writes. */
 export class BoardTooBigError extends Error {}
 
 export interface FileStore {
@@ -198,7 +200,9 @@ async function save(s: FileStore, from: Loaded, doc: Doc, how: { writer: Writer;
   const marks = [...from.marks, mark].slice(-KEEP_MARKS)
   // The id counter never goes down, whatever copy is written over it.
   const text = JSON.stringify({ rev, savedAt: now, writer, marks, doc: withSeq(sanitizeDoc(doc), highId(from.doc)) })
-  if (Buffer.byteLength(text) > MAX_BOARD_BYTES) throw new BoardTooBigError('the board is over 4 MB')
+  const size = Buffer.byteLength(text)
+  if (size > MAX_BOARD_BYTES) throw new BoardTooBigError('the board is over 4 MB')
+  if (writer === 'claude' && size > MAX_BOARD_BYTES - JAKES_ROOM) throw new BoardTooBigError('the board has no room left for Claude')
   const due = from.etag !== null && (how.keep ?? (from.writer !== writer || Math.floor(from.savedAt / HOUR) !== Math.floor(now / HOUR)))
   if (due) await archive(s, from)
   await s.write(BOARD_PATH, text, from.etag)

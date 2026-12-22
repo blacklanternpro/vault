@@ -35,6 +35,8 @@ export async function handleMcp(req: Request, wire: Wire | null): Promise<Respon
   }
   const res = await createMcpHandler(() => createServer(wire), {
     maxRequestBodySize: MAX_BODY,
+    // The tools never change while it runs, so there is nothing to listen for, and an open stream is paid for by the second.
+    maxSubscriptions: 0,
     // The message could quote what was sent.
     onerror: (err) => console.error('vault mcp:', err.constructor.name),
   }).fetch(req)

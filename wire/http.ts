@@ -5,8 +5,8 @@ export function json(body: unknown, status = 200, extra: Record<string, string> 
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra } })
 }
 
-/** The body as text, or null once it passes `max` bytes: the rest is never read, let alone parsed. */
-export async function readText(req: Request, max: number): Promise<string | null> {
+/** The body as text, or null once it passes `max` bytes: the rest is never read, let alone parsed. An answer fetched from elsewhere is read the same way. */
+export async function readText(req: Request | Response, max: number): Promise<string | null> {
   if (Number(req.headers.get('content-length')) > max) return null
   if (!req.body) return ''
   const reader = req.body.getReader()
