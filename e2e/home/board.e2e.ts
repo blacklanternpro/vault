@@ -572,3 +572,24 @@ test.describe('the glass board', () => {
     expect(await card(page, 14).locator('.bk-pane').evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur(2px)')
   })
 })
+
+test('the lanes behind the open directory catch up when the keys rest, and a swap at once shows them as they are', async ({ context, page }) => {
+  await plant(context, sample())
+  await page.goto('/')
+  await expect(page.getByTestId('card-24')).toBeVisible()
+  await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+  const lane = (name: string, id: number) => page.locator(`[data-testid="lane-${name}"] [data-testid="card-${id}"]`)
+  await page.evaluate(() => window.__vault!.run('set-active', { id: 24 }))
+  // The tucked side is on screen: it shows the change with the row.
+  await expect(page.getByTestId('slim-24')).toBeVisible()
+  await expect(lane('active', 24)).toHaveCount(1)
+  // Changed and swapped in one breath: the first frame of the open board has the card where it is now.
+  const at = await page.evaluate(async () => {
+    window.__vault!.run('set-rnd', { id: 24 })
+    window.__vault!.send({ type: 'face', face: 'board' })
+    const home = document.querySelector('[data-testid="home"]')!
+    while (home.getAttribute('data-face') !== 'board') await new Promise((r) => setTimeout(r))
+    return document.querySelector('[data-testid="card-24"]')?.closest('[data-testid^="lane-"]')?.getAttribute('data-testid')
+  })
+  expect(at).toBe('lane-rnd')
+})

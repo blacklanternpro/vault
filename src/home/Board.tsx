@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react'
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, doneThisWeek, pulledFrom, type DoneDay } from '../model/board'
 import { byId, cardHits, progressOf, projectOf } from '../model/doc'
 import type { Doc, Lane, Node } from '../model/types'
@@ -236,6 +236,29 @@ function useRoomForSheet(scroller: React.RefObject<HTMLDivElement | null>, open:
   return room
 }
 
+/** How long the board has to be quiet before the lanes behind the open directory catch up. */
+const CATCH_UP_MS = 1000
+
+/**
+ * `live`, or while nobody can see what it draws (`hidden`), what it last was:
+ * brought up to date once the changes stop, so no key pays for cards behind
+ * the open directory. Shown again, it is `live` in that same render.
+ */
+function useHeld<T>(live: T, hidden: boolean): T {
+  const held = useRef(live)
+  const [, catchUp] = useReducer((n: number) => n + 1, 0)
+  if (!hidden) held.current = live
+  useEffect(() => {
+    if (held.current === live) return
+    const t = window.setTimeout(() => {
+      held.current = live
+      startTransition(catchUp)
+    }, CATCH_UP_MS)
+    return () => window.clearTimeout(t)
+  }, [live, hidden])
+  return held.current
+}
+
 export function Board() {
   const { doc, ui, today, run, send, ctx, reading } = useVault()
   const hov = useHover()
@@ -320,6 +343,12 @@ export function Board() {
   const editing = ui.edit?.kind === 'new' && ui.edit.lane ? ui.edit.lane : null
   const tree = ui.face === 'tree'
   const where = cwd == null ? '' : (byId(doc, cwd)?.title.trim() ?? '')
+  /** All that the lanes and the done stack draw, held while the directory is over them. */
+  const live = useMemo(
+    () => ({ doc, lanes, week, weekCount, done, dim, cursor, pulled, projectOfId, folderOf, named: cwd == null, open: ui.open }),
+    [doc, lanes, week, weekCount, done, dim, cursor, pulled, projectOfId, folderOf, cwd, ui.open],
+  )
+  const at = useHeld(live, tree)
   const cards = BOARD_LANES.reduce((sum, lane) => sum + lanes[lane].reduce((n, g) => n + g.cards.length, 0), 0)
   return (
     <section className="brd" data-testid="board" aria-label="Board" data-glass={cards > GLASS_BUDGET ? 'lite' : 'full'}>
@@ -343,13 +372,13 @@ export function Board() {
             <BoardLaneView
               key={lane}
               lane={lane}
-              groups={lanes[lane]}
-              named={cwd == null}
-              cursor={cursor}
-              dim={dim}
+              groups={at.lanes[lane]}
+              named={at.named}
+              cursor={at.cursor}
+              dim={at.dim}
               today={today}
               editing={editing === lane && !tree}
-              projectOfId={projectOfId}
+              projectOfId={at.projectOfId}
               acts={acts}
             />
           ))}
@@ -360,13 +389,13 @@ export function Board() {
               </span>
               <span className="bk-lname">Done</span>
               <span className="bk-count" data-testid="count-done">
-                {weekCount}
+                {at.weekCount}
               </span>
             </div>
             <DropZone className="bk-chute" testId="chute" take={(id) => acts.drop('done', id)}>
               {/* VOICE `done-today`: said for a screen reader; the stack shows it as the Today group. */}
-              <span className="bk-sr">done today {done}</span>
-              {week.map((g) => {
+              <span className="bk-sr">done today {at.done}</span>
+              {at.week.map((g) => {
                 const day = g.ago === 0 ? 'Today' : DAYS[g.day]
                 return (
                   <div className="bk-day" key={g.ago} data-testid={`done-day-${g.ago}`}>
@@ -375,16 +404,16 @@ export function Board() {
                       <span>{g.cards.length}</span>
                     </div>
                     {g.cards.map((c, i) => (
-                      <DoneTile key={c.node.id} id={c.node.id} title={c.node.title} folder={folderOf(c.node.id)} at={c.at} day={day.toLowerCase()} z={g.cards.length - i} open={ui.open === c.node.id} dim={dim({ id: c.node.id, project: projectOfId(c.node.id) ?? -1 })} acts={acts} />
+                      <DoneTile key={c.node.id} id={c.node.id} title={c.node.title} folder={at.folderOf(c.node.id)} at={c.at} day={day.toLowerCase()} z={g.cards.length - i} open={at.open === c.node.id} dim={at.dim({ id: c.node.id, project: at.projectOfId(c.node.id) ?? -1 })} acts={acts} />
                     ))}
                   </div>
                 )
               })}
               {/* VOICE `done-none` */}
-              {week.length === 0 && <p className="bk-none">nothing yet this week</p>}
+              {at.week.length === 0 && <p className="bk-none">nothing yet this week</p>}
             </DropZone>
           </div>
-          <Wires host={lanesRef} from={cursor} to={pulled} doc={doc} />
+          <Wires host={lanesRef} from={at.cursor} to={at.pulled} doc={at.doc} />
         </div>
       </div>
       <Tucked active={active} piles={piles} cursor={cursor} dim={dim} done={done} today={today} shown={tree} acts={acts} />

@@ -42,12 +42,16 @@ type Tree = {
 }
 
 /**
- * What a row's line and branch draw from the row itself: its fields, and which
- * children it has, in order. A line that comes to draw another field must add
- * it here, or the line keeps its old look until something else moves it.
+ * Does a row draw the same line and branch, as far as the row itself goes: its
+ * fields, and which children it has, in order? A line that comes to draw
+ * another field must add it here, or the line keeps its old look until
+ * something else moves it.
  */
-const rowKey = (doc: Doc, n: Node): string =>
-  [n.title, n.status, n.parent, n.by ?? '', n.due ?? '', n.start ?? '', n.urgent ? 1 : 0, n.loose ? 1 : 0, childrenOf(doc, n.id).map((k) => k.id).join(',')].join('\u0001')
+function sameRow(a: Node, b: Node, was: Doc, doc: Doc): boolean {
+  if (a.title !== b.title || a.status !== b.status || a.parent !== b.parent || a.by !== b.by || a.due !== b.due || a.start !== b.start || a.urgent !== b.urgent || a.loose !== b.loose) return false
+  const [x, y] = [childrenOf(was, a.id), childrenOf(doc, b.id)]
+  return x.length === y.length && x.every((k, i) => k.id === y[i].id)
+}
 
 /**
  * A number per row that moves whenever anything its line or its branch draws
@@ -57,24 +61,22 @@ const rowKey = (doc: Doc, n: Node): string =>
  * folders and tasks above them, are drawn again.
  */
 function useRevs(doc: Doc): ReadonlyMap<number, number> {
-  const last = useRef<{ keys: Map<number, string>; revs: Map<number, number>; tick: number } | null>(null)
+  const last = useRef<{ doc: Doc; revs: Map<number, number>; tick: number } | null>(null)
   return useMemo(() => {
     const was = last.current
     const tick = (was?.tick ?? 0) + 1
-    const keys = new Map<number, string>()
     const dirty = new Set<number>()
     for (const n of doc.nodes) {
-      const key = rowKey(doc, n)
-      keys.set(n.id, key)
-      if (was?.keys.get(n.id) !== key) dirty.add(n.id)
+      const old = was && byId(was.doc, n.id)
+      if (!old || !sameRow(old, n, was.doc, doc)) dirty.add(n.id)
     }
     // Above a changed row, its task and folder draw it (counts, branches): they move too.
     for (const id of [...dirty]) {
       for (let up = byId(doc, id)?.parent ?? null; up != null && !dirty.has(up); up = byId(doc, up)?.parent ?? null) dirty.add(up)
     }
     const revs = new Map<number, number>()
-    for (const id of keys.keys()) revs.set(id, dirty.has(id) ? tick : (was?.revs.get(id) ?? tick))
-    last.current = { keys, revs, tick }
+    for (const n of doc.nodes) revs.set(n.id, dirty.has(n.id) ? tick : (was?.revs.get(n.id) ?? tick))
+    last.current = { doc, revs, tick }
     return revs
   }, [doc])
 }
@@ -148,12 +150,21 @@ function editUnder(t: Tree, parent: number, level: number) {
 /** The `_` ghost: at the end of every folder's branch; under a task only while the cursor is on it or inside it. */
 const ghostUnder = (t: Tree, parent: number, level: number) => !t.keep && (level === 2 || (level === 3 && t.path.has(parent)))
 
+/** How many lines a row and its branch take, so one off screen keeps its place without being laid out (directory.css `.dr-t`). */
+function tall(t: Tree, id: number, level: number): number {
+  if (t.folded.has(id)) return 1
+  let lines = editUnder(t, id, level + 1) || ghostUnder(t, id, level + 1) ? 1 : 0
+  for (const n of shownKids(t, id)) lines += tall(t, n.id, level + 1)
+  return Math.max(1, lines)
+}
+
 /** Children of `parent`, with the new line being typed and the `_` ghost at the end. */
 function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: number; level: number }) {
   const kids = shownKids(t, parent)
   const edit = editUnder(t, parent, level)
-  const items: Array<{ key: string; on: boolean; body: ReactNode }> = kids.map((n) => ({
+  const items: Array<{ key: string; on: boolean; lines?: number; body: ReactNode }> = kids.map((n) => ({
     key: String(n.id),
+    lines: level === 2 ? tall(t, n.id, level) : undefined,
     on: t.path.has(n.id),
     body: <Item t={t} run={run} node={n} level={level} />,
   }))
@@ -175,7 +186,7 @@ function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: 
   return (
     <>
       {items.map((x, i) => (
-        <div key={x.key} className={itemCls(i, items.length, on)}>
+        <div key={x.key} className={itemCls(i, items.length, on, x.lines ? ' dr-t' : '')} style={x.lines ? ({ '--n': x.lines } as CSSProperties) : undefined}>
           {x.body}
         </div>
       ))}

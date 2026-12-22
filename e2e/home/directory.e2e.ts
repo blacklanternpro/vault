@@ -541,3 +541,39 @@ test('tucked, a word is whole or ends in an ellipsis: nothing runs under the edg
   })
   expect(over).toEqual([])
 })
+
+test('a task off the screen is given exactly the height it has drawn, in both faces, so nothing jumps as it scrolls in', async ({ page }) => {
+  const doc = sample()
+  // A line in a line, twice, beside the ones there are.
+  doc.nodes.push({ id: 40, title: 'deeper', status: 'pending', parent: 12 }, { id: 41, title: 'deeper too', status: 'pending', parent: 12 }, { id: 42, title: 'deepest', status: 'pending', parent: 41 })
+  await plant(page.context(), doc)
+  await page.goto('/')
+  const heights = (visibility: 'visible' | 'hidden') =>
+    page.evaluate((v) => {
+      const tasks = [...document.querySelectorAll<HTMLElement>('.dr-t')]
+      for (const el of tasks) el.style.contentVisibility = v
+      const out = tasks.map((el) => [el.querySelector('[data-part="name"]')!.textContent, el.getBoundingClientRect().height])
+      for (const el of tasks) el.style.contentVisibility = ''
+      return out
+    }, visibility)
+  const same = async (slack = 0) => {
+    const drawn = await heights('visible')
+    expect(drawn).toHaveLength(8)
+    // A line being typed in stands a pixel taller than its row; the rest are the same to the pixel.
+    expect((await heights('hidden')).filter(([name, h], i) => name !== drawn[i][0] || Math.abs(Number(h) - Number(drawn[i][1])) > slack)).toEqual([])
+  }
+  await same()
+  await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+  await same()
+  // The cursor's task grows a `_`; a new line is typed in one; one is folded.
+  await page.evaluate(() => window.__vault!.send({ type: 'cursor', id: 24, zone: 'tree' }))
+  await expect(page.getByTestId('ghost-24')).toBeVisible()
+  await same()
+  await page.evaluate(() => window.__vault!.run('new-subtask', { id: 10 }))
+  await expect(field(page)).toBeVisible()
+  await same(1)
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toHaveCount(0)
+  await page.evaluate(() => window.__vault!.send({ type: 'fold', id: 10, folded: true }))
+  await same()
+})

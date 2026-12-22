@@ -46,6 +46,8 @@
 .bk-scroll[data-room='1'] .bk-lanes::before { right: 420px; }
 /* Speed gate: the lanes are their own layer and layout root, so the swap's moving widths and fade never lay out or repaint a card. Transform only: a layer promised for opacity would cut the cards' glass off from the picture behind it. */
 .bk-scroll, .bk-tuck { will-change: transform; }
+/* Speed gate: as wide as the open board from the first frame of the swap to the last, and while tucked: the pane's edge moves over the lanes. */
+.bk-scroll { width: calc(100vw - var(--spine) - var(--dir-tucked) - 40px); }
 .bk-lanes { contain: layout paint; } /* paint stops at its padding: 8px each side and 32px below keep tray edges, rings and a lifted card's shadow inside */
 /* The task card is open over the lanes: room for it on the right, so every card can scroll clear (Board). */
 .bk-scroll[data-room='1'] .bk-lanes { padding-right: 420px; }

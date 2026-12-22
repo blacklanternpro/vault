@@ -9,11 +9,12 @@ import { isEventKind, isLane, isStatus, MAX_EVENTS, MAX_PROMPT, type Doc, type E
 
 function clone(doc: Doc): Doc {
   const next: Doc = {
-    nodes: doc.nodes.map((n) => ({ ...n, links: n.links ? n.links.map((l) => ({ ...l })) : undefined })),
+    // Never a field put in to be deleted again: that leaves every row a slow object, read a dozen times a key.
+    nodes: doc.nodes.map((n) => (n.links ? { ...n, links: n.links.map((l) => ({ ...l })) } : { ...n })),
     notes: doc.notes.map((n) => ({ ...n })),
-    events: doc.events.map((e) => ({ ...e })),
+    // A trail line is never changed once written, so every copy holds the same ones.
+    events: doc.events.slice(),
   }
-  for (const n of next.nodes) if (n.links === undefined) delete n.links
   // Counted before anything is taken out of the copy.
   const high = highId(doc)
   if (high) next.seq = high

@@ -56,6 +56,16 @@
   pointer-events: auto;
 }
 
+/* Speed gate: the tree as a whole is above the ground (open, there is none), so its names need no layer each: a thousand of them were sorted and painted one by one. */
+.home .dr-tree .live {
+  position: static;
+  z-index: auto;
+}
+
+/* Speed gate: each face has its width from the first frame of the swap; the pane's edge moves over it, and no line is laid out again on the way. */
+.dr-tree { width: calc(var(--dir-tucked) - 37px); }
+[data-face='tree'] .dr-tree { width: calc(100vw - var(--spine) - var(--brd-tucked) - 37px); }
+
 /* ----------------------------------------------------------- the nest */
 
 .dr-nd {
@@ -114,6 +124,21 @@
   contain-intrinsic-size: auto 260px;
 }
 
+/*
+ * And so is each task and its subtasks, in a folder longer than the screen: a
+ * key on 200 rows lays out and paints the ones in view. Its height is known,
+ * 26px a line, so nothing moves when it scrolls in. It paints 6px past its
+ * box, for a ring or a mark. On a phone names wrap, so no height is known.
+ */
+@media (min-width: 900px) {
+  .dr-t {
+    content-visibility: auto;
+    overflow-clip-margin: 6px;
+    contain-intrinsic-height: calc(var(--n) * 26px);
+  }
+  [data-face='board'] .dr-t { contain-intrinsic-height: 26px; }
+}
+
 .dr-c::before {
   content: '';
   position: absolute;
@@ -166,13 +191,15 @@
   visibility: hidden;
 }
 
-/* Speed gate: folded away, the subtasks are kept but never styled or laid out (a filter letter stays cheap). */
+/* Speed gate: folded away, the subtasks are kept but never styled or laid out (a filter letter stays cheap); unfolded by the swap, only those that land near the screen are drawn. */
+@media (min-width: 900px) {
+  [data-face='tree'] .dr-t > .dr-nd > .dr-kids > .dr-fold > div { content-visibility: auto; contain-intrinsic-height: calc(var(--n) * 26px); }
+}
 [data-face='board'] .dr-fold > div { content-visibility: hidden; }
 
 /* ---------------------------------------------------------- one line */
 
 .dr-row {
-  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 0.6em;
@@ -180,6 +207,10 @@
   flex: 0 1 auto;
   border-radius: 2px;
 }
+
+/* Placed only while it has handles to place: each placed line is a layer to sort and paint. */
+.dr-row[data-hot],
+.dr-dh > .dr-row { position: relative; }
 
 .dr-name,
 .dr-box,
@@ -356,11 +387,13 @@
  * wraps, and the words after it wrap under it.
  */
 @media (max-width: 899.98px) {
+  .home .dr-tree { width: auto; }
   .dr-nd { display: block; }
   .dr-w0,
   .dr-hd > i { display: none; }
   .home .dr-hd { width: auto; }
-  .dr-row { position: static; flex-wrap: wrap; row-gap: 0; }
+  .home .dr-row { position: static; }
+  .dr-row { flex-wrap: wrap; row-gap: 0; }
   .dr-row[data-kind='sub'] { flex-wrap: nowrap; }
   .dr-after { display: flex; gap: 0 0.6em; flex-wrap: wrap; }
   /* The cursor's wash reaches left of the name alone, so the words under it keep their place. */
