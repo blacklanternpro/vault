@@ -118,7 +118,8 @@ jobs:
       - name: Install Chromium system deps (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      # Soft budget: over 50ms keypress-to-paint is a warning; only a median over 200ms fails (shared runners are noisy).
+      # The home's budgets are hard (e2e/perf/home.perf.ts): every key a median under 50 ms and a p95 under 100 ms; the swap at most 6 long frames here, 3 elsewhere.
+      # The old board's are soft (e2e/perf/board.perf.ts): only a median over 200 ms fails.
       - name: Speed harness
         run: npm run perf
       - name: Results to the job summary
