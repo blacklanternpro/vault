@@ -21,7 +21,7 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
 /** The verbs the old board knows (what src/shell has always imported). */
 export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
 /** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report'] as const
+export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const
 export type Verb = (typeof VERBS)[number]
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
@@ -405,6 +405,7 @@ export const HOME_HELP = [
   'time [MONTH]       hours by folder for a month (nov, 2026-11)',
   'review             the week: done, stuck, due, rotting',
   "report path        paste an agent's report; see the plan, then apply it",
+  'take NAME          yes to what claude asks in inbox/ · drop NAME no · take all',
   'open inbox/name    a report waiting for that task · rm inbox/name dismisses it',
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
@@ -610,6 +611,10 @@ function exec(line: string, ctx: ShellContext): Out {
       // Else they take no words. Refused, a search that starts with one (`import contacts`) stays a search.
       if (args.length) return fail(`${word} takes no words`)
       return calls({ verb: 'do', action: word === 'export' || word === 'import' ? `${word}-file` : word === 'paste' ? 'paste-tree' : word })
+    case 'take':
+    case 'drop':
+      // The home knows what waits and by which names; one that fits nothing is refused there, so `drop shadows` stays a search.
+      return calls({ verb: 'do', action: word, text: rest.trim() || undefined })
     case 'time': {
       // Nothing, or exactly one month word monthOf reads; else refused, so `time sheet design` stays a search.
       if (!args.length) return calls({ verb: 'do', action: 'timesheet' })

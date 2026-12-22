@@ -6,6 +6,7 @@ import { addNode, byId, cardOf, childrenOf, pullCard, removeNode, sanitizeDoc, t
 import { seedDoc } from '../model/seed'
 import { clipOf } from '../model/clip'
 import { addDraft, draftsOf, parseTree } from '../model/draft'
+import { writeOne } from '../model/verbs'
 import { exportText, importText, sizeLabel, snapStamp } from '../model/store'
 import { treeText } from '../model/tree'
 import type { Doc } from '../model/types'
@@ -1086,6 +1087,14 @@ describe('every batch on one copy: exactly what one row at a time gives', () => 
     expect([5, 8].map((id) => byId(done.doc!, id)!.status)).toEqual(['done', 'done'])
     expect(actionForKey(key('d'), tree([5, 6]))?.id).toBe('tick')
     expect(performBatch('set-done', tree([1, 9])).say).toEqual({ text: 'nothing changed.', code: 0 }) // folders: nothing to finish
+  })
+})
+
+describe('a report applied by hand', () => {
+  it('its left-off note is still Claude’s to bring up to date', () => {
+    const out = perform('report', ctx(seedDoc()), { id: 2, rows: [{ kind: 'leftOff', text: 'at the hero' }] })
+    expect(writeOne(out.doc!, 2, 'leftOff', 'at the foot', 1).how).toBe('done')
+    expect(writeOne(perform('left-off', ctx(out.doc!), { id: 2, text: 'my own' }).doc!, 2, 'leftOff', 'x', 1).how).toBe('waits')
   })
 })
 

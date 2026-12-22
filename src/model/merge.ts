@@ -1,4 +1,5 @@
 import { highId, sanitizeDoc } from './doc.js'
+import { isMemory, joinMemory, withoutMemory } from './memory.js'
 import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.js'
 
 /*
@@ -25,6 +26,8 @@ import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types.
  *      clash is recorded in `conflicts`. Three fields are not clashes:
  *      `touched` and `lastSeen` take the later stamp, `spent` adds both
  *      sides' session time.
+ *      What the board remembers about Claude (memory.ts) is no clash either:
+ *      both sides' marks are joined, and nobody is told.
  *   3. Delete vs edit. Deleted on one side and untouched on the other: gone.
  *      Deleted on one side and edited on the other: the edit wins and the
  *      item stays (nothing anyone typed is dropped), recorded as a clash with
@@ -252,7 +255,7 @@ export function countChanges(a: Doc, b: Doc): number {
     for (const id of new Set([...x.keys(), ...y.keys()])) if (!same(x.get(id), y.get(id))) n++
   }
   diff(new Map(a.nodes.map((x) => [x.id, x])), new Map(b.nodes.map((x) => [x.id, x])))
-  diff(new Map(a.notes.map((x) => [x.id, x])), new Map(b.notes.map((x) => [x.id, x])))
+  diff(new Map(withoutMemory(a).map((x) => [x.id, x])), new Map(withoutMemory(b).map((x) => [x.id, x])))
   return n
 }
 
@@ -274,7 +277,11 @@ function remapIds(doc: Doc, map: ReadonlyMap<number, number>): Doc {
 
 function mergeItems<K extends number | string, T extends { id: K }>(on: 'node' | 'note', b: Map<K, T>, m: Map<K, T>, t: Map<K, T>, conflicts: Conflict[]): Map<K, T> {
   const out = new Map<K, T>()
-  const clash = (id: K, field: string, kept: Side) => conflicts.push({ on, id, field, kept } as Conflict)
+  // What the board remembers for itself (memory.ts) is joined, and is no clash to tell anyone about.
+  const own = (id: K) => typeof id === 'string' && isMemory(id)
+  const clash = (id: K, field: string, kept: Side) => {
+    if (!own(id)) conflicts.push({ on, id, field, kept } as Conflict)
+  }
   const ids = new Set<K>([...b.keys(), ...m.keys(), ...t.keys()])
   for (const id of ids) {
     const bv = b.get(id)
@@ -323,7 +330,8 @@ function mergeFields<K, T extends object>(id: K, b: T, m: T, t: T, clash: (id: K
       const known = bv === undefined || typeof bv === 'number'
       v = known ? num(mv) + num(tv) - num(bv) : Math.max(num(mv), num(tv))
       if (!((v as number) > 0)) v = undefined
-    } else {
+    } else if (k === 'text' && typeof id === 'string' && isMemory(id) && typeof mv === 'string' && typeof tv === 'string') v = joinMemory(tv, mv)
+    else {
       v = mv
       clash(id, k, 'mine')
     }

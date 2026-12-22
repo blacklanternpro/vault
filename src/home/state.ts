@@ -58,7 +58,7 @@ export type Ui = {
   marks: readonly number[]
   /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
   clip: Clip | null
-  /** The line in inbox/ the keys are on (a draft's note id, or a report's key: inbox.ts): never with a cursor row; `x` drops it, `m` files a draft, `Enter` opens a report. */
+  /** The line in inbox/ the keys are on (a note's id, or a report's key: inbox.ts): never with a cursor row; `y` and `n` answer a change, `Enter` opens a report, `m` files a draft, `x` drops either. */
   draft: string | null
   /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
   filing: string | null

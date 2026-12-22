@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const root = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const config = JSON.parse(readFileSync(root('vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] }
-const FUNCTIONS = ['board', 'history', 'oauth', 'session']
+const FUNCTIONS = ['board', 'history', 'mcp', 'oauth', 'session']
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -44,7 +44,7 @@ describe('vercel.json', () => {
       expect(headersOf(path).get('content-security-policy')!.match(/default-src/g), `${path}: one policy, not two at once`).toHaveLength(1)
     }
     // form-action on /authorize would stop the way back to Claude.
-    for (const path of ['/authorize', '/token', '/register', '/api/board', '/.well-known/oauth-protected-resource/api/mcp']) expect(headersOf(path).get('content-security-policy'), path).toBeNull()
+    for (const path of ['/authorize', '/token', '/register', '/api/board', '/api/mcp', '/.well-known/oauth-protected-resource/api/mcp']) expect(headersOf(path).get('content-security-policy'), path).toBeNull()
     for (const path of ['/', '/authorize', '/api/board']) expect(headersOf(path).get('x-content-type-options'), path).toBe('nosniff')
   })
   it('runs no script but its own, and never tells a page to send `Origin: null`', () => {

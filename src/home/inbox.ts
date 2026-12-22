@@ -1,6 +1,7 @@
 import { byId, cardOf } from '../model/doc'
 import { isDraft, readDraft } from '../model/draft'
 import type { Doc, Node, Note } from '../model/types'
+import { asksOf, FIELD_WORD, proposalsOf, type Ask, type Proposal } from '../model/verbs'
 
 /*
  * What waits in inbox/, as one list of lines. A kind of line is a member of
@@ -14,7 +15,12 @@ import type { Doc, Node, Note } from '../model/types'
 export type Report = { key: string; at: number; taskId?: number; text: string }
 type Words = Omit<Report, 'key'>
 
-export type InboxLine = { kind: 'report'; id: string; report: Report; task: Node | undefined } | { kind: 'draft'; id: string; note: Note }
+/** `ask` and `proposal` wait for a yes (waiting.ts answers them): a change to what Jake wrote, a tree nobody asked for. */
+export type InboxLine =
+  | { kind: 'ask'; id: string; ask: Ask }
+  | { kind: 'proposal'; id: string; proposal: Proposal }
+  | { kind: 'report'; id: string; report: Report; task: Node | undefined }
+  | { kind: 'draft'; id: string; note: Note }
 
 const REPORT = 'report:'
 
@@ -47,17 +53,21 @@ export function taskOf(doc: Doc, r: Report): Node | undefined {
   return node && node.parent !== null ? (cardOf(doc, node.id) ?? node) : undefined
 }
 
-/** The lines of inbox/, top down: reports (a line each), then drafts (which show what they hold). */
+/** The lines of inbox/, top down: what waits for a yes, then reports (a line each), then drafts (which show what they hold). */
 export function inboxLines(doc: Doc, reports: readonly Report[]): InboxLine[] {
   return [
+    ...asksOf(doc).map((ask): InboxLine => ({ kind: 'ask', id: ask.id, ask })),
+    ...proposalsOf(doc).map((proposal): InboxLine => ({ kind: 'proposal', id: proposal.id, proposal })),
     ...reports.map((report): InboxLine => ({ kind: 'report', id: report.key, report, task: taskOf(doc, report) })),
     ...doc.notes.filter(isDraft).map((note): InboxLine => ({ kind: 'draft', id: note.id, note })),
   ]
 }
 
-/** What `inbox/NAME` on the prompt line calls it. VOICE `report-line`. */
+/** What the prompt line calls it: `inbox/NAME`, `take NAME`. VOICE `report-line`, `ask`. */
 export function lineName(line: InboxLine): string {
   if (line.kind === 'draft') return readDraft(line.note.text).name
+  if (line.kind === 'ask') return `${line.ask.title.trim() || '_'} ${FIELD_WORD[line.ask.field]}`
+  if (line.kind === 'proposal') return `${line.proposal.folder}/`
   return line.task ? line.task.title.trim() || '_' : 'no task'
 }
 

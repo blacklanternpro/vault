@@ -44,11 +44,13 @@ import { monthOf } from '../model/timesheet'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
 import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
+import { leftOffByClaude } from '../model/verbs'
 import { dueDate } from '../shell/time'
 import type { BridgeStatus } from '../shell/useBridge'
 import { inboxLines, nextLine, taskOf, type Report } from './inbox'
 import { keyName, matches, type KeyLike } from './keys'
 import type { Edit, Say, Ui, UiEvent } from './state'
+import { answer, onWaiting } from './waiting'
 
 /*
  * The one action registry. Every key press, right-click menu item and drag in
@@ -997,7 +999,9 @@ function report(ctx: Ctx, t: Target): Outcome {
   if (t.report !== undefined && !waiting) return { ...refuse(REPORT_GONE), ui: [{ type: 'sheet', sheet: null }] }
   const applied = applyPlan(ctx.doc, card.id, t.rows, ctx.now)
   if (applied.doc === ctx.doc) return refuse(applied.summary || 'report: nothing to apply')
-  return { doc: mine(applied.doc, card.id, ctx.now), say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
+  // The left-off note is the agent's words: the next session may replace it (src/model/verbs.ts).
+  const doc = mine(applied.doc, card.id, ctx.now)
+  return { doc: t.rows.some((r) => r.kind === 'leftOff') ? leftOffByClaude(doc, card.id) : doc, say: ok(applied.summary), ui: [{ type: 'open', id: card.id }], ...(waiting && { answered: waiting }) }
 }
 
 /* ------------------------------------------------------------ yank, put */
@@ -1451,7 +1455,7 @@ const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id
 const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 /** The keys are on a draft that is still there. */
-const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft)
+const onDraft: When = (ctx) => draftNote(ctx, {}) !== undefined
 /** The keys are on a report that is still waiting. */
 const onReport: When = (ctx) => ctx.ui.draft != null && waitingReport(ctx, ctx.ui.draft) !== undefined
 const toLane =
@@ -1576,6 +1580,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
   { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
   { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  { id: 'take', keys: ['y'], focus: 'inbox', label: 'yes', when: onWaiting, run: answer(true) },
+  { id: 'drop', keys: ['n'], focus: 'inbox', label: 'no', when: onWaiting, run: answer(false) },
   { id: 'open-report', keys: ['Enter'], focus: 'inbox', label: 'open', when: onReport, run: openReport },
   { id: 'dismiss-report', keys: ['x'], focus: 'inbox', label: 'dismiss', when: onReport, run: dismissReport },
   {
@@ -1598,15 +1604,11 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids up to P3 the home has not built: filing a captured line, taking and dropping a proposal (all P3, the Wire). */
-export const LATER: readonly string[] = [
-  'file-line',
-  'take',
-  'drop',
-]
+/** Table ids up to P3 the home has not built: filing a captured line (P3, the Wire). */
+export const LATER: readonly string[] = ['file-line']
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'open-report', 'dismiss-report'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

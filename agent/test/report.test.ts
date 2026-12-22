@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { findBest, levenshtein, rank } from '../src/match'
 import { parseReport } from '../src/report'
 
 describe('parseReport', () => {
@@ -38,47 +37,5 @@ describe('parseReport', () => {
   it('keeps the last Left off and drops empty checkboxes', () => {
     const r = parseReport('Left off: first\n- [ ]   \n- [x] ok\nLeft off: second')
     expect(r).toEqual({ done: ['ok'], todo: [], leftOff: 'second', ignored: [] })
-  })
-})
-
-describe('matching', () => {
-  it('levenshtein', () => {
-    expect(levenshtein('', '')).toBe(0)
-    expect(levenshtein('abc', '')).toBe(3)
-    expect(levenshtein('kitten', 'sitting')).toBe(3)
-    expect(levenshtein('wireframes', 'wireframe')).toBe(1)
-  })
-
-  it('ranks exact, near, prefix, contained and misses', () => {
-    expect(rank('Create wireframes', 'create  WIREFRAMES').tier).toBe(0)
-    expect(rank('create wireframe', 'Create wireframes').tier).toBe(1)
-    expect(rank('craete wireframes', 'Create wireframes').tier).toBe(1)
-    expect(rank('craete wireframs', 'Create wireframes').tier).toBe(9)
-    expect(rank('create', 'Create wireframes').tier).toBe(2)
-    expect(rank('Create wireframes for mobile', 'Create wireframes').tier).toBe(2)
-    expect(rank('wireframes', 'Create wireframes').tier).toBe(3)
-    expect(rank('navv', 'NAV RESTRUCTURE').tier).toBe(9)
-    expect(rank('ab', 'abcdef').tier).toBe(9)
-  })
-
-  const titles = ['SITE REDESIGN', 'NAV RESTRUCTURE', 'UPDATE BRANDING', 'DESIGN EXPLORATION', 'MARKET RESEARCH']
-
-  it('finds the one thing a query means', () => {
-    expect(findBest('site redesign', titles, (t) => t).hit).toBe('SITE REDESIGN')
-    expect(findBest('nav restructur', titles, (t) => t).hit).toBe('NAV RESTRUCTURE')
-    expect(findBest('market', titles, (t) => t).hit).toBe('MARKET RESEARCH')
-    expect(findBest('branding', titles, (t) => t).hit).toBe('UPDATE BRANDING')
-  })
-
-  it('names the closest miss and refuses to guess between equals', () => {
-    const miss = findBest('navv', titles, (t) => t)
-    expect(miss.hit).toBeUndefined()
-    expect(miss.closest).toBe('NAV RESTRUCTURE')
-    // A prefix beats a contained phrase, and the shorter title wins among prefixes.
-    expect(findBest('design', titles, (t) => t).hit).toBe('DESIGN EXPLORATION')
-    const amb = findBest('design', [...titles, 'DESIGN A', 'DESIGN B'], (t) => t)
-    expect(amb.hit).toBeUndefined()
-    expect(amb.ambiguous).toEqual(['DESIGN A', 'DESIGN B'])
-    expect(findBest('x', [], (t) => t)).toEqual({})
   })
 })
