@@ -421,6 +421,19 @@ function Name({ node, back, onSave }: { node: Node; back: () => void; onSave: (t
   )
 }
 
+/** Calls `flush` as the page goes. A reload or a tab close fires no blur: what was typed is saved then, before the session's last-seen stamp (capture runs first). Returns the way to stop. */
+function leaving(flush: () => void): () => void {
+  const onHide = () => {
+    if (document.visibilityState === 'hidden') flush()
+  }
+  window.addEventListener('pagehide', flush, true)
+  document.addEventListener('visibilitychange', onHide, true)
+  return () => {
+    window.removeEventListener('pagehide', flush, true)
+    document.removeEventListener('visibilitychange', onHide, true)
+  }
+}
+
 type LineProps = {
   id: string
   testId: string
@@ -444,8 +457,21 @@ function Line(p: LineProps) {
   const [err, setErr] = useState<string | null>(null)
   /** Set by Enter (saved) and Esc (dropped), so the blur that follows saves nothing. */
   const skip = useRef(false)
+  /** What the page saved as it went out of sight, so the blur that may follow does not save it again. */
+  const flushed = useRef<string | null>(null)
+  const pending = useRef({ draft, value: p.value, save: p.save })
+  pending.current = { draft, value: p.value, save: p.save }
+  useEffect(() => leaving(() => {
+    const { draft, value, save } = pending.current
+    if (draft != null && draft !== value && draft !== flushed.current && save(draft) == null) flushed.current = draft
+  }), [])
   const commit = (): boolean => {
     if (draft == null) return true
+    if (draft === flushed.current) {
+      setDraft(null)
+      p.after?.()
+      return true
+    }
     const refused = p.save(draft)
     setErr(refused)
     if (refused) return false
@@ -482,7 +508,10 @@ function Line(p: LineProps) {
         spellCheck={!p.mono}
         placeholder="_"
         value={draft ?? p.value}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          flushed.current = null
+          setDraft(e.target.value)
+        }}
         onBlur={() => {
           const skipped = skip.current
           skip.current = false
@@ -529,15 +558,9 @@ function Long(p: LongProps) {
       pending.current.text = null
       if (text != null && text !== was) save(text)
     }
-    // A reload or a tab close fires no blur: what was typed is saved as the page goes, before the session's last-seen stamp (capture runs first).
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') flush()
-    }
-    window.addEventListener('pagehide', flush, true)
-    document.addEventListener('visibilitychange', onHide, true)
+    const stop = leaving(flush)
     return () => {
-      window.removeEventListener('pagehide', flush, true)
-      document.removeEventListener('visibilitychange', onHide, true)
+      stop()
       flush()
     }
   }, [])

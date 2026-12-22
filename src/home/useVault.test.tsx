@@ -125,6 +125,26 @@ describe('two tabs writing at the same moment', () => {
   })
 })
 
+describe('the page closed with words still being typed', () => {
+  it.each(['body', 'next', 'leftoff'])('%s is saved, once', async (name) => {
+    await open()
+    await act(async () => vault.send({ type: 'open', id: 2 }))
+    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="drawer-${name}"]`)!
+    await act(async () => {
+      field.focus()
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, 'typed words')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    const { body, next, leftOff } = byId(onDisk(), 2)!
+    expect([body, next, leftOff].filter(Boolean)).toEqual(['typed words'])
+    // The page stayed after all: leaving the field is not another edit.
+    const saved = vault.doc
+    await act(async () => field.blur())
+    expect(vault.doc).toBe(saved)
+  })
+})
+
 describe('the helper', () => {
   /** A helper holding `doc` at `rev`, agreed on `agreed` at rev 1 with this browser. */
   function helper(doc: Doc, agreed: Doc) {
