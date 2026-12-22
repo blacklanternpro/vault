@@ -165,11 +165,13 @@ function parse(text: string): Omit<Loaded, 'etag' | 'text'> {
 
 async function load(s: FileStore): Promise<Loaded> {
   const file = await s.read(BOARD_PATH)
+  // A history with no board beside it means the board was lost. An empty answer would have a browser merge its own rows away.
+  if (!file && (await s.list(HISTORY_PREFIX)).length) throw new BoardFileError('the stored board is missing')
   if (!file) return { rev: 0, savedAt: 0, doc: sanitizeDoc({ nodes: [], notes: [], events: [] }), etag: null, text: '', writer: '', mark: '' }
   return { ...parse(file.text), etag: file.etag, text: file.text }
 }
 
-/** The stored board. With none stored yet: rev 0, an empty doc and a null etag. */
+/** The stored board. With none stored yet: rev 0, an empty doc and a null etag. A caller that already knew a rev must not merge with a lower one. */
 export async function readBoard(s: FileStore): Promise<Board & { etag: string | null }> {
   const { rev, savedAt, doc, etag } = await load(s)
   return { rev, savedAt, doc, etag }
@@ -200,8 +202,6 @@ export async function updateBoard<T>(s: FileStore, change: (doc: Doc) => { doc: 
     const cur = await load(s)
     // The refused write had landed after all: only its answer was lost.
     if (last && cur.mark === mark) return last
-    // A board that has a history but no file was lost. Starting a new one here would look like everything was deleted.
-    if (cur.etag === null && (await s.list(HISTORY_PREFIX)).length) throw new BoardFileError('the stored board is missing')
     const { doc, result } = change(cur.doc)
     if (doc === cur.doc) return { result, rev: cur.rev }
     last = { result, rev: cur.rev + 1 }
@@ -221,8 +221,8 @@ export async function putBoard(s: FileStore, doc: Doc, baseRev: number, now: num
   for (let i = 0; i < TRIES; i++) {
     const cur = await load(s)
     if (i > 0 && cur.mark === mark) return { ok: true, rev: cur.rev }
-    // Handing back an empty board here would have the browser merge its own rows away.
-    if (cur.etag === null && baseRev > 0) throw new BoardFileError('the stored board is missing')
+    // Revs only go up, so this is not the board the browser knew: it was lost, or lost and started again. Merging with it would delete rows.
+    if (cur.rev < baseRev) throw new BoardFileError('the stored board is older than the copy it was sent')
     if (cur.rev !== baseRev) return { ok: false, board: { rev: cur.rev, savedAt: cur.savedAt, doc: cur.doc } }
     try {
       return { ok: true, rev: await save(s, cur, doc, 'jake', mark, now) }

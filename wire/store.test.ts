@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { addNode, sanitizeDoc } from '../src/model/doc'
+import { merge } from '../src/model/merge'
 import type { Doc } from '../src/model/types'
 import { BlobFileStore, BOARD_PATH, BoardFileError, BoardTooBigError, ConflictError, HISTORY_PREFIX, listHistory, MemoryStore, pastToDrop, putBoard, readBoard, updateBoard, type FileStore } from './store'
 
@@ -252,7 +253,6 @@ describe('updateBoard', () => {
     await updateBoard(s, add('b'), T0 + HOUR)
     await s.remove(BOARD_PATH)
     await expect(updateBoard(s, add('c'), T0 + HOUR)).rejects.toThrow(BoardFileError)
-    expect((await readBoard(s)).etag).toBeNull()
   })
   it('refuses a board over 4 MB, before it touches anything', async () => {
     const s = new MemoryStore()
@@ -303,6 +303,48 @@ describe('putBoard', () => {
       throw new ConflictError('refused on the retry')
     }
     expect(await putBoard(s, doc('b'), 1, T0 + 1)).toEqual({ ok: true, rev: 2 })
+  })
+})
+
+/*
+ * A browser merges what it reads here with its own copy, so an empty board in
+ * place of a lost one reads as "everything was deleted".
+ */
+describe('a board that was lost', () => {
+  const lose = async () => {
+    const s = new MemoryStore()
+    await putBoard(s, doc('real'), 0, T0)
+    await putBoard(s, doc('real', 'more'), 1, T0 + HOUR)
+    await s.remove(BOARD_PATH)
+    return s
+  }
+  it('is what an empty answer would look like to a browser', () => {
+    const base = doc('real', 'more')
+    expect(titles(merge(base, base, EMPTY).doc)).toEqual([])
+  })
+  it('is never read as an empty one', async () => {
+    await expect(readBoard(await lose())).rejects.toThrow(BoardFileError)
+  })
+  it('is not started again by a browser that never saw it', async () => {
+    const s = await lose()
+    await expect(putBoard(s, doc('demo'), 0, T0 + HOUR)).rejects.toThrow(BoardFileError)
+    expect(s.files.has(BOARD_PATH)).toBe(false)
+  })
+  it('and started again with no history is not handed to a browser that knew the first', async () => {
+    const s = new MemoryStore()
+    await putBoard(s, doc('real'), 0, T0)
+    await putBoard(s, doc('real', 'more'), 1, T0)
+    await s.remove(BOARD_PATH)
+    await updateBoard(s, add('new'), T0)
+    await expect(putBoard(s, doc('real', 'more'), 2, T0)).rejects.toThrow(BoardFileError)
+    expect(titles((await readBoard(s)).doc)).toEqual(['new'])
+  })
+  it('is told apart from a store that cannot be asked', async () => {
+    const s = await lose()
+    s.before = (op) => {
+      if (op === 'list') throw new Error('blob is down')
+    }
+    await expect(readBoard(s)).rejects.toThrow('blob is down')
   })
 })
 
