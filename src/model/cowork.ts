@@ -57,3 +57,28 @@ export function coworkText(doc: Doc, id: number, now = Date.now()): string {
 export function coworkLink(text: string): string {
   return `claude://cowork/new?q=${encodeURIComponent(text)}`
 }
+
+/** The longest link Windows is sure to hand over whole: older Chromium drops one past 2,048 characters without a word, and Windows may cut one past 2,083. */
+export const LINK_MAX = 2000
+
+const LONG = 'The full brief is on my clipboard. Ask me to paste it before you start.'
+
+export type Handoff = {
+  /** For the clipboard: always the full text. */
+  text: string
+  /** Prefills a new Cowork chat: the full text when it fits a link, else the task in a few lines and a word to paste the rest. */
+  link: string
+  /** The receipt. */
+  say: string
+}
+
+/** Everything "open in cowork" does, for the button, the key and the command alike. */
+export function coworkHandoff(doc: Doc, id: number, now = Date.now()): Handoff {
+  const text = coworkText(doc, id, now)
+  const whole = coworkLink(text)
+  if (whole.length <= LINK_MAX) return { text, link: whole, say: 'copied. opening cowork. you press send.' }
+  const tail = `\n\n${LONG}\n\n${GRILL}`
+  let brief = thinBrief(doc, id)
+  while (brief && coworkLink(brief + tail).length > LINK_MAX) brief = cut(brief, Math.floor(brief.length * 0.9))
+  return { text, link: coworkLink(brief + tail), say: 'copied. long card: paste it in cowork, then send.' }
+}

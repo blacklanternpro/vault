@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COWORK_MAX, GRILL, coworkLink, coworkText, thinBrief } from './cowork'
+import { COWORK_MAX, GRILL, LINK_MAX, coworkHandoff, coworkLink, coworkText, thinBrief } from './cowork'
 import { logEvent, sanitizeDoc, updateNode } from './doc'
 import type { Doc } from './types'
 
@@ -92,6 +92,26 @@ describe('coworkText', () => {
 describe('coworkLink', () => {
   it('prefills the new-chat link', () => {
     expect(coworkLink('a b&c')).toBe('claude://cowork/new?q=a%20b%26c')
+  })
+})
+
+describe('coworkHandoff', () => {
+  it('a short card goes whole in the link', () => {
+    const h = coworkHandoff(bare(), 2, 0)
+    expect(h).toEqual({ text: coworkText(bare(), 2, 0), link: coworkLink(h.text), say: 'copied. opening cowork. you press send.' })
+  })
+  it('a long card: the clipboard has it all, the link stays short enough for Windows and says to paste', () => {
+    for (const body of ['word '.repeat(600), '🔥'.repeat(3000)]) {
+      const doc = updateNode(full('é'.repeat(3000)), 2, { body })
+      const h = coworkHandoff(doc, 2, 0)
+      expect(h.text).toBe(coworkText(doc, 2, 0))
+      expect(h.link.length).toBeLessThanOrEqual(LINK_MAX)
+      const said = decodeURIComponent(h.link.split('?q=')[1])
+      expect(said).toMatch(/^Task: harbour\/NETWORK MAP/)
+      expect(said).toContain('The full brief is on my clipboard.')
+      expect(said.endsWith(GRILL)).toBe(true)
+      expect(h.say).toBe('copied. long card: paste it in cowork, then send.')
+    }
   })
 })
 

@@ -257,6 +257,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | tree-copied | `copied the tree · 42 lines` · `copied the tree · 1 line` | `export --tree [PATH]` / `E` / right-click a folder or task → copy as tree | prompt line | — |
 | brief-copied | `brief copied · 24 lines` | `B` / copy as brief / `brief PATH` | prompt line | `Brief copied (24 lines)` |
 | cowork | `copied. opening cowork. you press send.` | `C` / open in cowork / `cowork PATH` | prompt line | — |
+| cowork-long | `copied. long card: paste it in cowork, then send.` | the same, when the brief is too long for a link | prompt line | — |
 | prompt-copied | `prompt copied.` | `Y` / drawer PROMPT → copy / `prompt PATH` | prompt line | — |
 | no-prompt | `no prompt yet.` | copying a prompt that was never saved | prompt line | — |
 | brief-written | `wrote site-redesign-brief.md` | brief download | prompt line | `Downloaded …` |

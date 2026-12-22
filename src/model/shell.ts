@@ -1,5 +1,5 @@
 import { briefOf } from './brief'
-import { coworkLink, coworkText } from './cowork'
+import { coworkHandoff } from './cowork'
 import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc'
 import { draftsOf } from './draft'
 import { monthOf } from './timesheet'
@@ -555,8 +555,8 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = row(rest, 'cowork')
       if (!hit.ok) return fail(hit.error)
       if (!isCard(doc, hit.node)) return fail(`${name(hit.node)} is a line inside a task; cowork takes a task`)
-      const text = coworkText(doc, hit.node.id, ctx.now?.getTime())
-      return { ok: true, text: 'copied. opening cowork. you press send.', effect: { kind: 'copy', text, open: coworkLink(text) } }
+      const { text, link, say } = coworkHandoff(doc, hit.node.id, ctx.now?.getTime())
+      return { ok: true, text: say, effect: { kind: 'copy', text, open: link } }
     }
     case 'prompt': {
       // The whole line as a path wins: `prompt NAV RESTRUCTURE` copies, it never saves "RESTRUCTURE".

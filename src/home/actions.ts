@@ -3,7 +3,7 @@ import { addressRefused } from '../model/bridge'
 import { briefOf, formatDuration } from '../model/brief'
 import { parseCapture } from '../model/capture'
 import { clipOf } from '../model/clip'
-import { coworkLink, coworkText } from '../model/cowork'
+import { coworkHandoff } from '../model/cowork'
 import { NOT_A_DATE, parseDate } from '../model/dates'
 import {
   addNode,
@@ -933,8 +933,8 @@ function cowork(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   const card = node && cardOf(ctx.doc, node.id)
   if (!card) return NOTHING
-  const text = coworkText(ctx.doc, card.id, ctx.now)
-  return { copy: text, open: coworkLink(text), say: ok('copied. opening cowork. you press send.') }
+  const { text, link, say } = coworkHandoff(ctx.doc, card.id, ctx.now)
+  return { copy: text, open: link, say: ok(say) }
 }
 
 function copyPrompt(ctx: Ctx, t: Target): Outcome {
