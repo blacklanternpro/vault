@@ -336,14 +336,15 @@ export function useOnline(options: Options): Online {
           if (stopped) return
           if (outcome === 'online') settle('on')
           else failed()
+          if (adopted) opt.current.settled()
+          adopted = false
           if (pending) {
             const { text, look, on } = pending
             pending = null
             const act = look ? { label: 'look', run: () => opt.current.look('snapshots') } : undefined
             noticeOn.current = act && mine() === on ? on : null
             opt.current.notify(text, noticeOn.current ? act : undefined, noticeOn.current !== null)
-          } else if (adopted) opt.current.settled()
-          adopted = false
+          }
         }),
       )
     contactRef.current = contact

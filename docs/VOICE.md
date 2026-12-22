@@ -180,6 +180,10 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where |
 | --- | --- | --- | --- |
+| since-claude | `claude: 6 added, 3 changed, 2 ticked, 1 waiting` (only the ones there are) and `look` | something Claude did reached this browser: on opening, on coming back to the tab, or while you watch. Once: not looked at, it is not said again | prompt line |
+| since-sheet | `While you were out` · a folder `harbour/ 3` · `+ PRESS KIT · 4 subtasks` · `+ NETWORK MAP · legend` · `~ NETWORK MAP · next call petra` · `~ SALES DECK · active` · `~ SALES DECK · note: they want it blue` · `x NETWORK MAP · motion pass` · `? NETWORK MAP · due 24 dec → 30 jan` · `? ALT TEXT · 2 rows` · the time `23:12` (`21 dec 23:12` when it was another day) · `take back` · `take it` `leave it` · `take back all 9` | what Claude did, by folder, oldest first. The signs are blue, being Claude's; a screen reader hears `added`, `changed`, `ticked`, `waits for your yes` | the sheet |
+| take-back | `took back: NETWORK MAP · due 30 jan · undo` · `took back 8 · undo` · `took back 7 · left 1: you have worked on it since · undo` · `… left 3: each says why when you take it back alone` | `u`, `U`, `takeback` | prompt line |
+| take-back-no | `not taken back: you have worked on it since` · `… claude did more to it since. take that back first` · `… it says something else now` · `… what it said before is only in snapshots` · `… it is not there any more` · `… it waits for your yes: y or n` · `nothing to take back.` · `nothing of claude’s by that name.` · `which one? …` · `takeback NAME — or takeback all` | it cannot be done cleanly, so nothing changed | prompt line |
 | claude-marker | `←`, named `Claude wrote this` (the same words on hover) | a row Claude wrote and Jake hasn't touched | row end; after the folder on a card (`card-by`); after the name and each subtask in the task card |
 | push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
 | receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` · `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes` · `→ harbour/ · OLD SITE (done) · reopening waits for your yes` · `→ harbour/ · PRESS KIT +2 more · 1 new task · 3 changes wait for your yes` · `→ harbour/ · NETWORK MAP · due already turned down` · `→ harbour/ · PRESS KIT · nothing new` | what "vault it" answers in the chat: what changed, then what waits, then what Jake said no to before (`src/model/verbs.ts`). More than two tasks: the first and how many more. A finished task says so in brackets | Claude's reply |
@@ -324,7 +328,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | time-cols | `folder` · `this month` · `hours` · `all time` · `total` | the timesheet's column heads and its foot row; a folder with none in the month reads `—`, an empty month `_` | sheet table | `Project` · `This month` · `Hours` · `All time` · `Total` |
 | not-a-month | `not a month. try nov, 2026-11` | `time` with a word that is no month (`time 13`) | prompt line | — |
 | review-dust | `dust` (name `Dust NAV RESTRUCTURE`) | a stuck or rotting line in the review sheet: puts the task in `.dusted/` | sheet row, quiet | `→ DUSTED` |
-| since | `since 14 Nov: 4 moved, 2 done · show` | first open after a gap | prompt line | `Since last time (3 days): …` |
+| since | `since 14 Nov: 4 moved, 2 done · show` (not built: *while you were out*, `since-claude`, tells of Claude's work, and Jake knows his own) | first open after a gap | prompt line | `Since last time (3 days): …` |
 | grey | `untouched 15d` | two weeks (tooltip only) | row hover, review, stuck lines | `Untouched for 15 days` |
 | bury | `left to rot since 2 Oct. bury it? y n` | eight weeks, in the review (Phase 4) | review sheet | — |
 | tonight-empty | `_` | an empty Tonight slot | `tonight/` | `_ t on a card, or drop one here` |
@@ -378,7 +382,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
-| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Online board` · `Set up Claude` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `While you were out` · `Online board` · `Set up Claude` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
 | the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
 | the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `online`, `claude`, `wire`, `time`, `review`), each once its action is in | same |

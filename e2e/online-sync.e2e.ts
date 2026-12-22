@@ -342,6 +342,9 @@ test('a board too big, a newer format and a server that fails each have their ow
 test('two tabs of one browser: one pull does for both, a change goes once, and a hidden tab does not pull', async ({ context, page: _ }) => {
   // Once for the browser, not once a tab as `plant` does.
   await context.addInitScript((body) => localStorage.getItem('vault:doc') ?? localStorage.setItem('vault:doc', body), JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc: sample() }))
+  // Before the pages load, so the app's own timers are the ones that are moved on.
+  // One clock for both: it is the context's.
+  await context.clock.install()
   const one = await visit(context)
   await join(one, 'put this board online')
   const two = await context.newPage()
@@ -349,24 +352,23 @@ test('two tabs of one browser: one pull does for both, a change goes once, and a
   context.on('request', (r) => new URL(r.url()).pathname === '/api/board' && calls.push(r.method()))
   await two.goto(online.url)
   await expect.poll(() => calls.length).toBe(1)
-  await two.clock.install()
-  await one.clock.install()
   calls.length = 0
   await exec(one, 'touch harbour/ONCE')
-  await one.clock.runFor(2500)
+  await context.clock.runFor(2500)
   await expect.poll(async () => (await onlineTitles()).filter((t) => t === 'ONCE').length).toBe(1)
   const rev = (await online.board()).rev
-  await two.clock.runFor(3000)
+  await context.clock.runFor(3000)
   await two.waitForTimeout(500)
   expect((await online.board()).rev).toBe(rev)
   expect(calls.filter((m) => m === 'PUT')).toHaveLength(1)
   await expect.poll(async () => titles(await boardOf(two))).toContain('ONCE')
 
-  // A minute in view: a pull about every 30 s between the two, not each.
+  // Two minutes in view: a pull every 30 s between the two, not each.
   calls.length = 0
-  for (let i = 0; i < 6; i++) for (const p of [one, two]) await p.clock.runFor(10_000)
+  for (let i = 0; i < 12; i++) await context.clock.runFor(10_000)
   await one.waitForTimeout(300)
-  expect(calls.length).toBeLessThanOrEqual(3)
+  expect(calls.length).toBeGreaterThanOrEqual(3)
+  expect(calls.length).toBeLessThanOrEqual(5)
 
   for (const p of [one, two])
     await p.evaluate(() => {
@@ -375,7 +377,7 @@ test('two tabs of one browser: one pull does for both, a change goes once, and a
     })
   await one.waitForTimeout(300)
   calls.length = 0
-  for (const p of [one, two]) await p.clock.runFor(120_000)
+  await context.clock.runFor(120_000)
   await one.waitForTimeout(300)
   expect(calls).toEqual([])
 })

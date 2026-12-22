@@ -42,6 +42,7 @@ import { bookSession, type Session } from '../model/session'
 import { NOT_A_MONTH, findLink, pathOf, withoutLink } from '../model/shell'
 import { monthOf } from '../model/timesheet'
 import { exportFileName, exportText, importText, sizeLabel, snapStamp, type Backup } from '../model/store'
+import type { Change } from '../model/since'
 import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { leftOffByClaude } from '../model/verbs'
@@ -49,6 +50,7 @@ import { dueDate } from '../session/time'
 import type { BridgeStatus } from '../session/useBridge'
 import { inboxLines, nextLine, taskOf, type Report } from './inbox'
 import { keyName, matches, type KeyLike } from './keys'
+import { takeLotBack, takeOneBack } from './sinceWords'
 import type { Edit, Say, Ui, UiEvent } from './state'
 import { answer, onWaiting } from './waiting'
 
@@ -96,6 +98,8 @@ export type Ctx = {
   clock?: Session | null
   /** The reports waiting in inbox/, oldest first, as they are now; read only when an action asks. */
   reports?: () => readonly Report[]
+  /** What Claude did, as `since` lists it; read only when an action asks. */
+  since?: () => readonly Change[]
 }
 
 /** The bridge as the wire sheet tells it. `token` says only whether one is saved: the token itself is never shown. */
@@ -136,8 +140,8 @@ export type ActionDef = {
   id: string
   /** As ACTIONS.md writes them. */
   keys: readonly string[]
-  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a line in inbox/. */
-  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox'
+  /** `notice`: only while an offer stands on the prompt line, and nothing else holds the keys. `inbox`: while the keys are on a line in inbox/. `sheet`: a line of the open sheet has the keys, and the sheet hands them on itself. */
+  focus: 'tree' | 'board' | 'field' | 'drawer' | 'any' | 'all' | 'notice' | 'inbox' | 'sheet'
   /** The verb column, for the menu. */
   label: string
   /** Does it apply to this row? `key` is the key pressed, when a key is what asks. */
@@ -1598,6 +1602,10 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
+  { id: 'since', keys: ['O'], focus: 'any', label: 'while you were out', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'since' } }] }) },
+  // `u` and `U` reach these only from a line of that sheet (SinceSheet), where `u` is not undo.
+  { id: 'take-back', keys: ['u'], focus: 'sheet', label: 'take back', when: () => false, run: takeOneBack },
+  { id: 'take-back-all', keys: ['U'], focus: 'sheet', label: 'take back all', when: () => false, run: takeLotBack },
   { id: 'online', keys: ['A'], focus: 'any', label: 'online', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'online' } }] }) },
   { id: 'claude', keys: ['V'], focus: 'any', label: 'set up claude', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'claude' } }] }) },
   { id: 'wire', keys: ['w'], focus: 'any', label: 'wire', when: always, run: wire },
@@ -1610,7 +1618,7 @@ export const ACTIONS: readonly ActionDef[] = [
 export const LATER: readonly string[] = ['file-line']
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'online', 'claude', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'since', 'online', 'claude', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

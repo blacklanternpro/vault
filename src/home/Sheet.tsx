@@ -11,6 +11,7 @@ import { ACTIONS, fileBytes, tokenLine, wireLine } from './actions'
 import { typed } from './keys'
 import { ClaudeView, OnlineView } from './OnlineSheet'
 import { onlineValue } from './onlineWords'
+import { SinceView } from './SinceSheet'
 import type { SheetView } from './state'
 import { useVault, type Vault } from './useVault'
 import './sheet.css'
@@ -43,6 +44,7 @@ export const SHEET_NAME: Record<Kind, string> = {
   report: 'Report',
   online: 'Online board',
   claude: 'Set up Claude',
+  since: 'While you were out',
 }
 
 /** The settings list, in this order. */
@@ -428,6 +430,7 @@ export const VIEWS: Partial<Record<Kind, (p: { view: SheetView }) => ReactNode>>
   report: ReportView,
   online: OnlineView,
   claude: ClaudeView,
+  since: SinceView,
 }
 
 /** The sheet while one is open; it gives focus back to whatever had it when it closes. */

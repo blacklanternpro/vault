@@ -112,7 +112,7 @@ describe('done today', () => {
       notes: [],
       events: [
         { at: yesterday, kind: 'moved', node: 2, text: '→ DONE' },
-        { at: yesterday + 1, kind: 'moved', node: 2, text: 'moved to ACTIVE' },
+        { at: yesterday + 1, kind: 'moved', node: 2, text: 'moved to ACTIVE (was DONE)' },
         { at: morning, kind: 'moved', node: 2, text: 'moved to DONE' },
         { at: yesterday, kind: 'moved', node: 3, text: 'moved to DONE' },
         { at: now, kind: 'renamed', node: 3, text: 'renamed from “x”' },

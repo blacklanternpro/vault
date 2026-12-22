@@ -22,6 +22,7 @@ import { setMarks } from './marks'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
 import { useReports } from './useReports'
+import { useSince, type Since } from './useSince'
 
 /*
  * The home's session: the doc (with its undo history, its save and the other
@@ -60,9 +61,14 @@ export type Vault = {
   wire: WireState
   /** The online board, as its sheets tell it. */
   online: Online
+  /** What Claude did while Jake was out. */
+  since: Since
   /** What waits in inbox/, top down: the reports agents left, then the drafts. */
   inbox: readonly InboxLine[]
 }
+
+/** That a wire is up is no reason to take down what Claude did, which came over it. */
+const ALL_WELL = /^(bridge on|online again)/
 
 /** What an online board that takes the place of this one is compared with: nothing here is a row of it. */
 const NO_BOARD = sanitizeDoc({ nodes: [], notes: [], events: [] })
@@ -341,7 +347,8 @@ export function useVaultSession(): Vault {
       }
       sayAtOffer.current = uiRef.current.say
       send({ type: 'offer', say: { text, code: 0, act: { label: action.label, run } } })
-    } else send({ type: 'say', say: { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) } })
+    } else if (uiRef.current.say?.act?.label === 'look' && ALL_WELL.test(text)) return
+    else send({ type: 'say', say: { text, code: 0, ...(action && { act: { label: action.label, run: action.run } }) } })
   }
   // The board moved on: the offer goes; its words stand as an ordinary say, unless something newer was said since.
   const retractOf = () => {
@@ -350,9 +357,15 @@ export function useVaultSession(): Vault {
     send({ type: 'offer', say: null })
     if (uiRef.current.say === sayAtOffer.current) send({ type: 'say', say: { text: offer.text, code: offer.code } })
   }
+  const since = useSince(history.ref, (text) => {
+    // A notice from loading, or the held save's, is not pushed aside: `since` still lists it.
+    if (uiRef.current.say?.code === 1) return
+    send({ type: 'say', say: { text, code: 0, act: { label: 'look', run: () => send({ type: 'sheet', sheet: { kind: 'since' } }) } } })
+  })
   /** A copy from outside is one undo step; over the never-saved sample (or a board not taken) it simply replaces it. */
   const receive = (d: Doc, how: AdoptHow) => {
     lastSaved.current = ''
+    if (how.undoable) since.arrived(history.ref.current, d)
     const back = how.undoable ? history.receive(d, how.remapped) : undefined
     if (!back) history.adopt(d)
     followIds(how.remapped)
@@ -377,7 +390,7 @@ export function useVaultSession(): Vault {
     notify: notifyOf,
     retract: retractOf,
     look: (what) => send({ type: 'sheet', sheet: { kind: what } }),
-    settled: () => {},
+    settled: since.tell,
     turn,
   })
   const bridge = useBridge({
@@ -386,6 +399,7 @@ export function useVaultSession(): Vault {
     saved: () => !holdSave && write(history.ref.current),
     adopt: receive,
     keepIds: () => (online.on && online.known() ? 'mine' : 'theirs'),
+    settled: since.tell,
     turn,
     // Yours is back: the offer is answered.
     restore: (d) => {
@@ -453,8 +467,8 @@ export function useVaultSession(): Vault {
 
   const { commit, undo, redo, replace } = history
   const ctx = useCallback(
-    (): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current, clock: clockRef.current, reports: reportsNow }),
-    [history.ref, reportsNow, today],
+    (): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current, clock: clockRef.current, reports: reportsNow, since: () => since.list(history.ref.current) }),
+    [history.ref, reportsNow, since, today],
   )
 
   /** Puts a doc on the undo stack (`report`: the one it applied); true when it changed anything. */
@@ -647,8 +661,8 @@ export function useVaultSession(): Vault {
   // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`), the wire (`wire on`), the clock (`clock stop`) and the reports (`open inbox/NAME`) are all it depends on.
   const { line, cwd, offer, marks, clip } = ui
   const reading = useMemo(
-    () => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire, clock: session, reports: () => reports }),
-    [readOf, doc, line, cwd, offer, marks, clip, today, wire, session, reports],
+    () => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire, clock: session, reports: () => reports, since: () => since.list(doc) }),
+    [readOf, since, doc, line, cwd, offer, marks, clip, today, wire, session, reports],
   )
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
@@ -656,7 +670,7 @@ export function useVaultSession(): Vault {
   const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
 
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire, online, inbox }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire, online, inbox],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire, online, since, inbox }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire, online, since, inbox],
   )
 }

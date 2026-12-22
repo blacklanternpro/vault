@@ -32,17 +32,13 @@ function useSession(): Session {
   return session
 }
 
-/** The devices and copies, read when the sheet opens and again every few seconds while it is in view, so a step done elsewhere shows by itself. */
-function useAccount(on: boolean, copies: boolean) {
-  const [account, setAccount] = useState<{ signIns: OnlineSignIn[]; lockedUntil: number; claudeAt: number | null; copies: OnlineCopy[] } | null>(null)
-  const read = useCallback(async () => {
-    try {
-      const [who, kept] = await Promise.all([onlineSignIns(), copies ? onlineCopies() : []])
-      setAccount({ ...who, copies: kept })
-    } catch {
-      /* the state line says what is wrong; what was read last stays */
-    }
-  }, [copies])
+type Account = Awaited<ReturnType<typeof onlineSignIns>>
+
+/** Who is signed in, read when the sheet opens and every few seconds while it is in view, so a step done elsewhere shows by itself. */
+function useAccount(on: boolean) {
+  const [account, setAccount] = useState<Account | null>(null)
+  // What cannot be read stays as it was: the state line says what is wrong.
+  const read = useCallback(() => onlineSignIns().then(setAccount, () => {}), [])
   useEffect(() => {
     if (!on) return setAccount(null)
     void read()
@@ -50,6 +46,15 @@ function useAccount(on: boolean, copies: boolean) {
     return () => window.clearInterval(t)
   }, [on, read])
   return { account, read }
+}
+
+/** The copies kept online, read when the sheet opens and after each save: only a save can change them, and the store has to walk a list. */
+function useCopies(on: boolean, savedAt: number | null): readonly OnlineCopy[] {
+  const [copies, setCopies] = useState<readonly OnlineCopy[]>([])
+  useEffect(() => {
+    if (on) onlineCopies().then(setCopies, () => {})
+  }, [on, savedAt])
+  return copies
 }
 
 const Line = ({ children, quiet, id }: { children: ReactNode; quiet?: boolean; id?: string }) => (
@@ -146,7 +151,8 @@ export function OnlineView() {
   const session = useSession()
   const { status } = online
   const inside = online.on && (status === 'on' || status === 'lost' || status === 'damaged' || status === 'big' || status === 'old-page' || status === 'new-page')
-  const { account, read } = useAccount(inside, true)
+  const { account, read } = useAccount(inside)
+  const copies = useCopies(inside, online.savedAt)
   const now = Date.now()
   const help = ONLINE_HELP[status]
   const frame = (body: ReactNode) => (
@@ -209,10 +215,10 @@ export function OnlineView() {
           </section>
           <section className="sh-section" aria-label="earlier copies" data-testid="copies">
             <h3 className="sh-sub">
-              earlier copies <span className="sh-count">{account.copies.length}</span>
+              earlier copies <span className="sh-count">{copies.length}</span>
             </h3>
-            {account.copies.length ? account.copies.map((c) => <SheetRow key={c.id} id={`copy-${c.rev}`} label={snapStamp(c.savedAt)} value="restore" onPick={() => void online.restore(c.id)} />) : <SheetEmpty />}
-            {account.copies.length > 0 && <Line quiet>a copy goes back for every device. yours goes to snapshots first.</Line>}
+            {copies.length ? copies.map((c) => <SheetRow key={c.id} id={`copy-${c.rev}`} label={snapStamp(c.savedAt)} value="restore" onPick={() => void online.restore(c.id)} />) : <SheetEmpty />}
+            {copies.length > 0 && <Line quiet>a copy goes back for every device. yours goes to snapshots first.</Line>}
           </section>
         </>
       )}
@@ -264,7 +270,7 @@ export function ClaudeView() {
   const { online, run } = useVault()
   const session = useSession()
   const inside = session === 'in'
-  const { account, read } = useAccount(inside, false)
+  const { account, read } = useAccount(inside)
   const claude = account?.signIns.filter((s) => s.claude) ?? []
   const connected = claude.length > 0
   /** The last it changed the board, or signed in or renewed that sign-in (within the hour of any call it makes). */
