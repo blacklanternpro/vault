@@ -144,7 +144,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
 | which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several lines' names | prompt output | — |
-| which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
+| which-folder | `which folder? cd into one first.` | a put with no row and no folder in scope (a new task with none goes to `unsorted/`) | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
 | no-link | `figma: no such link` · `rep: which one? repo, report` | `unlink` with a word that matches no link, or several | prompt line, prompt output | — |
@@ -160,8 +160,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | no-words | `import takes no words` · `export takes no words` · `settings takes no words` · `snapshots takes no words` · `paste takes no words` | a home verb that takes nothing (`export` but `export --tree PATH`, `import`, `settings`, `snapshots`, `paste`) given words; when the words match rows the line stays a search instead | prompt output, prompt line hint | — |
 | filter-hits | `4 match · esc clears` | words on the prompt line match rows | prompt line hint | — |
 | marked | `3 marked · esc clears` | rows are marked (`Space`, `J`, `K`, `Ctrl+A`, Ctrl+click, `mark PATH`) | prompt line, its own mark left of the hint (`data-testid="marks"`) | — |
-| no-match | `no match.` | words match nothing at `~` | prompt line hint | — |
-| preview | `⏎ touch harbour/NETWORK MAP` · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
+| no-match | `no match.` | a folder's name and a slash with no task after it, matching no row (any other words that match nothing are the line that makes them, `preview`) | prompt line hint | — |
+| preview | `⏎ touch harbour/NETWORK MAP` · `⏎ touch unsorted/CALL THE BANK` (words that match nothing with no folder in scope; `harbour/ NETWORK MAP` names one) · `⏎ NETWORK MAP → ACTIVE` | the line Enter will run, and what it will print | prompt line hint | — |
 | undo-preview | `⏎ undo` · `nothing to undo.` | a bare `undo` on the prompt line, by the undo stack alone (it never names the change: the stack may have moved on) | prompt line hint | — |
 | redo-preview | `⏎ redo` · `nothing to redo.` | a bare `redo` on the prompt line | prompt line hint | — |
 | completions | `ledger/  vault/` | Tab when several children fit and nothing more can be filled | prompt line hint | — |
@@ -410,7 +410,7 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | row fields | placeholder `due` · `start` · `next` · `left off` · `link` · `note` | `Due` · `Start` · `Next` · `Left off` · `Link` · `Note` · `Rename` · `New row` · `New folder name` | directory, typed in place |
 | lane heads | `Pending` · `R&D` · `Active` · `Done`, drawn in bold caps by the style (the string stays title case), a small `01` to `04` before (its place in the run; `1` `2` `3` are the keys that send a card there), the count after a dash (`— 2`, `— 2/3`) | — | board lane head; the tucked pile head has no figure before it |
 | board project | the selected folder's name, drawn in caps by the style (`HARBOUR`), no slash; nothing when the board shows every project | — | top left of the board, level with `directory` |
-| new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
+| new task in a lane | `+` at the right of the heading (not on Done); the field it opens, at the top of the lane, says `new task` until typed in, or with no folder in scope `name it, or folder/ name it` (with the directory open, the same field at its foot) | `New task in Pending` · `New task in R&D` · `New task in Active` (the field has the same name) | board lane head |
 | folder on a card | `harbour`, underlined | — | the foot of every card on the open board (there is no label above a folder's cards) |
 | done stack | a day's head `Today` · `Thu` and its count; a tile says its folder (`ledger`); hover says `Tenant Login 9:40`; empty: `nothing yet this week` | a tile: `Tenant Login, ledger, done today 9:40` | board, the done column |
 | done slot (tucked) | **`Done`** `today 3` | — | tucked board, foot |

@@ -324,6 +324,8 @@
 }
 
 [data-face='board'] .dr-foot { padding-left: 20px; }
+/* Wide enough for `name it, or folder/ name it`. */
+.dr-foot .dr-field { width: 30ch; max-width: 100%; }
 
 /* A line in inbox/, a change for a yes, a report or a draft's head: as wide as its words, so its handles (on hover or focus) hang at their end, and never past the pane's edge. What it holds sits quietly under it, on the stems, dashed until filed. */
 .dr-dh > .dr-row { width: fit-content; max-width: calc(100% - 64px); }

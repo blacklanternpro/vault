@@ -443,7 +443,8 @@ export function SideSheet() {
       // Only the focus the sheet took away with it: a press on a row or card that closed it keeps its own.
       const now = document.activeElement
       if (now && now !== document.body) return
-      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
+      // Nothing scrolls to it: the card or row being pressed must stay under the pointer (as the task card's).
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus({ preventScroll: true })
     }
   }, [shown])
 

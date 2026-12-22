@@ -61,7 +61,8 @@ export function Drawer() {
         document.querySelector<HTMLElement>(`[data-testid="card-${before}"], [data-testid="row-${before}"] [data-part="name"]`)
       opener.current = null
       // The row and card are gone (another tab deleted the task): keep focus in the home, not on <body>.
-      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus()
+      // Nothing scrolls to it: a press on another row or card closed this one, and that one must stay under the pointer.
+      ;(back ?? document.querySelector<HTMLElement>('[data-testid="home"]'))?.focus({ preventScroll: true })
     }
   }, [ui.open])
 

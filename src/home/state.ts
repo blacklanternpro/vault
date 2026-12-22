@@ -15,7 +15,7 @@ export type Zone = 'tree' | 'board' | 'drawer' | 'prompt'
 
 export type Edit =
   | { kind: 'rename'; id: number }
-  /** parent null = a new folder */
+  /** parent null = a new folder; with a lane, a task with no folder in scope (`unsorted/`, unless its line names one) */
   | { kind: 'new'; parent: number | null; before: number | null; lane?: Lane }
   | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' | 'note' }
 
