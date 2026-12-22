@@ -45,7 +45,8 @@ export type ReportOutcome = {
   skipped: { line: string; reason: string }[]
   leftOff: string | null
   progress: { done: number; total: number }
-  inboxIndex: number
+  /** Where it waits in the inbox; null when it landed on the board, so there is nothing left to answer. */
+  inboxIndex: number | null
 }
 
 export type SearchHit = { id: number; title: string; kind: 'project' | 'task' | 'subtask'; status: string; cardId: number | null; cardTitle: string | null; project: string | null }
@@ -309,7 +310,11 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     if (!text) throw new AgentError('The report is empty')
     const parsed = parseReport(text)
     const at = clock()
+    /** Lines already on the board, and lines that could be either of two subtasks. */
+    let there = 0
+    let unsure = 0
     const { result } = store.update((doc) => {
+      there = unsure = 0
       const task = resolveTask(doc, args.id)
       let next = doc
       const ticked: ReportOutcome['ticked'] = []
@@ -326,6 +331,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
           continue
         }
         if (hit.ambiguous) {
+          unsure++
           skipped.push({ line, reason: `could be ${hit.ambiguous.map(label).join(' or ')}` })
           continue
         }
@@ -335,6 +341,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
           (n) => n.title,
         )
         if (done.hit) {
+          there++
           skipped.push({ line, reason: `"${done.hit.title}" (#${done.hit.id}) was already ticked` })
           continue
         }
@@ -346,10 +353,12 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
         const lines = linesOf(next, task.id).map((l) => l.node)
         const twin = findBest(line, lines, (n) => n.title)
         if (twin.hit) {
+          there++
           skipped.push({ line, reason: `already listed as "${twin.hit.title}" (#${twin.hit.id}${twin.hit.status === 'done' ? ', ticked' : ''})` })
           continue
         }
         if (twin.ambiguous) {
+          there++
           skipped.push({ line, reason: `already listed (${twin.ambiguous.map(label).join(' or ')})` })
           continue
         }
@@ -366,13 +375,14 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
       next = note(next, 'report', summary, task.id, at)
       next = touch(next, task.id, at)
       const progress = progressOf(next, task.id)
-      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, leftOff: parsed.leftOff ?? null, progress, inboxIndex: -1 }
+      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, leftOff: parsed.leftOff ?? null, progress, inboxIndex: null }
       return { doc: next, result: outcome }
     })
-    const inbox = store.appendInbox({ text, taskId: result.task.id, at })
-    result.inboxIndex = inbox.index
+    // Applied: it is on the board, so it does not wait too. Filed when nothing of it could land, or a line could not be placed: the person decides.
+    const landed = result.ticked.length + result.added.length + there > 0 || result.leftOff !== null
+    if (!landed || unsure) result.inboxIndex = store.appendInbox({ text, taskId: result.task.id, at }).index
     const lines = [
-      `Report applied to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done. Delivered to the VAULT inbox (#${inbox.index}).`,
+      `${landed ? 'Report applied' : 'Not applied'} to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done.${result.inboxIndex === null ? '' : ` It waits in the VAULT inbox (#${result.inboxIndex}).`}`,
     ]
     for (const t of result.ticked) lines.push(`  ticked:  ${t.title} (#${t.id})`)
     for (const a of result.added) lines.push(`  added:   ${a.title} (#${a.id})${a.done ? ' [done]' : ''}`)

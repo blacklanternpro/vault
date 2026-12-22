@@ -176,9 +176,9 @@ rev yet reads as rev 0.
 **Inbox by id.** Reports are removed with `DELETE /inbox/<id>`. Removal by
 position (`DELETE /inbox/0`) is gone: two removals at once could take the wrong
 item (audit 11). A bare number now gets `400` saying to use the id. `POST
-/inbox` answers the new item's `id`. Agents that file reports through MCP
-(`vault_report`) or the CLI (`vault-agent report`) write to `inbox.json`
-directly; their items get ids the same way.
+/inbox` answers the new item's `id`. A report `vault_report` or
+`vault-agent report` could not apply is written to `inbox.json` directly, with
+an id the same way.
 
 The bridge does not listen beyond loopback unless you pass `--host`.
 
@@ -211,7 +211,7 @@ JSON text block, and `structuredContent`):
 | `vault_set_next` | `id`, `next` | the one next action; `""` clears |
 | `vault_left_off` | `id`, `text` | where work stopped; `""` clears |
 | `vault_add_link` | `id`, `url`, `label?` | http(s) only; label defaults to the host |
-| `vault_report` | `id`, `report` | parses a markdown report and applies it in one write; files it in the inbox |
+| `vault_report` | `id`, `report` | parses a markdown report and applies it in one write; one it could not apply is filed in the inbox |
 | `vault_create_task` | `project`, `title`, `status?`, `next?`, `due?` | a new card; `due` is `YYYY-MM-DD` |
 | `vault_search` | `q` | projects, tasks and subtasks whose title or goal contains `q` |
 
@@ -378,9 +378,10 @@ Left off: halfway through the pricing section
 
 Applying a report is one write: ticks, additions and the note, each with its
 own `agent: ` trail event, then one `report` event
-(`agent: report: ticked 2, added 1, left off noted`). The raw report text is
-also appended to `inbox.json` with the task id, so the web app can show it. The
-result lists what was ticked, added and skipped (with reasons).
+(`agent: report: ticked 2, added 1, left off noted`). A report that
+landed is not filed as well. One with nothing it could apply, or a line that
+could be two subtasks, is appended to `inbox.json` with the task id and waits in
+the web app. The result lists what was ticked, added and skipped (with reasons).
 
 ## Worked example
 
@@ -406,15 +407,15 @@ result lists what was ticked, added and skipped (with reasons).
    Answer:
 
    ```
-   Report applied to SITE REDESIGN (#2): ticked 1, added 2, skipped 0, left off noted. 4/6 done. Delivered to the VAULT inbox (#0).
+   Report applied to SITE REDESIGN (#2): ticked 1, added 2, skipped 0, left off noted. 4/6 done.
      ticked:  Design high-fidelity mockups (#6)
      added:   Wrote the hero copy (#23) [done]
      added:   Check contrast on the CTA (#24)
      left off: pricing table half done
    ```
 
-4. The web app, with the bridge on, picks up the new board on its next poll and
-   shows the report from the inbox. Without the bridge, `vault-agent export`
+4. The web app, with the bridge on, picks up the new board on its next poll:
+   the ticks, the new lines and the note. Without the bridge, `vault-agent export`
    and the app's Import do the same by hand.
 
 ## Notes

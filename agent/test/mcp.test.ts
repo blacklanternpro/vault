@@ -58,8 +58,8 @@ describe('tools', () => {
     const tick = (await client.callTool({ name: 'vault_tick', arguments: { id: '#2', subtask: 'create wireframes' } })) as CallToolResult
     expect(text(tick)).toContain('Ticked "Create wireframes"')
     const report = (await client.callTool({ name: 'vault_report', arguments: { id: 2, report: '## Report\n- [x] design high-fidelity mockups\nLeft off: done for tonight' } })) as CallToolResult
-    expect(report.structuredContent).toMatchObject({ ticked: [{ id: 6 }], leftOff: 'done for tonight', inboxIndex: 0 })
-    expect(fx.store.readInbox()).toHaveLength(1)
+    expect(report.structuredContent).toMatchObject({ ticked: [{ id: 6 }], leftOff: 'done for tonight', inboxIndex: null })
+    expect(fx.store.readInbox()).toEqual([])
   })
 
   it('turns a handler error into an isError result with the message', async () => {

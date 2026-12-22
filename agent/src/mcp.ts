@@ -147,7 +147,7 @@ export function createMcpServer(store: FileStore, handlers: Handlers = createHan
     {
       title: 'Report back',
       description:
-        'Send your end-of-run report for a task and apply it in one write. Markdown: a "## Report" heading, then "- [x] title" for each subtask you finished (ticked; a new one is added as done), "- [ ] title" for new subtasks you found (added), and "Left off: ..." for where you stopped. Returns what was ticked, added and skipped, and files the report in the VAULT inbox for the person.',
+        'Send your end-of-run report for a task and apply it in one write. Markdown: a "## Report" heading, then "- [x] title" for each subtask you finished (ticked; a new one is added as done), "- [ ] title" for new subtasks you found (added), and "Left off: ..." for where you stopped. Returns what was ticked, added and skipped; a report it could not apply waits in the VAULT inbox for the person.',
       inputSchema: { id: ref, report: z.string().min(1).describe('The markdown report') },
     },
     (args) => run(() => handlers.report(args)),
