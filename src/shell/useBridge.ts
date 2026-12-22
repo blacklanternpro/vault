@@ -15,7 +15,7 @@ import {
   type InboxEntry,
 } from '../model/bridge'
 import { sameDoc } from '../model/merge'
-import { DOC_KEY, snapshot } from '../model/store'
+import { DOC_KEY, onDisk, snapshot } from '../model/store'
 import { adoptMessage } from '../model/sync'
 import type { Doc } from '../model/types'
 import { createBridgeSync, type Adoption } from './bridgeSync'
@@ -71,6 +71,13 @@ type Options = {
   live?: { readonly current: Doc }
   /** Show a doc that came from the bridge. Returns the board undo goes back to (the old one, any ids that moved moved with it), if there is one. */
   adopt: (doc: Doc, how: AdoptHow) => Doc | void
+  /**
+   * Puts the board on screen on disk now; false when it is not there after
+   * all (no room, or saving is held). What was agreed is remembered only past
+   * it: remembered ahead of the saved board, a reload would push that old
+   * board out as if it were an edit.
+   */
+  saved?: () => boolean
   /** Put the person's own board back ("restore mine"), as one undoable commit. */
   restore: (doc: Doc) => void
   /** Step forward again (the `redo` on "undid vault-agent's change"). */
@@ -124,7 +131,7 @@ function takeTokenFromLink(): string | null {
   }
 }
 
-export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: Options) {
+export function useBridge({ doc, live, adopt, saved, restore, redo, notify, retract }: Options) {
   // The link `vault-agent serve` prints carries the token in the hash: take it before reading the settings.
   const [tokenFromLink] = useState(takeTokenFromLink)
   const [settings, setSettingsState] = useState<BridgeSettings>(readBridgeSettings)
@@ -136,6 +143,8 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
   liveRef.current = live
   const adoptRef = useRef(adopt)
   adoptRef.current = adopt
+  const savedRef = useRef(saved)
+  savedRef.current = saved
   const restoreRef = useRef(restore)
   restoreRef.current = restore
   const redoRef = useRef(redo)
@@ -224,8 +233,8 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
 
     let pending: { text: string; on: Doc; action?: Action } | null = null
 
-    const taken = (next: Doc, how: Adoption) => {
-      if (stopped) return
+    const taken = (next: Doc, how: Adoption): boolean => {
+      if (stopped) return false
       const at = Date.now()
       const sample = how.kind === 'take' && how.unsaved === true
       const remapped = how.kind === 'merge' && how.result.remapped.size ? how.result.remapped : undefined
@@ -252,6 +261,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       }
       // Said once the contact is over, after "bridge on", so the notice with "restore mine" is what is left showing.
       pending = { text, on: next, ...(sample ? {} : { action: { label: 'restore mine', run: restoreMine } }) }
+      return true
     }
 
     const engine = createBridgeSync({
@@ -263,8 +273,16 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       mine: current,
       mineUnsaved: () => localSavedAt() === 0,
       agreed: readBridgeBase(url),
-      loadAgreed: () => readBridgeBase(url),
-      saveAgreed: (a) => writeBridgeBase(url, a),
+      loadAgreed: () => {
+        const stored = readBridgeBase(url)
+        if (!stored || (stored.at ?? 0) <= (engine.agreed()?.at ?? 0)) return null
+        // Another tab agreed on it for the board it saved. Until that board is on screen here too, ours would read as an edit against it.
+        const disk = onDisk()
+        return disk && !sameDoc(disk, current()) ? null : stored
+      },
+      saveAgreed: (a) => {
+        if (savedRef.current?.() !== false) writeBridgeBase(url, a)
+      },
       adopt: taken,
     })
 

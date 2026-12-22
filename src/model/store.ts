@@ -1,3 +1,4 @@
+import { BRIDGE_BASE_KEY } from './bridge.js'
 import { sanitizeDoc } from './doc.js'
 import { looksLikeSpeck, parseLegacy } from './legacy.js'
 import { seedDoc } from './seed.js'
@@ -270,6 +271,8 @@ export function load(): LoadResult {
       snapshot(doc)
       return { doc, origin: 'saved' }
     } catch {
+      // What was agreed with the bridge goes with the board it was agreed on: against it, the older board loaded here would read as an edit, and be pushed over the bridge's good copy.
+      s.removeItem(BRIDGE_BASE_KEY)
       // Never overwrite what we could not read: park it (making room if we must), then fall back to the newest snapshot.
       const list = listBackups()
       // One dated in the future was taken before the clock was put back, so it is not the newest.
@@ -386,15 +389,38 @@ export function askToPersist(): void {
   }
 }
 
+/** The board in a saved text, or null when there is none or it cannot be read. */
+function readable(raw: string | null): Doc | null {
+  try {
+    return raw == null ? null : readDoc(raw)
+  } catch {
+    return null
+  }
+}
+
+/** The board on disk now, or null when there is none to read. */
+export function onDisk(): Doc | null {
+  try {
+    return readable(storage()?.getItem(DOC_KEY) ?? null)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Around another tab's save, for `planTab`: what was on disk before it, and
+ * what is there now if someone has saved since. Read only when asked: most
+ * saves need neither.
+ */
+export type SavedAround = { before: () => Doc | null; since: () => Doc | null }
+
 /** Calls back when another tab saves, with the doc it saved. */
-export function subscribe(onChange: (doc: Doc) => void): () => void {
+export function subscribe(onChange: (doc: Doc, around: SavedAround) => void): () => void {
   const handler = (e: StorageEvent) => {
     if (e.key !== DOC_KEY || e.newValue == null) return
-    try {
-      onChange(readDoc(e.newValue))
-    } catch {
-      /* the other tab wrote something we cannot read; keep what we have */
-    }
+    // What we cannot read is not taken: keep what we have.
+    const doc = readable(e.newValue)
+    if (doc) onChange(doc, { before: () => readable(e.oldValue), since: () => (storage()?.getItem(DOC_KEY) === e.newValue ? null : onDisk()) })
   }
   window.addEventListener('storage', handler)
   return () => window.removeEventListener('storage', handler)

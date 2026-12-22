@@ -171,15 +171,19 @@ export function Studio() {
 
   /* ------------------------------------------------------------ persistence */
 
-  useEffect(() => {
-    if (holdSave) return
-    const json = JSON.stringify(doc)
-    if (json === lastSaved.current) return
-    const ok = save(doc)
+  /** Saves the board unless it is what is on disk already. True when it is on disk. */
+  const write = useCallback((d: Doc): boolean => {
+    const json = JSON.stringify(d)
+    if (json === lastSaved.current) return true
+    const ok = save(d) !== false
     if (ok) lastSaved.current = json
     setSaveFailed(!ok)
     if (ok) setSavedAt(Date.now())
-  }, [doc, holdSave])
+    return ok
+  }, [])
+  useEffect(() => {
+    if (!holdSave) write(doc)
+  }, [doc, holdSave, write])
 
   const { replace, adopt } = history
   useEffect(
@@ -237,6 +241,7 @@ export function Studio() {
   const bridge = useBridge({
     doc,
     live: history.ref,
+    saved: () => !holdSave && write(history.ref.current),
     // The bridge's copy (taken or merged) is one undo step: Ctrl+Z puts back what you had, and earlier undo stays.
     // Over the never-saved sample it simply replaces it (no step back to the sample).
     adopt: (d, how) => {

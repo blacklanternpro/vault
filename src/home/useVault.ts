@@ -4,7 +4,8 @@ import { sameDoc } from '../model/merge'
 import { bookSession, followSession, type Session } from '../model/session'
 import { reviewOffer } from '../model/review'
 import { runShell, type ShellResult } from '../model/shell'
-import { askToPersist, backupsStamp, listBackups, load, noteExport, save, snapshot, subscribe, writeSeen, type Backup } from '../model/store'
+import { askToPersist, backupsStamp, listBackups, load, noteExport, onDisk, readDoc, save, snapshot, subscribe, writeSeen, type Backup, type SavedAround } from '../model/store'
+import { planTab } from '../model/tabs'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
@@ -210,22 +211,23 @@ export function useVaultSession(): Vault {
   /* ---------------------------------------------------------- persistence */
 
   const trimSaid = useRef(false)
-  /** Saves the board unless it is what is on disk already, and says what the person should know about it. */
+  /** Saves the board unless it is what is on disk already, and says what the person should know about it. True when it is on disk. */
   const write = useCallback(
-    (d: Doc) => {
+    (d: Doc): boolean => {
       const json = JSON.stringify(d)
-      if (json === lastSaved.current) return
+      if (json === lastSaved.current) return true
       const saved = save(d)
       if (!saved) {
         send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
-        return
+        return false
       }
       lastSaved.current = json
       // An untouched sample is never written, so the first save is of a board worth keeping.
       askToPersist()
-      if (saved !== 'trimmed' || trimSaid.current) return
+      if (saved !== 'trimmed' || trimSaid.current) return true
       trimSaid.current = true
       send({ type: 'say', say: { text: 'snapshots trimmed to fit. export now', code: 1 } })
+      return true
     },
     [send],
   )
@@ -251,17 +253,41 @@ export function useVaultSession(): Vault {
   )
 
   const { adopt, amend } = history
-  useEffect(
-    () =>
-      subscribe((remote) => {
-        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change.
-        adopt(remote)
-        // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
-        const now = history.ref.current
-        lastSaved.current = JSON.stringify(highId(now) > highId(remote) ? remote : now)
-      }),
-    [adopt, history.ref],
-  )
+  useEffect(() => {
+    /** Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change. */
+    const show = (doc: Doc) => {
+      adopt(doc)
+      // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
+      const now = history.ref.current
+      lastSaved.current = JSON.stringify(highId(now) > highId(doc) ? doc : now)
+    }
+    const heard = (remote: Doc, around: SavedAround) => {
+      const mine = history.ref.current
+      // A board whose saving is held was never this tab's to put on disk.
+      const unsaved = !holdSave && JSON.stringify(mine) !== lastSaved.current
+      const since = around.since()
+      const plan = planTab({ mine, unsaved, theirs: remote, before: unsaved || since ? around.before() : null, since })
+      if (plan.act === 'wait') return
+      if (plan.doc === remote) return show(remote)
+      // Two saves at once: this tab puts them together, and the other takes that.
+      if (plan.clash) snapshot(remote, true)
+      adopt(plan.doc)
+      followIds(plan.moved)
+      lastSaved.current = ''
+      if (!holdSave) write(history.ref.current)
+    }
+    const stop = subscribe(heard)
+    // Brought back by the Back button, a page was told nothing of what was saved while it was away.
+    const onShow = (e: PageTransitionEvent) => {
+      const saved = e.persisted && !holdSave ? onDisk() : null
+      if (saved) heard(saved, { before: () => (lastSaved.current ? readDoc(lastSaved.current) : null), since: () => null })
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      stop()
+      window.removeEventListener('pageshow', onShow)
+    }
+  }, [adopt, followIds, history.ref, holdSave, write])
 
   /* -------------------------------------------------------- last seen */
   /*
@@ -292,6 +318,7 @@ export function useVaultSession(): Vault {
   const bridge = useBridge({
     doc,
     live: history.ref,
+    saved: () => !holdSave && write(history.ref.current),
     // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
     adopt: (d, how) => {
       lastSaved.current = ''
