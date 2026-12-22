@@ -1,4 +1,4 @@
-# Scratch branch: the speed harness only, several builds side by side on one machine.
+# Scratch branch: the speed harness only, on four machines.
 name: CI
 on: [push]
 concurrency:
@@ -8,54 +8,20 @@ permissions:
   contents: read
 jobs:
   perf:
-    name: speed lab
+    name: speed harness ${{ matrix.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - id: pw
-        name: Playwright version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Install Chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system deps (browser cached)
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      # The budget is hard (e2e/perf/home.perf.ts): every key a median under 50 ms and a p95 under 100 ms, and the swap at most 3 long frames.
-      - name: Speed harness
-        run: npm run perf
-      - name: Results to the job summary
-        if: always()
-        run: |
-          if [ -f e2e/perf/results.json ]; then
-            node -e '
-              const r = require("./e2e/perf/results.json");
-              const rows = Object.entries(r.keypress).map(([n, s]) => `| ${n} | ${s.median} | ${s.p95} | ${s.max} | ${s.longTasks} | ${s.verdict} |`);
-              const load = r.load ? `Load to interactive: median **${r.load.median}ms**, p95 ${r.load.p95}ms over ${r.load.runs} loads.` : "";
-              console.log([`### Speed harness — ${r.board.items} items (budget ${r.budgetMs}ms keypress-to-paint)`, "", load, "", "| keypress → paint | median ms | p95 ms | max ms | long tasks | verdict |", "|---|---:|---:|---:|---:|---|", ...rows].join("\n"));
-            ' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Upload perf results
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: perf-results
-          path: |
-            e2e/perf/results.json
-            playwright-report/
-          if-no-files-found: ignore
-          retention-days: 30
+      - run: npx playwright install --with-deps chromium
+      - run: lscpu | grep 'Model name'
+      - run: npm run perf
