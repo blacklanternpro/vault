@@ -3,7 +3,7 @@ import { DOC_SCHEMA, sanitizeDoc } from '../src/model/doc'
 import type { Doc } from '../src/model/types'
 import { serve } from './api'
 import { deriveKeys } from './auth'
-import { AUTH_PATH, listSignIns } from './authState'
+import { AUTH_PATH, listSignIns, redeemCode } from './authState'
 import type { Wire } from './env'
 import { BOARD_PATH, MAX_BOARD_BYTES, MemoryStore, putBoard, readBoard, updateBoard } from './store'
 
@@ -98,9 +98,9 @@ describe.each(EVERY)('/api/%s%s %s', (fn, query, method, body) => {
 
 describe('the board', () => {
   it('starts empty, takes a copy, and gives it back', async () => {
-    expect(await answer(call('board'))).toEqual({ status: 200, body: { rev: 0, savedAt: 0, doc: doc(), schema: DOC_SCHEMA } })
+    expect(await answer(call('board'))).toEqual({ status: 200, body: { rev: 0, savedAt: 0, doc: doc(), restored: 0, schema: DOC_SCHEMA } })
     expect(await answer(put(0, doc('a')))).toEqual({ status: 200, body: { rev: 1 } })
-    expect((await answer(call('board', '?base=1'))).body).toEqual({ rev: 1, savedAt: T0, doc: doc('a'), schema: DOC_SCHEMA })
+    expect((await answer(call('board', '?base=1'))).body).toEqual({ rev: 1, savedAt: T0, doc: doc('a'), restored: 0, schema: DOC_SCHEMA })
   })
   it('hands back the current copy when it has moved on, and changes nothing', async () => {
     await put(0, doc('real'))
@@ -188,7 +188,7 @@ describe('history and restore', () => {
   it('lists the copies newest first, by id and not by path, and opens one', async () => {
     const all = await copies()
     expect(all).toEqual([{ id: '2026-12-22T11-05-00.000Z-2', savedAt: T0 + HOUR, rev: 2 }, { id: '2026-12-22T10-05-00.000Z-1', savedAt: T0, rev: 1 }])
-    expect(await answer(call('history', `?id=${all[1].id}`))).toEqual({ status: 200, body: { rev: 1, savedAt: T0, doc: doc('one'), schema: DOC_SCHEMA } })
+    expect(await answer(call('history', `?id=${all[1].id}`))).toEqual({ status: 200, body: { rev: 1, savedAt: T0, doc: doc('one'), restored: 0, schema: DOC_SCHEMA } })
   })
   it('opens nothing that is not in the list', async () => {
     for (const id of ['../board', '../auth', 'vault/auth.json', '%2e%2e%2fauth', 'x']) {
@@ -201,9 +201,11 @@ describe('history and restore', () => {
   })
   it('puts a copy back as the newest board', async () => {
     const id = (await copies())[1].id
-    expect(await restore({ id, base: 3 })).toEqual({ status: 200, body: { rev: 4, savedAt: now, doc: doc('one'), schema: DOC_SCHEMA } })
+    expect(await restore({ id, base: 3 })).toEqual({ status: 200, body: { rev: 4, savedAt: now, doc: doc('one'), restored: 4, schema: DOC_SCHEMA } })
     expect((await copies())[0].rev).toBe(3)
     expect((await put(4, doc('one', 'more'))).status).toBe(200)
+    // Still told after later saves: a device that slept through both must know.
+    expect((await answer(call('board', '?base=3'))).body).toMatchObject({ rev: 5, restored: 4 })
   })
   it('is the way back from a lost board: past what the browser held', async () => {
     const id = (await copies())[0].id
@@ -228,8 +230,21 @@ describe('sign-ins', () => {
     await signIn()
     const { signIns, lockedUntil } = await list()
     expect(signIns.map((x: { here: boolean }) => x.here)).toEqual([false, true])
-    expect(Object.keys(signIns[0]).sort()).toEqual(['createdAt', 'here', 'id', 'label', 'lastUsed'])
+    expect(Object.keys(signIns[0]).sort()).toEqual(['claude', 'createdAt', 'here', 'id', 'label', 'lastUsed'])
     expect(lockedUntil).toBe(0)
+  })
+  it('tells a connector from a browser, and when Claude last changed the board', async () => {
+    await redeemCode(store, { jti: 'j', v: 1, label: 'Claude (claude.ai)' }, now + 1)
+    expect((await list()).signIns.map((x: { claude: boolean }) => x.claude)).toEqual([true, false])
+    expect((await list()).claudeAt).toBeNull()
+    await updateBoard(store, () => ({ doc: doc('his'), result: null }), T0 + 5)
+    await put(1, doc('his', 'mine'))
+    expect((await list()).claudeAt).toBe(T0 + 5)
+    // A change that changes nothing is not one.
+    await updateBoard(store, (d) => ({ doc: d, result: null }), T0 + 9)
+    expect((await list()).claudeAt).toBe(T0 + 5)
+    store.force(BOARD_PATH, '{')
+    expect(await list()).toMatchObject({ claudeAt: null, signIns: [{ claude: true }, { claude: false }] })
   })
   it('ends one; its own takes the cookie away too', async () => {
     now += 1000

@@ -91,6 +91,7 @@ The server instructions carry the "vault it" habit, the folder rule, the receipt
 - The online board is another `Transport` for `createBridgeSync`. Push after a 2 s pause, pull on focus and every 30 s while visible. Offline is normal: edits queue in the browser and merge on return.
 - First connection asks once, in the sheet, with both row counts and dates: `put this board online` or `take the online board`. The one not taken goes to snapshots. A never-saved demo board can only take.
 - The settings sheet: online (`on · saved 21:14`, `offline · 3 changes waiting`), signed-in devices with `end`, history with `restore`, and **Set up Claude**: the connector address and copy buttons for the project line, the first-ingestion prompt and the nightly sweep prompt. One sheet, no tabs.
+- **Ruled: the online board and the PC helper both on.** The browser is where the two meet, and the online board wins. It goes first, the two take turns (`src/session/turns.ts`), and its ids stand: a new row the helper gave the same number moves, and a row of ours that the online merge moves is remembered for the helper until a push has told it (`src/model/sync.ts` `agreedAcross`, `asOurs`). So a number names one task in all three places. Held by `src/session/hub.property.test.ts`.
 
 ### Task 6: While you were out
 

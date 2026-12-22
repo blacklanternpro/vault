@@ -1,5 +1,6 @@
 import { BRIDGE_BASE_KEY } from './bridge.js'
 import { sanitizeDoc } from './doc.js'
+import { ONLINE_BASE_KEY } from './online.js'
 import { looksLikeSpeck, parseLegacy } from './legacy.js'
 import { seedDoc } from './seed.js'
 import type { Doc } from './types.js'
@@ -271,8 +272,9 @@ export function load(): LoadResult {
       snapshot(doc)
       return { doc, origin: 'saved' }
     } catch {
-      // What was agreed with the bridge goes with the board it was agreed on: against it, the older board loaded here would read as an edit, and be pushed over the bridge's good copy.
+      // What was agreed with the bridge (and with the online board) goes with the board it was agreed on: against it, the older board loaded here would read as an edit, and be pushed over the bridge's good copy.
       s.removeItem(BRIDGE_BASE_KEY)
+      s.removeItem(ONLINE_BASE_KEY)
       // Never overwrite what we could not read: park it (making room if we must), then fall back to the newest snapshot.
       const list = listBackups()
       // One dated in the future was taken before the clock was put back, so it is not the newest.

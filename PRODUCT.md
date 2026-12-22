@@ -27,7 +27,7 @@ The daily sit-down: open the board, see what's live, start one thing, finish one
 5. **Paste a tree.** Paste any indented list, checklist or `tree` output and it becomes a draft in `inbox/`. `export --tree` prints the board back the same way — also the fallback for any Claude without the connector.
 6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch harbour/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do.
 7. **Tonight** (three at most), dust and the **weekly review** (`what actually happened`) are in the new home. **Since last time** waits; rot and night mode come in Phase 4.
-8. **One sheet** slides in where the task card does: settings (a cog at the foot of the spine: export, import, snapshots, wire, time, review), snapshots, the wire switch, time by folder, the weekly review and the report paste. **Marks** make one action act on every marked row as one undo step; **yank and put** copy rows; the **session clock** books time to a task's `spent`.
+8. **One sheet** slides in where the task card does: settings (a cog at the foot of the spine: export, import, snapshots, online, set up claude, wire, time, review), snapshots, the wire switch, time by folder, the weekly review and the report paste. **Marks** make one action act on every marked row as one undo step; **yank and put** copy rows; the **session clock** books time to a task's `spent`.
 
 ## The Wire (what it is, not how it's built)
 

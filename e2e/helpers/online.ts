@@ -108,8 +108,8 @@ export async function startOnline(port: number, passphrase: string, { app = true
     url: wire.origin,
     store,
     board: async () => {
-      const { rev, savedAt, doc } = await readBoard(store)
-      return { rev, savedAt, doc }
+      const { etag: _, ...board } = await readBoard(store)
+      return board
     },
     change: async (fn) => (await updateBoard(store, (doc) => ({ doc: fn(doc), result: null }), now())).rev,
     lose: () => store.remove(BOARD_PATH),

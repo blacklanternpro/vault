@@ -22,7 +22,7 @@ export type Edit =
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 
 /** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card; `report` names the one waiting in inbox/ that it shows (`id` null: it has no task), absent for a pasted one. */
-export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string }
+export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'online' } | { kind: 'claude' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string }
 
 export type Ui = {
   face: Face

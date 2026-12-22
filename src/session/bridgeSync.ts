@@ -1,7 +1,7 @@
 import { BridgeAuthError, type PullResult, type PushResult } from '../model/bridge'
 import { highId } from '../model/doc'
-import { sameDoc, type MergeResult } from '../model/merge'
-import { planSync, pushLanded, type Agreed, type Theirs } from '../model/sync'
+import { moveIds, sameDoc, type MergeResult, type Side } from '../model/merge'
+import { agreedAcross, agreedMoved, asOurs, planSync, pushLanded, type Agreed, type Theirs } from '../model/sync'
 import type { Doc } from '../model/types'
 
 /*
@@ -13,6 +13,14 @@ import type { Doc } from '../model/types'
  * other into a needless 409. A refusal (409) comes back round as "both
  * changed" and merges again, at most MAX_ROUNDS times per contact; past that
  * the board stays as it is on screen and the next contact tries again.
+ *
+ * With two other sides (the online board and the PC helper) there is one of
+ * these for each, and the browser is where they meet. An id has to name one
+ * task in all three places, so the online board's ids stand: a new row the
+ * helper gave the same id moves (`keepIds: 'mine'`), and when the online merge
+ * moves a row of ours the helper's side is told (`across`). Until a push has
+ * carried that to the helper, its copy is read through the move (sync.ts
+ * `asOurs`). The two never run at once: whoever makes them sees to that.
  */
 
 export type Transport = {
@@ -40,6 +48,8 @@ export type SyncDeps = {
   mine: () => Doc
   /** True while this browser has never saved a board of its own (the sample). */
   mineUnsaved: () => boolean
+  /** Whose new row moves when both sides gave one id to two: mine unless this says 'mine' stay. */
+  keepIds?: () => Side
   /** The last doc both sides had, from storage; null when there is none. */
   agreed: Agreed | null
   /**
@@ -75,18 +85,20 @@ export function createBridgeSync(deps: SyncDeps) {
    * the next pull holds exactly it, it did, and it becomes the agreed base;
    * otherwise later edits would merge against an old base and come back
    * doubled (renumbered tasks, suffixed notes, time counted twice).
+   * `since`: what another side's copies have done to our ids meanwhile.
    */
-  let unanswered: { doc: Doc; base: number } | null = null
+  let unanswered: { doc: Doc; base: number; since: ((a: Agreed) => Agreed)[] } | null = null
 
   const agree = (next: Agreed) => {
-    if (agreed && agreed.rev === next.rev && agreed.doc === next.doc) return
-    agreed = { ...next, doc: countedNoFurther(next.doc, highId(deps.mine())), at: Date.now() }
+    if (agreed && agreed.rev === next.rev && agreed.doc === next.doc && agreed.moved === next.moved) return
+    // A move the other side has now been told of is over: only a caller that says so keeps it.
+    agreed = { rev: next.rev, doc: countedNoFurther(next.doc, highId(deps.mine())), at: Date.now(), ...(next.moved?.size && { moved: next.moved }) }
     deps.saveAgreed(agreed)
   }
 
   /** After a push: ok → agreed on what was pushed; refused → their copy for the next round; else the outcome. */
   async function push(doc: Doc, base: number): Promise<Theirs | Outcome> {
-    unanswered = { doc, base }
+    unanswered = { doc, base, since: [] }
     const r = await deps.transport.push(doc, base)
     if (r.ok || r.conflict) unanswered = null
     if (r.ok) {
@@ -115,32 +127,44 @@ export function createBridgeSync(deps: SyncDeps) {
     const stored = deps.loadAgreed?.()
     if (stored && (!agreed || (stored.at ?? 0) > (agreed.at ?? 0))) agreed = stored
     if (unanswered) {
-      if (sameDoc(theirs.doc, unanswered.doc)) agree({ rev: theirs.rev, doc: unanswered.doc })
-      else if (agreed && pushLanded(agreed.doc, unanswered.doc, theirs.doc)) agree({ rev: unanswered.base + 1, doc: unanswered.doc })
+      const { doc, base, since } = unanswered
+      const landed = (rev: number) => agree(since.reduce((a, move) => move(a), { rev, doc } as Agreed))
+      if (sameDoc(theirs.doc, doc)) landed(theirs.rev)
+      else if (agreed && pushLanded(agreed.doc, doc, theirs.doc)) landed(base + 1)
       unanswered = null
     }
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const mine = deps.mine()
-      const plan = planSync(agreed, mine, theirs, { mineUnsaved: deps.mineUnsaved() })
+      const pending = agreed?.moved
+      if (pending) theirs = { ...theirs, doc: asOurs(theirs.doc, agreed, highId(mine)) }
+      const plan = planSync(agreed, mine, theirs, { mineUnsaved: deps.mineUnsaved(), keepIds: deps.keepIds?.() })
       let next: Theirs | Outcome
       if (plan.act === 'none') {
-        if (plan.agreed) agree(plan.agreed)
-        return 'online'
+        if (!pending) {
+          if (plan.agreed) agree(plan.agreed)
+          return 'online'
+        }
+        // The same board under other ids: theirs still has to hear of them.
+        next = await push(mine, theirs.rev)
       } else if (plan.act === 'take') {
         const unsaved = !agreed && deps.mineUnsaved()
         // Shown first, agreed after: agreed on a copy that never reached the board, the next contact would push the old board over it.
         const shown = sameDoc(plan.doc, mine) || deps.adopt(plan.doc, { kind: 'take', before: mine, rev: plan.rev, changes: plan.changes, ...(unsaved ? { unsaved } : {}) })
         if (shown === false) return 'offline'
-        agree({ rev: plan.rev, doc: plan.doc })
-        return 'online'
+        // Their own counter, not the one on screen (`plan.doc` carries that): ids up to ours are not spent over there.
+        agree({ rev: plan.rev, doc: theirs.doc, moved: pending })
+        if (!pending) return 'online'
+        next = await push(plan.doc, plan.rev)
       } else if (plan.act === 'push') {
         next = await push(plan.doc, plan.base)
       } else {
         const shown = sameDoc(plan.doc, mine) || deps.adopt(plan.doc, { kind: 'merge', before: mine, rev: theirs.rev, theirs: theirs.doc, result: plan.result })
         if (shown === false) return 'offline'
         // Their copy is now the common ancestor of what is on screen and of whatever they write next.
-        agree({ rev: theirs.rev, doc: theirs.doc })
-        if (sameDoc(plan.doc, theirs.doc)) return 'online'
+        const { theirsRemapped } = plan.result
+        const now = { rev: theirs.rev, doc: moveIds(theirs.doc, theirsRemapped), moved: pending }
+        agree(theirsRemapped.size ? agreedMoved({ ...now, doc: theirs.doc }, theirsRemapped) : now)
+        if (!agreed?.moved && sameDoc(plan.doc, theirs.doc)) return 'online'
         next = await push(plan.doc, theirs.rev)
       }
       if (typeof next === 'string') return next
@@ -166,5 +190,20 @@ export function createBridgeSync(deps: SyncDeps) {
     return queued
   }
 
-  return { run, agreed: () => agreed }
+  return {
+    run,
+    agreed: () => agreed,
+    /** Both sides have this now, however it came about (a first connection, a kept copy put back online, a move). Between contacts only. */
+    agreeOn: (next: Agreed) => {
+      agree(next)
+    },
+    /**
+     * Another side's copy is about to be shown: what was agreed here, as it reads
+     * afterwards (sync.ts `agreedAcross`), to be given to `agreeOn` once it is.
+     */
+    across: (before: Doc, next: Doc, moved?: ReadonlyMap<number, number>): Agreed | null => {
+      unanswered?.since.push((a) => agreedAcross(a, before, next, moved))
+      return agreed && agreedAcross(agreed, before, next, moved)
+    },
+  }
 }

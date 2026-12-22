@@ -238,16 +238,28 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 The app strings say `token (or serve)` because both `vault-agent token` and `vault-agent serve` print the link that hands the app its token. *(The app's current text names only `serve`; G1/G3 should align it to the strings above.)*
 
-**Phase 3 — the Wire (target).** The Wire signs every write, so it does know who wrote: these strings name `claude`, and a clash goes to `inbox/` as a proposal instead of snapshots.
+**The online board** (`src/home/onlineWords.ts`, `src/session/useOnline.ts`). It never says who wrote: a change can be Claude's or Jake's own from another device, so the strings name `the online board`. What Claude did is told apart, by name, in *while you were out*. Quiet by rule: a copy that comes in without a clash says nothing of its own.
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| wire-off | `wire off · local only` | the switch is off | the `w` panel (Phase 3) | — |
-| wire-on | `wire on · synced 21:14` | connected and in step | the prompt line's right end, in place of `saved` (Phase 3) | — |
-| wire-offline | `wire offline · 3 unpushed · working locally` | can't reach it | the prompt line's right end (Phase 3) | — |
-| wire-login | `wire: logged out. log in to sync` | the login expired | notice | — |
-| wire-merged | `merged 3 changes from claude (rev 41) · restore mine` | both sides changed, no clash | notice | — |
-| wire-conflict | `you and claude both changed NETWORK MAP. kept yours; theirs is in inbox/` | the same field changed on both sides | notice; theirs waits in `inbox/` as a proposal (`y` `n`) | — |
+| online-state | `off` · `connecting` · `on · saved 21:14` (`on · saved 21:14 14 Nov` when it was another day) · `offline · 3 changes waiting` (`1 change waiting`, `nothing waiting`) · `which board?` · `signed out · 3 changes waiting` · `missing · yours is safe here` · `damaged · yours is safe here` · `too big · 3 changes waiting` · `reload the page · 3 changes waiting` · `page is newer · nothing waiting` · `no answer · 3 changes waiting` | always; a change is a row or a note | the settings sheet, beside online; the head of the online sheet | `wire on · synced 21:14`, `wire offline · 3 unpushed` (never built) |
+| online-none | `no online board is set up for this site.` | the site has none: this one line and nothing else | the online sheet, Set up Claude | — |
+| online-intro | `one board on every device, and Claude can add to it. this browser keeps its own copy and works offline.` | not signed in | the online sheet, quiet | — |
+| online-signin | the field `passphrase`, the button `sign in` (`connect this browser` when its sign-in still stands) · `wrong passphrase.` · `too many wrong. locked for 15 min.` · `offline. signing in needs a connection.` · `the online board gives no answer. try again in a minute.` | signing in | the online sheet, under the field in the late colour | — |
+| online-choice | `this browser: 31 rows · saved 21:14` (`this browser: only the sample board`) · `online: 42 rows · saved 20:02` (`online: nothing yet`) · `put this board online` · `take the online board` · `start with an empty board` · `the one you do not take goes to snapshots.` · `the online board changed while you were reading. look again.` | the first connection of a browser | the online sheet | — |
+| online-chosen | `this board is online · 31 rows` · `took the online board · 42 rows. yours is in snapshots` · `an empty board is online` | the question is answered | prompt line | — |
+| online-trouble | `offline · working locally` · `online: this sign-in has ended. sign in again to sync` (with `sign in`) · `the online board is missing. yours is safe here` · `the online board is damaged. yours is safe here` (with `look`) · `too big to go online: over 4 MB. working locally` · `this page is older than the online board. reload it` · `this page is newer than the online board. working locally, trying again` · `the online board isn't answering. working locally` · `no online board is set up for this site. working locally` · `online again` | once, when it starts; `online again` when it is over | prompt line; those with a word to press, as the offer mark | `wire: logged out. log in to sync` (never built) |
+| online-help | `this sign-in has ended. sign in again and what waits goes online.` · `the online board is gone. put this one back, or an earlier copy.` · `the online board cannot be read. put this one back, or an earlier copy.` · `a board online can be 4 MB. export this one, then delete what you no longer need.` · `the online board is on a newer version. reload, and what waits goes online.` · `the online board is on an older version. it tries again by itself.` · `the online board gives no answer. it tries again by itself.` · `changes wait here and go online when you are back.` | under the state, while it lasts | the online sheet, quiet | — |
+| online-repair | `put this board back online` · `this board is back online · 33 rows` | the online board is missing or damaged, and this browser has it | the online sheet · prompt line | — |
+| online-clash | `you and the online board both changed NETWORK MAP. kept yours; theirs is in snapshots` (`… and 2 more`) · `merged 3 changes from the online board (rev 41) · 1 you deleted came back` | the same field changed here and online, or a deleted row was changed online | prompt line, the offer mark, with `look` (opens snapshots) | `you and claude both changed …; theirs is in inbox/` (never built) |
+| online-restored | `the online board went back to an earlier copy. yours is in snapshots` | a kept copy was put back, here or on another device | prompt line, the offer mark, with `look` | — |
+| online-undid | `undid what came from online · redo` | an undo that steps back over it | prompt line, the offer mark | — |
+| online-out | `signed out. this browser keeps its board` | `sign out` | prompt line | — |
+| online-devices | `signed in 3` · `Chrome on Windows` `this browser` `sign out` · `Claude (claude.ai)` `since 21:14 14 Nov` `end` · `new sign-ins are locked until 21:30` `unlock` | signed in | the online sheet | — |
+| online-copies | `earlier copies 12` · `21:14 14 Nov` `restore` · `a copy goes back for every device. yours goes to snapshots first.` | signed in | the online sheet | — |
+| claude-setup | `Set up Claude` · `Once, then say “vault it” in any chat, phone or computer.` · `1 Add the connector` `Paste this address into Claude, under Connectors.` `copy the address` · `2 Sign in once` `With your VAULT passphrase, on VAULT’s own page. If Claude does not ask, say “vault status” to it.` `copy “vault status”` · `3 Try it` `Say “vault it” in a chat. The receipt comes back in one line.` `copy a test line` · `done` · `copied` · `not copied` | the steps a person follows by hand, so they are ordinary sentences in the sans, from the mock | Set up Claude | — |
+| claude-heard | `Last heard from Claude 4 minutes ago` (`just now`) · `Not heard from Claude yet` · `Disconnect` · `sign in here too, to see what is done.` · `offline, so what is done cannot be told.` · `this browser is not on the online board yet. see online, in settings.` | under the steps; heard: its last change to the board, or its last sign-in or renewal of one | Set up Claude | — |
+| claude-lines | `more lines for Claude` · `project line` · `first sweep` · `nightly sweep` · `copy` | what each copies is in `CLAUDE_LINES`; both sweeps say `agreed: false`, so what they bring waits for a yes | Set up Claude | — |
 
 **The sign-in page** (`wire/page.ts`, served at `/authorize` when Claude connects).
 
@@ -336,7 +348,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
+| settings list | `export` · `import` · `snapshots` · `online` · `set up claude` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
@@ -366,10 +378,10 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | task card (the drawer) | `Task card` | same |
 | right-click menu | `Actions` | same |
 | keys sheet | `Keys and man pages` (drawn title: `man vault`) | same |
-| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
+| the sheet (slides in where the task card does), one name per view | `Settings` · `Snapshots` · `Online board` · `Set up Claude` · `Sync` · `Time by folder` · `Weekly review` · `Report` (a dialog) | same |
 | the report sheet's field and plan | `Report` (the text area) · `Plan` (the checklist) | same |
 | the sheet's close | drawn `x`; name `Close the sheet` | same |
-| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `wire`, `time`, `review`), each once its action is in | same |
+| the settings sheet | drawn title `settings` (mono); its rows are the ACTIONS.md verbs (`export`, `import`, `snapshots`, `online`, `claude`, `wire`, `time`, `review`), each once its action is in | same |
 | a sheet with an empty list | `_` | same |
 | the wire sheet | drawn title `wire` (mono); the state line (§3.5 `bridge-off` …), the token line (`token-state`: whether one is saved, never the token), and one switch: drawn `on` · `off`, name `Sync with the PC helper` (a switch; `aria-checked` carries the state) | same |
 | the bridge's offer | its words and its bare action word (`restore mine` · `redo`), the prompt line's own mark left of the hint (`data-testid="offer"`); stays until answered or the board changes, and the next message does not replace it | same |

@@ -1598,6 +1598,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'ls-a', keys: ['a'], focus: 'field', label: 'show .dusted/', when: always, run: (ctx) => ({ ui: [{ type: 'dusted', show: !ctx.ui.dusted }] }) },
   { id: 'help', keys: ['?'], focus: 'any', label: 'man', when: always, run: () => ({ ui: [{ type: 'menu', menu: { id: null, x: -1, y: -1, all: true } }] }) },
   { id: 'settings', keys: [','], focus: 'any', label: 'settings', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'settings' } }] }) },
+  { id: 'online', keys: ['A'], focus: 'any', label: 'online', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'online' } }] }) },
+  { id: 'claude', keys: ['V'], focus: 'any', label: 'set up claude', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'claude' } }] }) },
   { id: 'wire', keys: ['w'], focus: 'any', label: 'wire', when: always, run: wire },
   { id: 'timesheet', keys: ['T'], focus: 'any', label: 'time', when: always, run: timesheet },
   { id: 'review', keys: ['W'], focus: 'any', label: 'review', when: always, run: () => ({ ui: [{ type: 'sheet', sheet: { kind: 'review' } }] }) },
@@ -1608,7 +1610,7 @@ export const ACTIONS: readonly ActionDef[] = [
 export const LATER: readonly string[] = ['file-line']
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'online', 'claude', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop', 'open-report', 'dismiss-report'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

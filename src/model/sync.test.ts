@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addNode, byId, highId, removeNode, sanitizeDoc, setStatus, updateNode, withSeq } from './doc'
 import { sameDoc } from './merge'
-import { adoptMessage, planSync, pushLanded } from './sync'
+import { adoptMessage, planSync, pushLanded, agreedAcross, asOurs } from './sync'
 import { seedDoc } from './seed'
 import type { Doc } from './types'
 
@@ -198,5 +198,44 @@ describe('adoptMessage (docs/VOICE.md §3.5, G4)', () => {
     expect(adoptMessage({ kind: 'merge', rev: 9, doc: board(), result: { theirChanges: 1, conflicts: [{ on: 'node', id: 3, field: 'deleted', kept: 'theirs' }] } })).toBe(
       'merged 1 change from vault-agent (rev 9) · 1 you deleted came back',
     )
+  })
+})
+
+describe('a second side: the online board beside the PC helper', () => {
+  const row = (id: number, title: string, more = {}) => ({ id, title, status: 'pending' as const, parent: 1, ...more })
+  const root = { id: 1, title: 'ROOT', status: 'none' as const, parent: null }
+  const of = (...nodes: object[]) => sanitizeDoc({ nodes: [root, ...nodes], notes: [], events: [] })
+
+  it('mine keep their ids, and theirs with the same one moves', () => {
+    const plan = planSync({ rev: 1, doc: of() }, of(row(2, 'CLAUDE')), { rev: 2, doc: of(row(2, 'AGENT')) }, { keepIds: 'mine' })
+    expect(plan).toMatchObject({ act: 'merge' })
+    if (plan.act !== 'merge') return
+    expect(plan.doc.nodes.map((n) => [n.id, n.title])).toEqual(expect.arrayContaining([[2, 'CLAUDE'], [3, 'AGENT']]))
+    expect([[...plan.result.remapped], [...plan.result.theirsRemapped]]).toEqual([[], [[2, 3]]])
+  })
+  it('an id used here and gone is not theirs to take either', () => {
+    const mine = sanitizeDoc({ ...of(), seq: 2 })
+    const plan = planSync({ rev: 1, doc: of() }, mine, { rev: 2, doc: of(row(2, 'AGENT')) }, { keepIds: 'mine' })
+    expect(plan.act === 'merge' && plan.doc.nodes.map((n) => n.id)).toEqual([1, 3])
+  })
+  it('a move here is read into their copy until they have been told, by the row and not by the number', () => {
+    const agreed = agreedAcross({ rev: 1, doc: of(row(2, 'MINE')) }, of(row(2, 'MINE')), of(row(2, 'CLAUDE'), row(3, 'MINE')), new Map([[2, 3]]))
+    expect([...agreed.moved!]).toEqual([[2, 3]])
+    expect(asOurs(of(row(2, 'MINE', { next: 'by agent' })), agreed, 3).nodes[1]).toMatchObject({ id: 3, title: 'MINE', next: 'by agent' })
+    // Told already: the same number is another row now.
+    const told = of(row(2, 'CLAUDE'), row(3, 'MINE'))
+    expect(asOurs(told, agreed, 3).nodes.map((n) => [n.id, n.title])).toEqual([[1, 'ROOT'], [2, 'CLAUDE'], [3, 'MINE']])
+    // A new row of theirs where ours went makes way.
+    const both = asOurs(of(row(2, 'MINE'), row(3, 'AGENT')), agreed, 3)
+    expect(both.nodes.map((n) => [n.id, n.title])).toEqual([[1, 'ROOT'], [3, 'MINE'], [4, 'AGENT']])
+  })
+  it('a row dropped here, whose number an online row then takes, is not taken for that row', () => {
+    const agreed = agreedAcross({ rev: 1, doc: of(row(2, 'DROPPED')) }, of(), of(row(2, 'CLAUDE')))
+    expect(agreed.doc.nodes[1]).toMatchObject({ id: 3, title: 'DROPPED' })
+  })
+  it('one id and one name on both sides is one task, changed since', () => {
+    const plan = planSync({ rev: 1, doc: of() }, of(row(2, 'SAME', { next: 'here' })), { rev: 2, doc: of(row(2, 'SAME', { due: '2027-01-01' })) })
+    expect(plan.act === 'merge' && plan.doc.nodes[1]).toMatchObject({ next: 'here', due: '2027-01-01' })
+    expect(plan.act === 'merge' && plan.doc.nodes).toHaveLength(2)
   })
 })
