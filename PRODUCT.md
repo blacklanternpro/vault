@@ -59,7 +59,7 @@ Anything that fails the §0 test in `docs/LANGUAGE.md` or the speed budget gets 
 
 ## Positioning
 
-The category standard played straight — the craft of Linear, Things and Height — with unix ideas played straight as the grammar: the directory is the way the tool thinks, not a skin. Character comes from who wrote it (blue is Claude's), raw seams (real state, not reassurance) and a voice rationed to one line a screen. No costume.
+The category standard played straight — the craft of Linear, Things and Height — with unix ideas played straight as the grammar: the directory is the way the tool thinks, not a skin. Character comes from who wrote it (the blue `←` is Claude's), raw seams (real state, not reassurance) and a voice rationed to one line a screen. No costume.
 
 ## Operating Context
 
@@ -123,7 +123,7 @@ The category standard played straight — the craft of Linear, Things and Height
 2. Two sides, one open and one tucked; the board is where you land.
 3. Three ways in, one grammar. The mouse teaches the keys.
 4. Everything storable, everything undoable, nothing scary.
-5. Who wrote it shows in blue. Real state over reassurance.
+5. Who wrote it shows as one mark, the blue `←`; it never colours the row. Real state over reassurance.
 6. Local-first; the Wire is a switch. Claude proposes, Jake disposes.
 7. Fast enough to never think about it.
 

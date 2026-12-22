@@ -49,7 +49,9 @@ test.describe('the directory, open', () => {
     await expect(row(page, 4)).toContainText('active')
     await expect(row(page, 4)).toContainText('2/4') // the loose one has its own card
     await expect(row(page, 14)).toContainText('2d late')
-    await expect(row(page, 10)).toContainText('← claude')
+    // A row Claude wrote ends in one arrow, named for a screen reader; the word is not drawn.
+    await expect(row(page, 10).getByRole('img', { name: 'Claude wrote this', exact: true })).toHaveText('←')
+    await expect(row(page, 10)).not.toContainText('claude')
     await expect(row(page, 5)).toContainText('[x]')
     await expect(row(page, 8)).toContainText('[ ]')
     // Every pointer target is at least 24 by 24.
@@ -451,4 +453,91 @@ test('a focused name in the tree keeps its whole ring, in both faces', async ({ 
     })
     expect(cut, face).toEqual([])
   }
+})
+
+/* Blue marks, it never paints: a board Claude wrote reads as calmly as one Jake typed (the owner's call, 22 Dec). */
+test.describe('a board where every row is Claude\'s', () => {
+  const INK = 'rgb(22, 24, 29)'
+  const LATE = 'rgb(196, 41, 29)'
+  const byClaude = (page: Page, id: number) => row(page, id).getByRole('img', { name: 'Claude wrote this', exact: true })
+  const all = () => {
+    const doc = sample()
+    doc.nodes.forEach((n) => (n.by = 'claude'))
+    Object.assign(doc.nodes.find((n) => n.id === 14)!, { urgent: true })
+    return doc
+  }
+
+  test('names and stems are ink, late and urgent red, active green, r&d purple; the arrow alone is blue', async ({ context, page }) => {
+    await plant(context, all())
+    await openDir(page)
+    for (const id of [1, 4, 14, 8]) await expect(nameOf(page, id)).toHaveCSS('color', INK)
+    await expect(row(page, 14).getByText('2d late', { exact: true })).toHaveCSS('color', LATE)
+    await expect(row(page, 14).getByText('^', { exact: true })).toHaveCSS('color', LATE)
+    await expect(row(page, 4).getByText('active', { exact: true })).toHaveCSS('color', 'rgb(11, 99, 55)')
+    await expect(row(page, 15).getByText('r&d', { exact: true })).toHaveCSS('color', 'rgb(107, 63, 212)')
+    for (const id of [1, 4, 8]) await expect(byClaude(page, id)).toHaveCSS('color', 'rgb(11, 95, 224)')
+    // The rule after a name, and the branch it leads to, are the tree's own grey.
+    await expect(page.locator('[data-node="4"] > .dr-hd > i')).toHaveCSS('border-top-color', 'rgb(123, 128, 138)')
+  })
+
+  test('a renamed row is yours: its arrow goes, its folder keeps its own', async ({ context, page }) => {
+    await plant(context, all())
+    await openDir(page)
+    await expect(byClaude(page, 14)).toBeVisible()
+    await page.evaluate(() => window.__vault!.run('rename', { id: 14, text: 'NAV AGAIN' }))
+    await expect(nameOf(page, 14)).toHaveText('NAV AGAIN')
+    await expect(byClaude(page, 14)).toHaveCount(0)
+    await expect(byClaude(page, 1)).toBeVisible()
+  })
+
+  test('the columns fit their longest name: no folder of 14 letters is cut, nor a task with its words, on the cursor too', async ({ context, page }) => {
+    const doc = all()
+    doc.nodes.find((n) => n.id === 2)!.title = 'fourteen-lette'
+    doc.nodes.find((n) => n.id === 14)!.title = 'REAL DEVICE TEST PASS AGAIN'
+    await plant(context, doc)
+    await openDir(page)
+    const cut = (id: number) => nameOf(page, id).evaluate((el) => el.scrollWidth > el.clientWidth)
+    const width = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().width)
+    for (const id of [1, 2, 3, 4, 14, 20]) expect(await cut(id), String(id)).toBe(false)
+    const [folder, task] = [await width('.dr-w1:not(.ns)'), await width('.dr-w2:not(.ns)')]
+    expect(folder).toBeGreaterThanOrEqual(132)
+    expect(folder).toBeLessThanOrEqual(240)
+    expect(task).toBeGreaterThan(318)
+    expect(task).toBeLessThanOrEqual(460)
+    // The cursor's own `_` and wash have their room already: nothing is cut, and no column moves.
+    for (const id of [2, 14]) {
+      await nameOf(page, id).click()
+      await expect(row(page, id)).toHaveAttribute('data-cursor', '')
+      expect(await cut(id), `cursor ${id}`).toBe(false)
+    }
+    expect([await width('.dr-w1:not(.ns)'), await width('.dr-w2:not(.ns)')]).toEqual([folder, task])
+  })
+
+  test('typing on the prompt line moves no column', async ({ context, page }) => {
+    await plant(context, all())
+    await openDir(page)
+    const at = () => page.locator('[data-node="4"] > .dr-hd').evaluate((el) => el.getBoundingClientRect().right)
+    const before = await at()
+    await page.evaluate(() => window.__vault!.send({ type: 'line', text: 'wire' }))
+    await expect(row(page, 14)).toHaveCount(0)
+    expect(await at()).toBe(before)
+  })
+})
+
+test('tucked, a word is whole or ends in an ellipsis: nothing runs under the edge', async ({ context, page }) => {
+  const doc = sample()
+  doc.nodes.forEach((n) => delete n.tonight)
+  doc.nodes.find((n) => n.id === 14)!.title = 'ADD REGISTERS AND SYNC AGAIN'
+  doc.nodes.find((n) => n.id === 4)!.title = 'ADD REGISTERS AND SYNC ONCE MORE'
+  await plant(context, doc)
+  await page.goto('/')
+  await expect(home(page)).toHaveAttribute('data-face', 'board')
+  const over = await page.locator('.dr-tree').evaluate((tree) => {
+    const edge = tree.getBoundingClientRect().left + tree.clientWidth
+    return [...tree.querySelectorAll<HTMLElement>('.dr-name, .dr-quiet')]
+      .filter((el) => el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }))
+      .filter((el) => el.getBoundingClientRect().right > edge + 0.5 || (el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow !== 'ellipsis'))
+      .map((el) => el.textContent)
+  })
+  expect(over).toEqual([])
 })

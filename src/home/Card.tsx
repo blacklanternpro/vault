@@ -2,6 +2,7 @@ import { memo, type DragEvent, type MouseEvent } from 'react'
 import { daysUntil } from '../model/doc'
 import { dueWord } from '../model/dates'
 import { dateOf } from '../shell/time'
+import { ByClaude } from './ByClaude'
 import { ClockMark, useClockOn } from './Clock'
 import { endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
@@ -147,7 +148,7 @@ function CardImpl(p: Props) {
             <span className="bk-who">
               <span className="bk-proj">{p.folder.trim() || '_'}</span>
               {/* VOICE `card-by` */}
-              {p.claude && <span className="bk-by">claude</span>}
+              {p.claude && <ByClaude className="bk-by" />}
             </span>
             <span className="bk-marks">
               {clockOn && <ClockMark />}

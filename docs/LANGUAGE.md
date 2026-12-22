@@ -65,7 +65,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 | quiet | Secondary text: counts, meta, path lines, hints. Word-safe (≥4.5:1) |
 | line | Hairlines and drawn stems. **Marks only, never a word** (3:1) |
 | edge | A card's edge and the directory's right rule |
-| claude | Claude wrote it and you haven't touched it: its cards, its marker, focus rings, the caret's mark |
+| claude | The `←` after a row Claude wrote and you haven't touched; focus rings, the caret's mark. **It marks, it never paints**: no name, stem or fill takes it |
 | late | Late, over cap (`4 of 3`), urgent |
 | active · rnd | The ACTIVE and R&D status **words** (green, purple) |
 | mark | The search match highlight. **Search marks only**; yellow is used for nothing else |
@@ -79,7 +79,7 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 **Five signal colours, no more** *(this replaces "one accent")*. Blue means Claude wrote it and you haven't touched it. Red means late. Green is active, purple is r&d. Yellow marks search matches and nothing else. Anything else saturated is a sixth colour: cut it.
 
-**Status keeps its colour, on the word.** *(This replaces "status by weight alone": flat monotone was the complaint.)* Green and purple colour the status **word**: a lane plaque, a status word in the directory, the task card's plaque. Never a card fill, a card border, a row background or a chip. The one ink-filled card is the cursor's. Claude's untouched cards are blue-edged, and the blue says who wrote it, not what state it is in.
+**Status keeps its colour, on the word.** *(This replaces "status by weight alone": flat monotone was the complaint.)* Green and purple colour the status **word**: a lane plaque, a status word in the directory, the task card's plaque. Never a card fill, a card border, a row background or a chip. The one ink-filled card is the cursor's. Who wrote it is a mark beside the name (§4), never a colour on it.
 
 ### 3.2 Type — three faces, one job each
 
@@ -106,11 +106,13 @@ Four layers. Don't flatten them into one costume and don't add a fifth.
 
 ## 4. Who wrote it decides the look
 
-1. **On the board, the face says it.** Jake's cards carry the name in the plaque. Claude's untouched cards are **blue** with a mono lower-case name.
-2. **In the directory, everything is mono**, so colour carries it: a row Claude wrote and Jake hasn't touched is marked in blue, with the plain `← claude` marker.
-3. **Touching takes ownership.** Rename, retick, move, set status or edit a Claude row and it becomes Jake's: it loses the blue and the marker. The trail keeps who wrote it.
+*(22 Dec, the owner's call: blue marks, it never paints. A board Claude wrote is the normal case, and it must read as calmly as one Jake typed.)*
+
+1. **One mark, everywhere:** a row Claude wrote and Jake hasn't touched ends in one `←`. In the directory it follows the last word of the row, in blue. On a card it follows the folder's name in the foot, white like the rest of the board. In the task card it follows the name and each subtask, in the card's pale blue. It is named `Claude wrote this`; the word `claude` is not drawn.
+2. **The mark changes nothing else.** Names, stems, status words, late and urgent look the same whoever wrote the row. Tucked, the directory keeps names only, so the mark waits for it to open.
+3. **Touching takes ownership.** Rename, retick, move, set status or edit a Claude row and it becomes Jake's: it loses the mark. The trail keeps who wrote it.
 4. Timestamps, trail lines, counts, receipts and the prompt line are the machine's: mono.
-5. No badge, no avatar, no sparkle, no "AI" label. Blue is the whole signal.
+5. No badge, no avatar, no sparkle, no "AI" label. The arrow is the whole signal.
 
 ---
 
@@ -132,13 +134,13 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 
 1. **All mono**, hard thin lines, branching sideways like a printed `tree`: `~/`, folders, tasks, subtasks, each level in its own column.
 2. The path from `~/` to the cursor is drawn heavier. The cursor is a soft wash with an ink rule under it, the name heavier, ending in `_`.
-3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `← claude`. Marks: `^` urgent, `!` late.
+3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `←`. Marks: `^` urgent (red), `!` due.
 4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds drafts (a pasted tree, dashed until filed); captured lines and proposals come with the Wire in Phase 3.
 5. **`.dusted/`** is hidden until the spine's dusted button (`a`) shows it. DUSTED is not a lane.
-6. **Tucked**, it keeps folders and task names only; subtasks fold away. It still edits: rename, add, delete and drag all work in the narrow strip. A click on a folder name focuses the board; a click anywhere else on the strip opens the directory.
+6. **Tucked**, it keeps folders and task names only; subtasks fold away. A name too long for the strip ends in an ellipsis; nothing runs under its edge, and an empty `tonight/` or `inbox/` says just `nothing`. It still edits: rename, add, delete and drag all work in the narrow strip. A click on a folder name focuses the board; a click anywhere else on the strip opens the directory.
 7. It is a full editor: add, rename, move, reorder, status, due, delete, all by mouse, key or command (`docs/ACTIONS.md`). A new or renamed row is a text field in place.
 
-**The directory may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, the cursor and `_`, a hover strip (`+ x`), `← claude`, `^` and `!` marks, `.dusted/`, a drop outline during a drag, a marked row's grey bar and dotted ring, the running clock's dot and time.
+**The directory may show:** stems, `name/`, `tonight/` and `inbox/`, `[ ]`/`[x]`, the cursor and `_`, a hover strip (`+ x`), Claude's `←`, `^` and `!` marks, `.dusted/`, a drop outline during a drag, a marked row's grey bar and dotted ring, the running clock's dot and time.
 **The directory may not show:** cards, boxes around filed rows, plaques on folders, status colour on a plate, progress bars, avatars.
 
 ### 5.4 The board
@@ -151,7 +153,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 6. **Focus on a project:** click a folder name or `cd r1i`; the board shows only that project, the prompt reads `~/r1i $`; `cd ~` clears. There are no project toggles.
 7. The task card (420px) slides in from the right **over the board**, from either side; the lanes never reshuffle.
 
-**The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, `← claude`, a marked card's dashed grey ring, the running clock's dot and time.
+**The board may show:** lanes, the chute, cards, the connector, progress as text, due, `^`, Claude's `←`, a marked card's dashed grey ring, the running clock's dot and time.
 **The board may not show:** stems, `[ ]` ticks, DUSTED as a lane, status colour on a card, a colour or symbol per project. *(11 Dec: a card's seam is a progress bar, a segment a subtask, and DONE is a column again as the week's stack of tiles.)*
 
 ### 5.5 Shared by both sides
@@ -184,7 +186,7 @@ Icons give way to the characters the tree already speaks. Set in mono, in the co
 
 ### 6.2 Structure (typography, not icons)
 
-Box-drawing stems `│ ├── └──` (and the draft's dashed `┆ ├╌╌ └╌╌`), ticks `[ ]` `[x]`, the folder slash `/`, the prompt `$`, the separator `·`, `←` (arrived from: `← claude`) and `↓` (fell into the chute). These are type set in mono, not icons.
+Box-drawing stems `│ ├── └──` (and the draft's dashed `┆ ├╌╌ └╌╌`), ticks `[ ]` `[x]`, the folder slash `/`, the prompt `$`, the separator `·`, `←` (Claude wrote it; in a message, arrived from: `← claude pushed 4 rows`) and `↓` (fell into the chute). These are type set in mono, not icons.
 
 ### 6.3 The old glyph rule, reconciled
 

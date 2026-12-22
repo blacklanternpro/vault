@@ -56,8 +56,11 @@
 .dw-crumb { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 11.5px var(--code); letter-spacing: 0.02em; color: var(--quiet); }
 .home .dw-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: -7px; border-radius: 7px; color: var(--quiet); }
 .home .dw-close:hover { background: rgba(255, 255, 255, 0.16); color: var(--ink); }
-.dw-name { margin: 10px 0 0; font: 700 26px/1.15 var(--sans); letter-spacing: -0.022em; }
-.dw-name.dw-by { color: var(--claude); }
+/* The name, and the arrow after it when Claude wrote it: a long name gives way, the arrow does not. */
+.dw-title { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
+.dw-title .dw-claude { font-size: 20px; line-height: 1; }
+.dw-name { min-width: 0; margin: 0; font: 700 26px/1.15 var(--sans); letter-spacing: -0.022em; }
+.dw-name:has(.dw-namein) { flex: 1; }
 .home .dw-namebtn { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; color: inherit; text-align: left; cursor: text; }
 .dw-namein {
   box-sizing: border-box;
@@ -86,7 +89,8 @@
 .home .dw-flag:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .home .dw-flag[aria-pressed='true'] { color: var(--ink); font-weight: 700; }
 .home .dw-urgent[aria-pressed='true'] { color: var(--late); }
-.dw-claude { font: 500 12px var(--sans); color: var(--claude); white-space: nowrap; }
+/* Claude wrote it: the arrow is blue, the words are not. */
+.dw-claude { flex: none; font: 500 14px var(--sans); color: var(--claude); white-space: nowrap; }
 
 /* ------------------------------------------------------------------ parts */
 
@@ -148,7 +152,6 @@
   transform: rotate(42deg);
 }
 .dw-ltext { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.dw-ltext.dw-by { color: var(--claude); }
 .dw-line[data-done] .dw-ltext { color: rgba(255, 255, 255, 0.7); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.45); }
 .dw-line[data-cursor] .dw-ltext { margin: 0 -5px; padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.92); color: var(--sheet); text-decoration: none; }
 .home .dw-x { flex: none; margin-left: auto; width: 24px; height: 24px; border-radius: 6px; font: 13px/24px var(--sans); color: var(--quiet); opacity: 0; }

@@ -147,7 +147,7 @@ const clockOf = (at: number) => {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-type TileProps = { id: number; title: string; folder: string; at: number; day: string; z: number; open: boolean; acts: BoardActs }
+type TileProps = { id: number; title: string; folder: string; at: number; day: string; z: number; open: boolean; dim: boolean; acts: BoardActs }
 
 /** One finished card in the done stack: its folder's name on a small glass tile; a click opens its task card. */
 const DoneTile = memo(function DoneTile(p: TileProps) {
@@ -156,10 +156,11 @@ const DoneTile = memo(function DoneTile(p: TileProps) {
     <div className="bk-tw" style={{ zIndex: p.z }}>
       <button
         type="button"
-        className="bk-tile"
+        className={p.dim ? 'bk-tile bk-dim' : 'bk-tile'}
         data-testid={`tile-${p.id}`}
         data-tile={p.id}
         data-on={p.open ? '' : undefined}
+        data-dim={p.dim ? '1' : undefined}
         aria-label={`${name}, ${p.folder}, done ${p.day} ${clockOf(p.at)}`}
         draggable
         onClick={() => p.acts.open(p.id)}
@@ -280,7 +281,7 @@ export function Board() {
   }, [doc, ui.line, reading])
   // A folder hovered in the directory keeps its own cards lit.
   const lit = hov != null && byId(doc, hov)?.parent === null ? hov : null
-  const dim = useMemo(() => (c: CardView) => (hits != null && !hits.has(c.id)) || (lit != null && c.project !== lit), [hits, lit])
+  const dim = useMemo(() => (c: Pick<CardView, 'id' | 'project'>) => (hits != null && !hits.has(c.id)) || (lit != null && c.project !== lit), [hits, lit])
   const pulled = useMemo(() => (cursor == null ? [] : pulledFrom(doc, cursor).map((n) => n.id)), [doc, cursor])
 
   // The pile's top: the hovered card when it is in the pile, else the cursor's.
@@ -374,7 +375,7 @@ export function Board() {
                       <span>{g.cards.length}</span>
                     </div>
                     {g.cards.map((c, i) => (
-                      <DoneTile key={c.node.id} id={c.node.id} title={c.node.title} folder={folderOf(c.node.id)} at={c.at} day={day.toLowerCase()} z={g.cards.length - i} open={ui.open === c.node.id} acts={acts} />
+                      <DoneTile key={c.node.id} id={c.node.id} title={c.node.title} folder={folderOf(c.node.id)} at={c.at} day={day.toLowerCase()} z={g.cards.length - i} open={ui.open === c.node.id} dim={dim({ id: c.node.id, project: projectOfId(c.node.id) ?? -1 })} acts={acts} />
                     ))}
                   </div>
                 )
