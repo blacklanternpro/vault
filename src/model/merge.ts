@@ -1,4 +1,4 @@
-import { sanitizeDoc } from './doc'
+import { highId, sanitizeDoc } from './doc'
 import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types'
 
 /*
@@ -9,12 +9,14 @@ import { MAX_EVENTS, type Doc, type Event, type Node, type Note } from './types'
  *
  * The rules, in order:
  *
- *   1. Ids minted on both sides. Both sides take `max id + 1` for a new task,
- *      so the same new id can name two different tasks. Theirs keep their ids
+ *   1. Ids minted on both sides. Both sides count up from the same last id
+ *      (`Doc.seq`), so the same new id can name two different tasks. Theirs keep their ids
  *      (an agent may already have quoted the id back to someone); mine move to
  *      fresh ids above everything, and every reference follows: children's
  *      `parent`, notes' `node`, trail events' `node`. A task added identically
- *      on both sides is one task. Notes collide the same way (rare: their ids
+ *      on both sides is one task. Mine move too when theirs handed the id out
+ *      and has since deleted that task. The merged counter is the highest of
+ *      all sides. Notes collide the same way (rare: their ids
  *      are random) and mine get a suffix.
  *   2. Tasks and notes merge field by field against the base. A field changed
  *      on one side takes that side's value. Changed on both sides to the same
@@ -75,12 +77,13 @@ const prints = new WeakMap<Doc, string>()
 /**
  * What a doc says, independent of key order and of what the model's reader
  * would tidy away (a trail line pointing at a deleted task, say). Two docs
- * with the same fingerprint are the same board.
+ * with the same fingerprint are the same board. The id counter is left out: a
+ * counter alone is not a change, and never starts a sync.
  */
 export function fingerprint(doc: Doc): string {
   const cached = prints.get(doc)
   if (cached !== undefined) return cached
-  const print = canonical(sanitizeDoc(doc))
+  const print = canonical({ ...sanitizeDoc(doc), seq: undefined })
   if (Object.isFrozen(doc)) prints.set(doc, print)
   return print
 }
@@ -132,7 +135,8 @@ export function mergeFresh(mine: Doc, theirs: Doc): MergeResult {
       tCount.set(k, left - 1)
     }
   }
-  return mergeRaw({ nodes, notes, events }, m, t)
+  // Counted past both sides: with no base there is no telling which ids theirs handed out since.
+  return mergeRaw({ nodes, notes, events, seq: Math.max(highId(m), highId(t)) }, m, t)
 }
 
 function intersect<T extends object>(a: T, b: T): T {
@@ -160,13 +164,17 @@ function mergeRaw(b: Doc, mineIn: Doc, t: Doc): MergeResult {
   const tById = new Map(t.nodes.map((n) => [n.id, n]))
   const remapped = new Map<number, number>()
   let m = mineIn
-  let fresh = Math.max(0, ...b.nodes.map((n) => n.id), ...m.nodes.map((n) => n.id), ...t.nodes.map((n) => n.id)) + 1
+  const bHigh = highId(b)
+  const tHigh = highId(t)
+  let fresh = Math.max(bHigh, highId(m), tHigh) + 1
+  /** Handed out by theirs since the base, to a task that is gone again: an agent may still hold it. */
+  const spentByTheirs = (id: number) => id > bHigh && id <= tHigh && !tById.has(id)
   for (let round = 0; round < 1000; round++) {
     const map = new Map<number, number>()
     for (const n of m.nodes) {
       if (bIds.has(n.id)) continue
       const tn = tById.get(n.id)
-      if (tn && !same(n, tn)) map.set(n.id, fresh++)
+      if (tn ? !same(n, tn) : spentByTheirs(n.id)) map.set(n.id, fresh++)
     }
     if (!map.size) break
     for (const [from, to] of map) {
@@ -229,6 +237,7 @@ function mergeRaw(b: Doc, mineIn: Doc, t: Doc): MergeResult {
     nodes: nodeOrder.map((id) => nodes.get(id)!),
     notes: noteOrder.map((id) => notes.get(id)!),
     events,
+    seq: fresh - 1,
   }
   const seen = [m.lastSeen, t.lastSeen].filter((x): x is number => typeof x === 'number')
   if (seen.length) doc.lastSeen = Math.max(...seen)

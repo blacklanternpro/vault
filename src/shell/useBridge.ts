@@ -146,8 +146,8 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
   /** One contact with the bridge; null while the bridge is off. */
   const contactRef = useRef<(() => Promise<void>) | null>(null)
   const agreedRef = useRef<(() => { doc: Doc } | null) | null>(null)
-  /** Each adopted doc → the board it replaced, to spot an undo stepping back across it. */
-  const crossings = useRef(new WeakMap<Doc, Doc>())
+  /** Each adopted doc → the board it replaced, to spot an undo stepping back across it. By their `nodes`: an undo shows a copy of the doc when only its id counter moved on. */
+  const crossings = useRef(new WeakMap<Doc['nodes'], Doc['nodes']>())
   /** The board the current notice's action was offered on; any other board retracts it. */
   const noticeOn = useRef<Doc | null>(null)
   /** Set while "restore mine" runs, so it is not mistaken for an undo across the adoption. */
@@ -228,7 +228,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       const remapped = how.kind === 'merge' && how.result.remapped.size ? how.result.remapped : undefined
       adoptRef.current(next, { undoable: !sample, ...(remapped ? { remapped } : {}) })
       if (liveRef.current?.current !== next) docRef.current = next
-      if (!sample) crossings.current.set(next, before)
+      if (!sample) crossings.current.set(next.nodes, before.nodes)
       const text = how.kind === 'take' ? adoptMessage({ kind: 'take', rev: how.rev, snapshotted }) : adoptMessage({ kind: 'merge', rev: how.rev, doc: next, result: how.result })
       const restoreMine = () => {
         // Only on the board it was offered on: anything since would be lost.
@@ -294,7 +294,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
     if (prev === doc) return
     const wasRestoring = restoring.current
     restoring.current = false
-    if (!wasRestoring && crossings.current.get(prev) === doc) {
+    if (!wasRestoring && crossings.current.get(prev.nodes) === doc.nodes) {
       // Ctrl+Z stepped back over the agent's change. Keep their copy, say so, offer the way forward.
       snapshot(prev, true)
       noticeOn.current = doc

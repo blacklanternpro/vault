@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { addNode } from '../../src/model/doc'
+import { addNode, nextId, removeNode } from '../../src/model/doc'
 import { emptyDoc, parseEnvelope, StoreError } from '../src/store'
 import { fixtureDoc, makeStore, T0, type Fixture } from './fixture'
 
@@ -101,6 +101,18 @@ describe('atomic write and backup', () => {
 })
 
 describe('put (the bridge PUT rule)', () => {
+  it('never brings the id counter down: a page that sends an older one, or none, keeps the file above it', () => {
+    fx = makeStore()
+    const top = nextId(fx.doc) - 1
+    fx.store.update((doc) => ({ doc: removeNode(addNode(doc, { parent: 1, title: 'KILN' }).doc, top + 1), result: null }))
+    const { seq, ...none } = fx.doc
+    expect(seq).toBe(top)
+    for (const doc of [fx.doc, none]) expect(fx.store.put({ app: 'vault', version: 1, savedAt: Date.now(), base: fx.store.read().rev, doc }).ok).toBe(true)
+    expect(nextId(fx.store.read().doc)).toBe(top + 2)
+    fx.store.write(fx.doc)
+    expect(nextId(fx.store.read().doc)).toBe(top + 2)
+  })
+
   it('refuses an envelope older than the file and hands back the current board', () => {
     fx = makeStore()
     const stale = { app: 'vault', version: 1, savedAt: T0 - 1, doc: addNode(fx.doc, { parent: 1, title: 'STALE' }).doc }

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { highId, withSeq } from '../model/doc'
 import type { Doc } from '../model/types'
 
 const LIMIT = 200
@@ -25,6 +26,12 @@ export type DocHistory = {
   canRedo: boolean
 }
 
+/*
+ * The id counter never goes down in a session: whatever doc is shown next (an
+ * undo's, an import's, another tab's) carries the highest one seen, so a row
+ * made after an undo never takes the undone row's id. A doc already counted
+ * that far is held as the same object; an undo step is never added for it.
+ */
 export function useHistory(initial: Doc): DocHistory {
   const [state, setState] = useState<History>({ past: [], present: initial, future: [] })
   const stateRef = useRef(state)
@@ -33,6 +40,14 @@ export function useHistory(initial: Doc): DocHistory {
   docRef.current = state.present
   const last = useRef<{ key: string; at: number } | null>(null)
 
+  const high = useRef<number | null>(null)
+  high.current ??= highId(initial)
+  /** The doc as this session shows it: its counter brought up to the highest seen. */
+  const counted = useCallback((doc: Doc) => {
+    high.current = Math.max(high.current!, highId(doc))
+    return withSeq(doc, high.current)
+  }, [])
+
   const set = useCallback((next: History) => {
     stateRef.current = next
     docRef.current = next.present
@@ -40,8 +55,9 @@ export function useHistory(initial: Doc): DocHistory {
   }, [])
 
   const commit = useCallback(
-    (next: Doc, coalesceKey?: string, windowMs = COALESCE_MS) => {
+    (to: Doc, coalesceKey?: string, windowMs = COALESCE_MS) => {
       const cur = stateRef.current
+      const next = counted(to)
       if (next === cur.present) return
       const now = Date.now()
       const merge = coalesceKey != null && last.current?.key === coalesceKey && now - last.current.at < windowMs
@@ -52,33 +68,34 @@ export function useHistory(initial: Doc): DocHistory {
         future: [],
       })
     },
-    [set],
+    [counted, set],
   )
 
   const replace = useCallback(
     (next: Doc) => {
       const cur = stateRef.current
       last.current = null
-      set({ past: [...cur.past, cur.present].slice(-LIMIT), present: next, future: [] })
+      set({ past: [...cur.past, cur.present].slice(-LIMIT), present: counted(next), future: [] })
     },
-    [set],
+    [counted, set],
   )
 
   const adopt = useCallback(
     (next: Doc) => {
       last.current = null
-      set({ past: [], present: next, future: [] })
+      set({ past: [], present: counted(next), future: [] })
     },
-    [set],
+    [counted, set],
   )
 
   const amend = useCallback(
-    (next: Doc) => {
+    (to: Doc) => {
       const cur = stateRef.current
+      const next = counted(to)
       if (next === cur.present) return
       set({ past: cur.past, present: next, future: cur.future })
     },
-    [set],
+    [counted, set],
   )
 
   const undo = useCallback(() => {
@@ -86,18 +103,18 @@ export function useHistory(initial: Doc): DocHistory {
     const prev = cur.past[cur.past.length - 1]
     if (!prev) return false
     last.current = null
-    set({ past: cur.past.slice(0, -1), present: prev, future: [cur.present, ...cur.future] })
+    set({ past: cur.past.slice(0, -1), present: counted(prev), future: [cur.present, ...cur.future] })
     return true
-  }, [set])
+  }, [counted, set])
 
   const redo = useCallback(() => {
     const cur = stateRef.current
     const nxt = cur.future[0]
     if (!nxt) return false
     last.current = null
-    set({ past: [...cur.past, cur.present], present: nxt, future: cur.future.slice(1) })
+    set({ past: [...cur.past, cur.present], present: counted(nxt), future: cur.future.slice(1) })
     return true
-  }, [set])
+  }, [counted, set])
 
   return {
     doc: state.present,

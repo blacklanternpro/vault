@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BRIDGE_KEY, readBridgeBase, readBridgeSettings, writeBridgeBase, writeBridgeSettings } from '../model/bridge'
-import { DOC_SCHEMA, addNode, byId, sanitizeDoc, setStatus, updateNode } from '../model/doc'
+import { DOC_SCHEMA, addNode, byId, highId, sanitizeDoc, setStatus, updateNode, withSeq } from '../model/doc'
 import { sameDoc } from '../model/merge'
 import { BACKUP_KEY, DOC_KEY } from '../model/store'
 import type { Doc } from '../model/types'
@@ -101,7 +101,11 @@ function mount(initial: Doc): Handle {
   // The board as the harness holds it now (rendered or not).
   Object.defineProperty(h, 'doc', { get: () => h.hist.present })
   let render: (n: number) => void = () => {}
-  const set = (next: Hist) => {
+  // As useHistory: the id counter never goes down, so an undo can show a copy of the older board.
+  let high = highId(initial)
+  const set = (to: Hist) => {
+    high = Math.max(high, highId(to.present))
+    const next = { ...to, present: withSeq(to.present, high) }
     h.hist = next
     h.live.current = next.present
     render(Math.random())
@@ -216,6 +220,23 @@ describe('useBridge', () => {
     expect(snapshots().some((s) => sameDoc(s, theirs))).toBe(true)
     undid.action!.run()
     await until(() => h.doc === theirs)
+  })
+
+  it('an undo that crosses a take which added a row is named too, also after an edit was undone on top', async () => {
+    const mine = board()
+    synced(mine, 1)
+    fakeAgent(addNode(mine, { parent: 1, title: 'theirs' }).doc, 2)
+    const h = mount(mine)
+    await until(() => h.toasts.some((t) => t.text.startsWith('took')))
+    h.commit(addNode(h.live.current, { parent: 1, title: 'oops' }).doc)
+    await until(() => h.retracted > 0)
+    h.undo()
+    await until(() => !h.live.current.nodes.some((n) => n.title === 'oops'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(h.toasts.some((t) => t.text.startsWith('undid'))).toBe(false)
+    h.undo()
+    await until(() => h.toasts.some((t) => t.text.startsWith('undid')))
+    expect(snapshots().some((s) => s.nodes.some((n) => n.title === 'theirs'))).toBe(true)
   })
 
   it('a take over the never-saved sample is not undoable and offers no "restore mine"', async () => {

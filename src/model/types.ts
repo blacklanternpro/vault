@@ -80,6 +80,12 @@ export type Doc = {
   notes: Note[]
   /** The trail, oldest first, capped at MAX_EVENTS. */
   events: Event[]
+  /**
+   * The highest row id this board has ever handed out. It only goes up, so a
+   * deleted (or undone) row's id is never given to another one: an agent may
+   * still hold it, and the trail may still name it.
+   */
+  seq?: number
   /** When this board was last closed or left, ms since epoch. "Since last time" reads from here. */
   lastSeen?: number
 }

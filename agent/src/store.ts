@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { sanitizeDoc } from '../../src/model/doc.js'
+import { highId, sanitizeDoc, withSeq } from '../../src/model/doc.js'
 import type { Doc } from '../../src/model/types.js'
 
 /*
@@ -14,6 +14,7 @@ import type { Doc } from '../../src/model/types.js'
  *   - everything written has been through sanitizeDoc;
  *   - a read-modify-write holds a lock file, so the MCP process and the HTTP
  *     bridge cannot interleave their updates;
+ *   - the id counter never goes down, whatever copy is written over it;
  *   - a file that cannot be read is never overwritten: it is parked under
  *     `vault.json.unreadable-<time>` first.
  *
@@ -137,15 +138,18 @@ export class FileStore {
 
   /** Writes the whole board. The doc is sanitized on the way through. */
   write(doc: Doc, savedAt = Date.now()): Snapshot {
-    return this.locked(() => this.writeUnlocked(doc, savedAt, this.currentRev() + 1))
+    return this.locked(() => {
+      const { doc: was, rev } = this.current()
+      return this.writeUnlocked(withSeq(doc, highId(was)), savedAt, rev + 1)
+    })
   }
 
-  /** The file's rev, or 0 when there is no readable file (a write over an unreadable one parks it first). */
-  private currentRev(): number {
+  /** The file as it is, or an empty board at rev 0 when there is no readable file (a write over an unreadable one parks it first). */
+  private current(): Pick<Snapshot, 'doc' | 'rev'> {
     try {
-      return this.read().rev
+      return this.read()
     } catch {
-      return 0
+      return { doc: emptyDoc(), rev: 0 }
     }
   }
 
@@ -179,7 +183,7 @@ export class FileStore {
       if (base !== undefined) {
         if (base !== current.rev) return { ok: false, current }
       } else if (savedAt != null && savedAt < current.savedAt) return { ok: false, current }
-      return { ok: true, snapshot: this.writeUnlocked(doc, savedAt ?? Date.now(), current.rev + 1) }
+      return { ok: true, snapshot: this.writeUnlocked(withSeq(doc, highId(current.doc)), savedAt ?? Date.now(), current.rev + 1) }
     })
   }
 

@@ -689,7 +689,7 @@ export function Studio() {
       replace(next)
       setOpenId(null)
       setSelected(null)
-      toast(`Imported ${next.nodes.length} items from ${file.name}`, undoOf(next, () => before))
+      toast(`Imported ${next.nodes.length} items from ${file.name}`, undoOf(history.ref.current, () => before))
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't read that file.")
     }
@@ -701,7 +701,7 @@ export function Studio() {
     const before = history.ref.current
     snapshot(before, true)
     replace(found.doc)
-    toast(`Restored the snapshot from ${new Date(at).toLocaleString()}`, undoOf(found.doc, () => before))
+    toast(`Restored the snapshot from ${new Date(at).toLocaleString()}`, undoOf(history.ref.current, () => before))
   }
 
   /* --------------------------------------------------------- agent handoff

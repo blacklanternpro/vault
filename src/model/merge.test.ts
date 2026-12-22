@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, addNote, byId, logEvent, markSeen, moveCard, removeNode, removeNote, reparentNode, sanitizeDoc, setNoteText, setStatus, updateNode } from './doc'
+import { addNode, addNote, byId, highId, logEvent, markSeen, moveCard, removeNode, removeNote, reparentNode, sanitizeDoc, setNoteText, setStatus, updateNode, withSeq } from './doc'
 import { fingerprint, merge, mergeFresh } from './merge'
 import { seedDoc } from './seed'
 import type { Doc } from './types'
@@ -362,5 +362,58 @@ describe('mergeFresh: no agreed base to merge against', () => {
   it('of identical boards is the board', () => {
     const b = board()
     expect(fingerprint(mergeFresh(b, b).doc)).toBe(fingerprint(b))
+  })
+})
+
+describe('merge: the id counter', () => {
+  const base = () =>
+    sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'harbour', status: 'none', parent: null },
+        { id: 2, title: 'KILN', status: 'pending', parent: 1 },
+        { id: 3, title: 'OLD TASK', status: 'pending', parent: 1 },
+      ],
+    })
+
+  it('merge: a report on a deleted task never lands on a new one', () => {
+    const b = base()
+    const made = addNode(removeNode(b, 3), { parent: 1, title: 'SEND THE INVOICE' })
+    const theirs = logEvent(updateNode(b, 3, { next: 'chase the proof' }), 'report', 'half done', 3, 50)
+    const r = merge(b, made.doc, theirs)
+    const invoice = r.doc.nodes.find((n) => n.title === 'SEND THE INVOICE')!
+    expect(invoice).not.toHaveProperty('next')
+    expect(r.doc.events.filter((e) => e.node === invoice.id)).toEqual([])
+    expect(node(r.doc, 3)).toMatchObject({ title: 'OLD TASK', next: 'chase the proof' })
+    expect(r.conflicts).toEqual([{ on: 'node', id: 3, field: 'deleted', kept: 'theirs' }])
+  })
+
+  it('is the highest of every side, and moved ids start above it', () => {
+    const b = base()
+    const mine = addNode(b, { parent: 1, title: 'mine' }).doc
+    const theirs = withSeq(addNode(b, { parent: 1, title: 'theirs' }).doc, 11)
+    const r = merge(b, mine, theirs)
+    expect(r.remapped).toEqual(new Map([[4, 12]]))
+    expect(highId(r.doc)).toBe(12)
+    expect(highId(merge(withSeq(b, 30), mine, theirs).doc)).toBeGreaterThanOrEqual(30)
+    const f = mergeFresh(mine, theirs)
+    expect(f.remapped).toEqual(new Map([[4, 12]]))
+    expect(highId(f.doc)).toBe(12)
+  })
+
+  it('a new row of mine moves off an id the other side handed out and has since deleted', () => {
+    const b = base()
+    const mine = addNode(b, { parent: 1, title: 'mine' }).doc
+    const theirs = removeNode(addNode(b, { parent: 1, title: 'theirs, gone' }).doc, 4)
+    const r = merge(b, mine, theirs)
+    expect(r.remapped).toEqual(new Map([[4, 5]]))
+    expect(node(r.doc, 5).title).toBe('mine')
+    // With no agreed base there is no telling, so nothing moves for it.
+    expect(mergeFresh(mine, theirs).remapped.size).toBe(0)
+  })
+
+  it('a counter alone is not a change', () => {
+    const b = base()
+    expect(fingerprint(withSeq(b, 99))).toBe(fingerprint(b))
+    expect(fingerprint(markSeen(b, 5))).not.toBe(fingerprint(b))
   })
 })

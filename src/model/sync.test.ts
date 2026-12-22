@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, byId, removeNode, sanitizeDoc, setStatus, updateNode } from './doc'
+import { addNode, byId, highId, removeNode, sanitizeDoc, setStatus, updateNode, withSeq } from './doc'
 import { sameDoc } from './merge'
 import { adoptMessage, planSync, pushLanded } from './sync'
 import { seedDoc } from './seed'
@@ -57,6 +57,31 @@ describe('planSync: every contact compares (rev + local changes)', () => {
     expect(p.result.theirChanges).toBe(1)
   })
 
+  it('a take never brings the id counter down below the one on screen', () => {
+    const b = board()
+    const t = updateNode(b, 2, { title: 'theirs' })
+    const p = planSync({ rev: 4, doc: b }, withSeq(b, 9), { rev: 5, doc: t })
+    expect(p).toMatchObject({ act: 'take', changes: 1 })
+    expect(p.act === 'take' && highId(p.doc)).toBe(9)
+    // Already there: their copy itself, not another one.
+    expect(planSync({ rev: 4, doc: b }, b, { rev: 5, doc: t })).toMatchObject({ act: 'take', doc: t })
+  })
+
+  it('a new row of mine does not take an id their side has handed out since, though their board reads the same', () => {
+    const b = board()
+    const m = addNode(b, { parent: 1, title: 'mine' }).doc
+    const p = planSync({ rev: 4, doc: b }, m, { rev: 6, doc: withSeq(b, 4) })
+    expect(p).toMatchObject({ act: 'merge', rev: 6 })
+    expect(p.act === 'merge' && p.doc.nodes.find((n) => n.title === 'mine')?.id).toBe(5)
+  })
+
+  it('a counter alone never starts a sync', () => {
+    const b = board()
+    expect(planSync({ rev: 4, doc: b }, withSeq(b, 9), { rev: 4, doc: b }).act).toBe('none')
+    expect(planSync({ rev: 4, doc: b }, b, { rev: 4, doc: withSeq(b, 9) }).act).toBe('none')
+    expect(planSync(null, withSeq(b, 9), { rev: 4, doc: b }).act).toBe('none')
+  })
+
   it('a reused rev (file restored from .bak, deleted, or another --file) is still compared by content', () => {
     const b = board()
     const other = sanitizeDoc({ nodes: [{ id: 5, title: 'ANOTHER BOARD', status: 'none', parent: null }], notes: [] })
@@ -95,7 +120,8 @@ describe('planSync: no agreed base (first contact, or lost)', () => {
 
   it('a browser that never saved (the sample board) takes theirs', () => {
     const t = board()
-    expect(planSync(null, seedDoc(), { rev: 2, doc: t }, { mineUnsaved: true })).toMatchObject({ act: 'take', doc: t, rev: 2 })
+    // Theirs row for row; the id counter carries on from the sample's, as in any session.
+    expect(planSync(null, seedDoc(), { rev: 2, doc: t }, { mineUnsaved: true })).toEqual({ act: 'take', doc: withSeq(t, highId(seedDoc())), rev: 2 })
   })
 
   it('two real boards: a union merge (nothing dropped)', () => {

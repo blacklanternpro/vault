@@ -14,21 +14,29 @@ function clone(doc: Doc): Doc {
     events: doc.events.map((e) => ({ ...e })),
   }
   for (const n of next.nodes) if (n.links === undefined) delete n.links
+  // Counted before anything is taken out of the copy.
+  const high = highId(doc)
+  if (high) next.seq = high
   if (doc.lastSeen != null) next.lastSeen = doc.lastSeen
   return next
 }
 
 /** Ids stay small whole numbers, whatever an import claims. */
 export const MAX_ID = 1_000_000_000
+/** The highest id a saved counter or trail line is believed about: a damaged one near MAX_ID would leave no room for new rows. */
+const MAX_SEQ = MAX_ID - 1_000_000
 /** No tree goes deeper than this; an import that does is cut at this depth. */
 export const MAX_DEPTH = 64
 
 /*
  * A finished Doc is frozen (its arrays), so it can never change under a cached
  * index. Docs still being built inside an operation are not frozen, and are
- * read the slow way.
+ * read the slow way. The id counter is brought up to the rows here, so every
+ * finished Doc carries one.
  */
 function freeze(doc: Doc): Doc {
+  const high = highId(doc)
+  if (high && doc.seq !== high) doc.seq = high
   Object.freeze(doc.nodes)
   Object.freeze(doc.notes)
   Object.freeze(doc.events)
@@ -232,8 +240,22 @@ export function searchPaths(doc: Doc, query: string): Set<number> {
 
 /* ---------------------------------------------------------------- shaping */
 
+/** The highest id this doc knows of: its counter, its rows, and what its trail names. */
+export function highId(doc: Doc): number {
+  let high = doc.seq ?? 0
+  for (const n of doc.nodes) if (n.id > high) high = n.id
+  for (const e of doc.events) if (e.node !== undefined && e.node > high) high = e.node
+  return high
+}
+
+/** The id the next new row takes: one never handed out before. */
 export function nextId(doc: Doc): number {
-  return doc.nodes.reduce((m, n) => Math.max(m, n.id), 0) + 1
+  return highId(doc) + 1
+}
+
+/** The doc with its id counter at least at `atLeast`: the same doc when it is already there, else a frozen copy (which shares its lists). */
+export function withSeq(doc: Doc, atLeast: number): Doc {
+  return (doc.seq ?? 0) >= atLeast ? doc : freeze({ ...doc, seq: atLeast })
 }
 
 /**
@@ -787,17 +809,18 @@ export function hitchNote(doc: Doc, id: string, nodeId: number | null): Doc {
 
 /**
  * Which fields `sanitizeDoc` keeps, as one number: 1 the Phase 1 board, 2 adds
- * the new home's `start`, `prompt` and `by`. vault-agent's `/health` reports
+ * the new home's `start`, `prompt` and `by`, 3 the id counter `seq`. vault-agent's `/health` reports
  * it, so a helper started before a field existed can be told apart (a helper
  * on an older schema strips the newer fields from every copy it writes).
  */
-export const DOC_SCHEMA = 2
+export const DOC_SCHEMA = 3
 
 /**
  * Turns anything that claims to be a Doc into one that is safe to render:
  * unknown fields dropped, bad statuses repaired, duplicate ids renumbered,
- * missing parents and cycles broken. Throws only when there is nothing
- * recognisable at all.
+ * missing parents and cycles broken. The id counter starts above every id the
+ * raw doc names, trail lines about rows long gone included. Throws only when
+ * there is nothing recognisable at all.
  */
 export function sanitizeDoc(raw: unknown): Doc {
   if (!raw || typeof raw !== 'object') throw new Error('not a document')
@@ -811,6 +834,13 @@ export function sanitizeDoc(raw: unknown): Doc {
     const raw = item && typeof item === 'object' ? (item as Node).id : undefined
     if (isSafeId(raw)) maxId = Math.max(maxId, raw)
   }
+  const { seq: rawSeq, events: rawEvents } = raw as { seq?: unknown; events?: unknown }
+  const count = (id: unknown) => {
+    if (isSafeId(id) && id <= MAX_SEQ) maxId = Math.max(maxId, id)
+  }
+  count(rawSeq)
+  // Before the lines are read: one that points at a missing row loses its pointer below.
+  if (Array.isArray(rawEvents)) for (const e of rawEvents) if (e && typeof e === 'object') count((e as Event).node)
   for (const item of src.nodes) {
     if (!item || typeof item !== 'object') continue
     const n = item as Record<string, unknown>
@@ -895,8 +925,8 @@ export function sanitizeDoc(raw: unknown): Doc {
     }
   }
   const events: Event[] = []
-  if (Array.isArray((raw as { events?: unknown }).events)) {
-    for (const item of (raw as { events: unknown[] }).events) {
+  if (Array.isArray(rawEvents)) {
+    for (const item of rawEvents) {
       if (!item || typeof item !== 'object') continue
       const e = item as Record<string, unknown>
       if (typeof e.at !== 'number' || !Number.isFinite(e.at) || !isEventKind(e.kind) || typeof e.text !== 'string') continue
@@ -906,6 +936,7 @@ export function sanitizeDoc(raw: unknown): Doc {
     }
   }
   const doc: Doc = { nodes, notes, events: events.slice(-MAX_EVENTS) }
+  if (maxId) doc.seq = maxId
   const lastSeenRaw = (raw as { lastSeen?: unknown }).lastSeen
   if (typeof lastSeenRaw === 'number' && Number.isFinite(lastSeenRaw) && lastSeenRaw > 0) doc.lastSeen = Math.round(lastSeenRaw)
   return freeze(normalize(doc))

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addNode, byId, setNoteText, addNote } from './doc'
+import { addNode, addNote, byId, nextId, removeNode, setNoteText } from './doc'
 import { parseLegacy } from './legacy'
 import { BACKUP_KEY, DOC_KEY, exportText, importText, listBackups, load, save, sizeLabel, snapStamp, snapshot } from './store'
 import { seedDoc } from './seed'
@@ -35,6 +35,19 @@ describe('round trip', () => {
     let doc = seedDoc()
     for (const text of TRICKY) doc = addNode(doc, { parent: 1, title: text }).doc
     expect(importText(exportText(doc))).toEqual(doc)
+  })
+})
+
+describe('the id counter', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('the counter survives a save and load', () => {
+    const made = addNode(seedDoc(), { parent: 1, title: 'kiln' })
+    const doc = removeNode(made.doc, made.id)
+    expect(save(doc)).toBe(true)
+    expect(load().doc).toEqual(doc)
+    expect(nextId(load().doc)).toBe(made.id + 1)
+    expect(nextId(importText(exportText(doc)))).toBe(made.id + 1)
   })
 })
 

@@ -151,13 +151,15 @@ function readClipboard(): Promise<string> {
 const NO_PASTE: Say = { text: 'no clipboard access. press ctrl+v instead', code: 1 }
 
 /**
- * The same board, the last-seen stamp aside: leaving the tab stamps it (an
- * amend, not an edit), and that must not stop the offered `undo` working.
+ * The same board, the last-seen stamp and the id counter aside: leaving the
+ * tab stamps it (an amend, not an edit), and that must not stop the offered
+ * `undo` working.
  */
 function sameBut(a: Doc, b: Doc): boolean {
   if (a === b) return true
   if (a.nodes.length !== b.nodes.length) return false
-  return JSON.stringify({ ...a, lastSeen: 0 }) === JSON.stringify({ ...b, lastSeen: 0 })
+  const said = (d: Doc) => JSON.stringify({ ...d, seq: 0, lastSeen: 0 })
+  return said(a) === said(b)
 }
 
 /** Called once, in Home. */

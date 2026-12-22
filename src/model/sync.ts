@@ -1,4 +1,4 @@
-import { byId, sanitizeDoc } from './doc'
+import { byId, highId, sanitizeDoc, withSeq } from './doc'
 import { canonical, countChanges, merge, mergeFresh, sameDoc, type Conflict, type MergeResult } from './merge'
 import type { Doc } from './types'
 
@@ -21,6 +21,10 @@ import type { Doc } from './types'
  * again, `serve` pointed at another --file), so the rev is only the `base` a
  * push names, never proof that nothing changed. A rev that moved with the
  * same board (another tab pushed the same thing) is just remembered.
+ * The id counter (`Doc.seq`) is not content, and never goes down: a take keeps
+ * mine when it is higher, and a counter of theirs that moved on under the same
+ * board sends my change through the merge, so a new task of mine does not take
+ * an id they have handed out.
  * Never stamp-and-win: a push always names the rev it was built on, and a 409
  * comes back through here as "both changed".
  *
@@ -49,20 +53,25 @@ function blank(doc: Doc): boolean {
   return doc.nodes.length === 0 && doc.notes.length === 0
 }
 
+/** Theirs, with the id counter no lower than the one on screen. */
+function take(mine: Doc, theirs: Theirs): { act: 'take'; doc: Doc; rev: number } {
+  return { act: 'take', doc: withSeq(theirs.doc, highId(mine)), rev: theirs.rev }
+}
+
 export function planSync(agreed: Agreed | null, mine: Doc, theirs: Theirs, opts: { mineUnsaved?: boolean } = {}): SyncPlan {
   if (!agreed) {
     if (sameDoc(mine, theirs.doc)) return { act: 'none', agreed: { rev: theirs.rev, doc: theirs.doc } }
-    if (opts.mineUnsaved) return blank(theirs.doc) ? { act: 'none', agreed: null } : { act: 'take', doc: theirs.doc, rev: theirs.rev }
+    if (opts.mineUnsaved) return blank(theirs.doc) ? { act: 'none', agreed: null } : take(mine, theirs)
     if (blank(theirs.doc)) return { act: 'push', doc: mine, base: theirs.rev }
-    if (blank(mine)) return { act: 'take', doc: theirs.doc, rev: theirs.rev }
+    if (blank(mine)) return take(mine, theirs)
     const result = mergeFresh(mine, theirs.doc)
     return { act: 'merge', doc: result.doc, rev: theirs.rev, result }
   }
   const mineChanged = !sameDoc(mine, agreed.doc)
   const theirsChanged = !sameDoc(theirs.doc, agreed.doc)
   if (!mineChanged && !theirsChanged) return { act: 'none', agreed: theirs.rev === agreed.rev ? agreed : { ...agreed, rev: theirs.rev } }
-  if (!theirsChanged) return { act: 'push', doc: mine, base: theirs.rev }
-  if (!mineChanged) return { act: 'take', doc: theirs.doc, rev: theirs.rev, changes: countChanges(agreed.doc, theirs.doc) }
+  if (!theirsChanged && highId(theirs.doc) <= highId(agreed.doc)) return { act: 'push', doc: mine, base: theirs.rev }
+  if (!mineChanged) return { ...take(mine, theirs), changes: countChanges(agreed.doc, theirs.doc) }
   const result = merge(agreed.doc, mine, theirs.doc)
   return { act: 'merge', doc: result.doc, rev: theirs.rev, result }
 }
