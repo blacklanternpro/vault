@@ -41,6 +41,7 @@ describe('vercel.json', () => {
   it('guards every page, and leaves the sign-in page the policy it sends itself', () => {
     for (const path of ['/', '/classic/', '/index.html', '/assets/home.js', '/authorized', '/tokens']) {
       expect(headersOf(path).get('content-security-policy'), path).toContain("frame-ancestors 'none'")
+      expect(headersOf(path).get('content-security-policy')!.match(/default-src/g), `${path}: one policy, not two at once`).toHaveLength(1)
     }
     // form-action on /authorize would stop the way back to Claude.
     for (const path of ['/authorize', '/token', '/register', '/api/board', '/.well-known/oauth-protected-resource/api/mcp']) expect(headersOf(path).get('content-security-policy'), path).toBeNull()
