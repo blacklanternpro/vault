@@ -325,7 +325,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | board pane | `Board` | same |
 | new-folder field | `New folder name` | same |
 | prompt line input | `Command` | same |
-| prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers) | same |
+| prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers; not drawn below 900px) | same |
 | prompt path | `~/ $` at the top, `~/r1i $` focused (drawn, mono) | same |
 | prompt placeholder | `find, or : a command` (§4) | same |
 | task card (the drawer) | `Task card` | same |

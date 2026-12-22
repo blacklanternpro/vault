@@ -167,7 +167,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 - **Prompt line:** 38px, `night`, padding `0 8px 0 16px`, gap 10px. Focus draws a 2px `caret` rule along its top edge.
 - **Task card:** 420px wide, over the board from the right; it slides in over 0.25s `cubic-bezier(.22,.8,.2,1)` (`dw-in`).
 - **The sheet:** the same 420px frame and the same slide, where the task card comes in. Settings, snapshots, wire, time, review and the report paste open in it; one sheet or the task card at a time, never both. A mono title (13px, 700) over a list of 30px rows that the keys walk; a row under the keys or the pointer reads in reverse (`ink` plate, white text), as the menu's does.
-- Below 900px, the new home does not restack in slice 1 (the phone is its own build).
+- **Below 900px** (a stopgap; the phone is its own build): the spine and the directory at its full width, padding `16px 14px`. No board, no swap. Folders, tasks and subtasks stack on one set of stems, 20px a step; names wrap and are never cut, and the words after a name wrap under it together. The task card and the sheets are the screen's width less 8px each side; the card is solid `#141b18`, its name 22px. The prompt line drops `jake@vault`.
 
 ## 5. Shapes and surface
 

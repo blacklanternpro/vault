@@ -281,6 +281,18 @@ body {
   background: var(--sheet);
 }
 
+/* Below 900px: one pane beside the spine, the directory at its full width; the board is not drawn (Home.tsx). */
+@media (max-width: 899.98px) {
+  .home .dir {
+    width: 100%;
+    padding: 16px 14px;
+    border-right: 0;
+  }
+
+  /* The room goes to what is typed. */
+  .home .pr-who { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home {
     --t: 0s;

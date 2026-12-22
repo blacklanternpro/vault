@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { isClipText } from '../model/clip'
 import { actionForKey, fits, perform } from './actions'
 import { matches, typed } from './keys'
@@ -16,7 +16,8 @@ import { useVault, useVaultSession, VaultContext } from './useVault'
 /*
  * The frame: spine | directory | board, the prompt line across the foot, the
  * drawer (or the sheet, never both) over the right edge. Which side is open
- * is `ui.face`; the swap is CSS (home.css) on data-face.
+ * is `ui.face`; the swap is CSS (home.css) on data-face. Below 900px there is
+ * one pane, the directory: a stopgap until the phone has its own build.
  */
 
 /** Actions whose direction comes from the key that was pressed (`put`: `p` after the row, `P` inside it). */
@@ -53,6 +54,15 @@ const onPage = (el: EventTarget | null) => el === document.body || (el instanceo
 /** Focus is inside the directory: only there does Tab indent (and Shift+Tab outdent); elsewhere it moves focus. */
 const inDirectory = (el: EventTarget | null) => el instanceof Element && el.closest('[data-testid="dir"]') !== null
 
+/** Below 900px there is one pane, the directory (home.css, directory.css and drawer.css hold the same width). */
+const NARROW = '(max-width: 899.98px)'
+const isNarrow = () => matchMedia(NARROW).matches
+function onNarrow(f: () => void) {
+  const query = matchMedia(NARROW)
+  query.addEventListener('change', f)
+  return () => query.removeEventListener('change', f)
+}
+
 export function Home() {
   const vault = useVaultSession()
   return (
@@ -65,6 +75,18 @@ export function Home() {
 function Frame() {
   const vault = useVault()
   const { ui, run, exec, send, ctx: latest } = vault
+
+  // One pane: the directory is open whatever asks for the board, before anything is painted. Widened again, the side that was open comes back.
+  const narrow = useSyncExternalStore(onNarrow, isNarrow)
+  const { face } = ui
+  const wide = useRef(face)
+  const wasNarrow = useRef(false)
+  useLayoutEffect(() => {
+    if (narrow && face !== 'tree') send({ type: 'face', face: 'tree' })
+    else if (!narrow && wasNarrow.current && face !== wide.current) send({ type: 'face', face: wide.current })
+    else if (!narrow) wide.current = face
+    wasNarrow.current = narrow
+  }, [narrow, face, send])
 
   // One key listener for the whole home. It reads the session as it is now, not as the last frame drew it.
   useEffect(() => {
@@ -99,6 +121,8 @@ function Frame() {
       if ((e.key === 'Enter' || e.key === ' ') && ownControl(e.target)) return
       if (e.key === 'Tab' && !inDirectory(e.target)) return
       if (!def) return
+      // One pane: there is no other side to swap to.
+      if (def.id === 'pivot' && isNarrow()) return
       // Ctrl+V is the browser's to do: the paste event it sends carries the text (below).
       if (def.id === 'paste-tree') return
       if (def.id === 'yank' && (e.ctrlKey || e.metaKey) && selecting()) return
@@ -185,7 +209,7 @@ function Frame() {
       <div className="home-main">
         <div className="home-panes">
           <Directory />
-          <Board />
+          {!narrow && <Board />}
         </div>
         <Prompt />
       </div>

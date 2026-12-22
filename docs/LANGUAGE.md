@@ -32,7 +32,7 @@ Fail any one: cut it. Don't argue for it.
 2. **Two sides of one set of rows.** The directory and the card board sit side by side beside a thin icon spine. One is open and the other is tucked; **it opens with the board open**, and clicking the tucked side swaps them. There is no toggle anywhere (`v` is only the key for the same swap).
 3. **Unix is the grammar, not the costume.** `ls`, `cd`, `mv`, `rm -r`, `man` are used because they are exact and short. No green-on-black, no phosphor, no CRT, no terminal skin. The field stays light.
 4. **The lack of costume is the position.** Character comes from three places a costume can't reach: who wrote it (§4), raw seams (§6), and the voice, rationed (§8).
-5. **Desktop first** (~1440). The new home does not restack below 900px in slice 1 (the phone is its own build). Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
+5. **Desktop first** (~1440). Below 900px the home is one pane, the directory (no board, no swap), and the task card takes the screen: a stopgap, since the phone is its own build. Phone: Claude first (the Wire), a tree-only PWA after Phase 4. Not mobile-first.
 6. Playing the standard straight is not permission to be careless: geometry measured, contrast held, type sized by ink width, motion that explains what moved. A quiet field shows every loose value.
 
 ---

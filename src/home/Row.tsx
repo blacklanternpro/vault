@@ -247,12 +247,16 @@ export const Row = memo(function Row(p: RowProps) {
         </button>
       )}
       {clockOn && <ClockMark />}
-      {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
-      {p.meta && <em className="dr-meta">{p.meta}</em>}
-      {p.urgent && <em className="dr-meta dr-late">^</em>}
-      {p.wait && <em className="dr-meta">{p.wait}</em>}
-      {p.late && <em className="dr-meta dr-late">{p.late}</em>}
-      {p.claude && <ByClaude className="dr-meta dr-by" />}
+      {(p.status || p.meta || p.urgent || p.wait || p.late || p.claude) && (
+        <span className="dr-after">
+          {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
+          {p.meta && <em className="dr-meta">{p.meta}</em>}
+          {p.urgent && <em className="dr-meta dr-late">^</em>}
+          {p.wait && <em className="dr-meta">{p.wait}</em>}
+          {p.late && <em className="dr-meta dr-late">{p.late}</em>}
+          {p.claude && <ByClaude className="dr-meta dr-by" />}
+        </span>
+      )}
       {field && <Field acts={acts} label={sentence(FIELD_WORD[field] ?? field)} placeholder={FIELD_WORD[field] ?? field} onEnter={(text) => run(FIELD_RUN[field], { id: p.id, text })} />}
       {hot && !p.edit && (
         <span className="dr-handles">
