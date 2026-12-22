@@ -118,7 +118,7 @@ jobs:
       - name: Install Chromium system deps (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      # The budget is hard (e2e/perf/home.perf.ts): every key a median under 50 ms and a p95 under 100 ms, and the swap at most 6 long frames here, 3 elsewhere.
+      # The budget is hard (e2e/perf/home.perf.ts): every key a median under 50 ms and a p95 under 100 ms, and the swap at most 3 long frames.
       - name: Speed harness
         run: npm run perf
       - name: Results to the job summary

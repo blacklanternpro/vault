@@ -15,8 +15,8 @@ import { genEnvelope } from '../../scripts/gen-board'
  * 50 ms and p95 under 100 ms, the batches on 200 rows included; the swap (`v`,
  * five times) a median frame of at most 17.5 ms (an idle rAF loop already gives
  * ~16.7) and at most 3 frames longer than 33.4 ms across the five 0.6 s windows
- * (dropped frames are what a janky swap looks like), 6 on CI, whose machines
- * are shared and draw in software: that is one a swap and one over.
+ * (dropped frames are what a janky swap looks like). The same everywhere.
+ * Measured with Playwright's trace off (playwright.config.ts), in CI too.
  *
  *   PERF_CPU=2    slows the page's main thread that many times (Chrome's own
  *                 throttle), to stand in for a slower machine.
@@ -36,7 +36,7 @@ const MEDIAN_MS = 50
 const P95_MS = 100
 const FRAME_MS = 17.5
 const LONG_FRAME_MS = 33.4
-const MAX_LONG_FRAMES = process.env.CI ? 6 : 3
+const MAX_LONG_FRAMES = 3
 const WARMUP = 3
 const SWAPS = 5
 
@@ -144,7 +144,8 @@ const RUNS = Number(process.env.PERF_RUNS ?? 30)
 const LOADS = Number(process.env.PERF_LOADS ?? 5)
 const RUN_ID = process.env.PERF_RUN_ID ?? 'local'
 
-test('home: 1,000 items generated as asked', () => {
+test('home: 1,000 items generated as asked, and no trace to time along with them', () => {
+  expect(test.info().project.use.trace).toBe('off')
   expect(board.doc.nodes.length).toBe(1000)
 })
 
@@ -297,7 +298,7 @@ test('keypress-to-paint: J x200, then a batch on 200 rows (D, x, ^, m and ! answ
   expect(misses, misses.join('\n')).toEqual([])
 })
 
-test(`the swap (v) x5: median frame at most 17.5 ms, at most ${MAX_LONG_FRAMES} long frames`, async ({ page }) => {
+test('the swap (v) x5: median frame at most 17.5 ms, at most 3 long frames', async ({ page }) => {
   await open(page, 'board')
   await page.locator('body').click({ position: { x: 700, y: 5 } })
   const frames: number[] = []
