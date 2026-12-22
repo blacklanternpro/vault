@@ -1,6 +1,6 @@
 ---
 name: VAULT
-description: One person's ledger as a directory and a card board side by side on a cool light field, a dark spine and prompt line, blue for Claude.
+description: One person's ledger as a directory and a card board side by side on a cool light field, a dark spine and prompt line, blue for Claude's mark.
 colors:
   ground: "#e7e9ed"
   sheet: "#fffffe"
@@ -56,8 +56,6 @@ components:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
     height: "88px"
-  card-claude:
-    textColor: "{colors.claude}"
   card-cursor:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.sheet}"
@@ -74,7 +72,7 @@ Two builds live in this repo during Phase 2:
 
 ## 1. North star
 
-**"The directory, played straight."** A cool near-white field, hard thin lines, a tree you can drive with the mouse, the keys or a line of shell, and a board of cards beside it. Two sides, one set of rows. Character comes from who wrote what (blue is Claude's), from real state shown plainly, and from a voice used once a screen.
+**"The directory, played straight."** A cool near-white field, hard thin lines, a tree you can drive with the mouse, the keys or a line of shell, and a board of cards beside it. Two sides, one set of rows. Character comes from who wrote what (the blue `←` is Claude's), from real state shown plainly, and from a voice used once a screen.
 
 - Three columns: a dark icon spine, the directory, the board. The prompt line runs along the foot. It opens with the board open and the directory tucked; clicking the tucked side swaps them.
 - Cards are the only things with soft depth. The spine, the directory and the prompt line stay flat.
@@ -97,7 +95,7 @@ Contrast is the WCAG 2.x ratio (relative luminance of the sRGB values, `(L1 + .0
 | ink | `#16181d` | primary text; the cursor plate and the cursor card (sheet text on it) |
 | night | `#111318` | the spine and the prompt line |
 | line | `#7b808a` | hairlines and the directory's drawn stems. **A mark, never a word** |
-| claude | `#0b5fe0` | Claude wrote it and you haven't touched it; focus ring; the `←` marker |
+| claude | `#0b5fe0` | the `←` after a row Claude wrote and you haven't touched; focus ring. Never a name, a stem or a fill |
 | late | `#c4291d` | late, over cap (`4 of 3`), urgent |
 | active | `#0b6337` | the ACTIVE status word |
 | rnd | `#6b3fd4` | the R&D status word |
@@ -138,7 +136,7 @@ The cursor plate: sheet on ink 17.75, ground on ink 14.61.
 ### 2.2 Rules
 
 1. **Five signal colours and no more.** Blue (claude), red (late), green (active), purple (rnd), yellow (mark). Yellow is for search marks and nothing else. A sixth saturated colour is cut.
-2. **Status keeps its colour, on the word.** Green and purple colour the status word (lane plaque, status word, task card plaque). Never a card fill, border, row background or chip. The one ink-filled card is the cursor's (`#17191e`); Claude's untouched cards are blue-edged (`#a8c7fb` border, blue words), and the blue says who wrote it.
+2. **Status keeps its colour, on the word.** Green and purple colour the status word (lane plaque, status word, task card plaque). Never a card fill, border, row background or chip. The one ink-filled card is the cursor's (`#17191e`); Who wrote it is the `←` mark, never a colour on the card or the row.
 3. **`line` is a mark.** If a word is set in `line`, it is the wrong token.
 4. **Ground decides the pair.** Check a word against the ground it sits on, not against the page.
 5. **Night** (Phase 4) has not been mocked. Don't ship a dark variant of the home before it is.
@@ -152,7 +150,6 @@ Faces (self-hosted through Fontsource, variable weights): **JetBrains Mono Varia
 | directory (all of it) | mono | 13 / 26 | names weight 500, folders 700; stems 1.25px `line` (a draft's lines in `inbox/`: the same stems, dashed, until filed) |
 | prompt line, hints, counts | mono | 12.5 / 12 | |
 | card name (Jake) | plaque | 16.5 / 1.1 | caps, .02em |
-| card name (Claude) | mono | 14 | lower-case, in `claude` |
 | slim card name | plaque | 15 | caps, .02em |
 | card path line | mono | 11.5 | `quiet` |
 | card meta | mono | 12 | |
@@ -164,17 +161,17 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 ## 4. Layout (desktop, ~1440)
 
 - **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet, the settings cog and the link to `/classic/` sit at the foot.
-- **Directory:** tucked 300px, open `100% − 292px`. Columns open 52 / 132 / 318px, tucked 0 / 96 / 150px. Subtasks fold away tucked.
+- **Directory:** tucked 300px, open `100% − 292px`. Columns open: 52px, then the folder column 132 to 240px and the task column 318 to 460px, each as wide as its longest line on screen (counted in characters, `src/home/columns.ts`, plus 30px for the least of the rule after it and the cursor's own room). A search never moves them; on a narrower window the task column gives way before the subtasks lose 220px. Tucked 0 / 96 / 150px. Subtasks fold away tucked.
 - **Board:** open `100% − 300px`, tucked 292px. Card 88px tall, slim card 40px, free slot 88px, done slot 44px. Tucked: ACTIVE as slim cards plus the free slot, R&D and pending as piles (the top card, then edges of the rest at 7px steps), done as a slot.
 - **The swap:** `0.6s cubic-bezier(.22,.8,.2,1)` on width, with subtasks unfolding as the directory widens. The tucked side's ground is a click target; it is off while a drag is on, and anything live on the tucked side sits above it.
 - **Prompt line:** 38px, `night`, padding `0 8px 0 16px`, gap 10px. Focus draws a 2px `caret` rule along its top edge.
 - **Task card:** 420px wide, over the board from the right; it slides in over 0.25s `cubic-bezier(.22,.8,.2,1)` (`dw-in`).
 - **The sheet:** the same 420px frame and the same slide, where the task card comes in. Settings, snapshots, wire, time, review and the report paste open in it; one sheet or the task card at a time, never both. A mono title (13px, 700) over a list of 30px rows that the keys walk; a row under the keys or the pointer reads in reverse (`ink` plate, white text), as the menu's does.
-- Below 900px, the new home does not restack in slice 1 (the phone is its own build).
+- **Below 900px** (a stopgap; the phone is its own build): the spine and the directory at its full width, padding `16px 14px`. No board, no swap. Folders, tasks and subtasks stack on one set of stems, 20px a step; names wrap and are never cut, and the words after a name wrap under it together. The task card and the sheets are the screen's width less 8px each side; the card is solid `#141b18`, its name 22px. The prompt line drops `jake@vault`.
 
 ## 5. Shapes and surface
 
-- **Cards:** `sheet`, 1px `edge`, radius 12px, a soft lift (`0 6px 12px -10px rgba(17,19,24,.4)`). Slim cards 10px. Claude's untouched cards take a `#a8c7fb` edge and `claude` text.
+- **Cards:** `sheet`, 1px `edge`, radius 12px, a soft lift (`0 6px 12px -10px rgba(17,19,24,.4)`). Slim cards 10px. Who wrote a card changes nothing about it but the `←` in its foot.
 - **The cursor's card** is ink-dark (`#17191e`, sheet text). **The cursor row** in the directory is a plain reverse-video block (`night` plate, white text) ending in `_`.
 - **Sunken things:** the done chute and the done slot (`#d6d9e0`, inset shadow); the free slot `#dcdfe5`.
 - **Spine, directory, prompt line:** flat. No shadow.
@@ -196,7 +193,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 ## 7. Components
 
 - **Spine:** `_` tile (top of the vault; the clock's dot while one runs), find, inbox (a dot when a draft waits), tonight, dusted; at the foot the keys sheet, the settings cog (icon only; white while the settings sheet is open) and the old board. Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
-- **Directory:** see §3–4. `tonight/` and `inbox/` first. A Claude row ends in `← claude` in `claude`.
+- **Directory:** see §3–4. `tonight/` and `inbox/` first. A row Claude wrote ends in one `←` in `claude`, a character's gap after its last word; its name, stems and status words are drawn like any other's. `^` and a late word are `late` on every row.
 - **Board:** lanes grouped by project, the folder name once above its group; the ACTIVE head `2 of 3`, red `4 of 3`; the done chute with today's count.
 - **Prompt line:** `~/harbour $` (path), the one input, the say at the right end with its `undo`. Left of the hint, a held offer (`restore mine`, `redo`) and the marked count keep their own quiet marks, which the next message does not replace. While the confirm is up it reads `this takes 14 things with it. sure?`.
 - **Task card:** 420px, over the board. Plaque labels, sans body.
@@ -212,7 +209,7 @@ The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpower
 | Board type | Manrope Variable. Heading 800 / 22px caps, a 500 / 10.5px figure before it (01 to 04), the count 300 / 17px after a dash, a 28px `+` at the far end; card name 500 / 14px; card small print 600 / 11.5px; subtasks in words 700 / 12px |
 | Column lines | one solid hairline (white 62%) under all four headings, first column to last; a 1px line (white 34% to 20%) in the middle of each gap, from under the rule to the foot of the board |
 | Board project name | Manrope 800 / 12.5px caps, white, top left of the board in the 28px row level with the directory's label; shown only when one project is selected; it sits above the headings and moves nothing |
-| Task card type | No serif. Name Manrope 700 / 26px (blue when Claude wrote it); status words 500 / 13px, 700 and underlined when they hold; section labels JetBrains Mono 600 / 10.5px caps, 0.13em; metadata labels and the count mono 500 / 11.5px; body 14.5px Manrope; brief and prompt mono 12 to 12.5px |
+| Task card type | No serif. Name Manrope 700 / 26px, white; Claude's `←` 20px after it, 14px after a subtask, `#b8d2ff`; status words 500 / 13px, 700 and underlined when they hold; section labels JetBrains Mono 600 / 10.5px caps, 0.13em; metadata labels and the count mono 500 / 11.5px; body 14.5px Manrope; brief and prompt mono 12 to 12.5px |
 | Task card parts | a hairline (white 14%) between sections; tick box 16px, radius 4.5, white when ticked; progress bar 2px; buttons 30px high, radius 8, a 1px white 32% outline, all alike; the note line in a foot strip under a hairline |
 | Card | 244 × 96, radius 14. Pane: wash `rgba(6,14,11,.14)`, backdrop `blur(2px) saturate(150%) brightness(.64)`. Foot: 32px, wash white 20%→12%, backdrop `blur(18px) saturate(160%) brightness(.88)`. Rim 1px, white 78% at two corners, 10% between. Shadow `0 20px 36px -20px rgba(0,0,0,.55)` |
 | Seam | 2px, a segment a subtask (2px gaps), lit `#ffffff`, unlit white 24% |
@@ -222,14 +219,14 @@ The look is [`docs/superpowers/specs/2026-12-11-glass-board.md`](docs/superpower
 | Late on glass | `#ffb9b1`; on the white cursor card the usual `late` |
 | Directory paper | `#f3f4f6`. On it: ink 16.14, quiet 6.19, claude 5.12, late 5.18, active 6.69, rnd 5.81; `line` (stems) 3.60 |
 | Directory cursor | wash `#e4e7ed` (claude 4.55 and late 4.60 on it), a 2px ink rule under it, name 700 |
-| Directory hover | wash `#dfe6f3`; a row Claude wrote takes `#e5ebf7` so its blue stays at 4.71; a field typed in place is `#ffffff` |
+| Directory hover | wash `#dfe6f3` behind the name only (Claude's `←` sits outside it); a field typed in place is `#ffffff` |
 | Glass budget | more than 90 cards in the lanes, or `prefers-reduced-transparency`: no backdrop-filter; pane `rgba(16,26,22,.66)` (`.86` for reduced transparency) |
 
 Measured on the built app over the picture's brightest parts (snow, sky): card name 11:1 or better, small print in the foot 6.5:1 or better, headings 7:1 or better.
 
 ## 8. Do / don't
 
-Do: put a word on a ground it clears (§2.1) · set the whole directory in mono · say who wrote it with blue · put status ink on the word only · keep soft depth for cards · hold the reduced-motion block for every new transition · measure before you set a value.
+Do: put a word on a ground it clears (§2.1) · set the whole directory in mono · say who wrote it with the `←`, never with a colour on the name · put status ink on the word only · keep soft depth for cards · hold the reduced-motion block for every new transition · measure before you set a value.
 
 Don't: add a sixth colour · use yellow for anything but search marks · set a word in `line` · put a shadow on the spine, directory or prompt line · colour a card by status · add a progress bar · add a toggle between the two sides · let opening the task card move a lane · port a rule from `index.css` without a reason.
 

@@ -5,6 +5,7 @@ import { thinBrief } from '../model/cowork'
 import { dueWord } from '../model/dates'
 import { byId, cardOf, linesOf, progressOf, projectOf, trailOf } from '../model/doc'
 import { MAX_PROMPT, type Node } from '../model/types'
+import { ByClaude } from './ByClaude'
 import { useClockOn } from './Clock'
 import type { Edit } from './state'
 import { typed } from './keys'
@@ -162,7 +163,10 @@ function Sheet({ id }: { id: number }) {
             </svg>
           </button>
         </div>
-        <Name node={node} back={back} onSave={(text) => run('rename', { id, text })} />
+        <div className="dw-title">
+          <Name node={node} back={back} onSave={(text) => run('rename', { id, text })} />
+          {node.by === 'claude' && <ByClaude className="dw-claude" />}
+        </div>
         {/* Plain words, underlined when they hold, coloured where the colour means something. No chips (Jake, 12 Dec). */}
         <div className="dw-flags">
           {lane && <span className={`dw-lane dw-${node.status}`}>{SAID[node.status]}</span>}
@@ -173,7 +177,6 @@ function Sheet({ id }: { id: number }) {
             urgent
           </button>
           {project && project.id !== id && <span className="dw-proj">{boardTitle(project.title)}</span>}
-          {node.by === 'claude' && <span className="dw-claude">← claude</span>}
         </div>
       </header>
 
@@ -383,10 +386,9 @@ function Name({ node, back, onSave }: { node: Node; back: () => void; onSave: (t
     if (keep && draft != null && draft.trim() && draft !== node.title) onSave(draft)
     setDraft(null)
   }
-  const cls = node.by === 'claude' ? 'dw-name dw-by' : 'dw-name'
   if (draft == null)
     return (
-      <h2 id="dw-name" className={cls}>
+      <h2 id="dw-name" className="dw-name">
         <button
           type="button"
           className="dw-namebtn"
@@ -401,7 +403,7 @@ function Name({ node, back, onSave }: { node: Node; back: () => void; onSave: (t
       </h2>
     )
   return (
-    <h2 id="dw-name" className={cls}>
+    <h2 id="dw-name" className="dw-name">
       <input
         className="dw-namein"
         aria-label="Rename"
@@ -617,10 +619,10 @@ function SubLine({ line, depth, cursor, run, drop }: { line: Node; depth: number
       >
         <i className="dw-box" />
       </button>
-      <span className={line.by === 'claude' ? 'dw-ltext dw-by' : 'dw-ltext'} title={line.title}>
+      <span className="dw-ltext" title={line.title}>
         {line.title.trim() || '_'}
       </span>
-      {line.by === 'claude' && <span className="dw-claude">← claude</span>}
+      {line.by === 'claude' && <ByClaude className="dw-claude" />}
       <button type="button" className="dw-x" aria-label={`Delete ${line.title.trim() || 'this line'}`} onClick={drop}>
         x
       </button>

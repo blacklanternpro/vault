@@ -129,7 +129,7 @@ test.describe('the board, open', () => {
     await expect(card(page, 24)).toHaveCount(0)
   })
 
-  test("the cursor's card is dark; Claude's untouched card is blue until it is dragged", async ({ page }) => {
+  test("the cursor's card is dark; Claude's untouched card is marked until it is dragged", async ({ page }) => {
     await page.goto('/')
     await hook(page, (v) => v.send({ type: 'cursor', id: 4 }))
     await expect(card(page, 4)).toHaveAttribute('data-cursor', '1')
@@ -418,10 +418,12 @@ test.describe('the glass board', () => {
     await expect(c.locator('.bk-seam i[data-on]')).toHaveCount(2)
     await expect(c.locator('.bk-proj')).toHaveText('harbour')
     expect(await c.locator('.bk-proj').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline')
-    // No subtasks: said so, and no seam. Claude's card names Claude in the foot; nothing on a card is a pill.
+    // No subtasks: said so, and no seam. Claude's card carries its arrow in the foot, and no word; nothing on a card is a pill.
     await expect(card(page, 24).locator('.bk-prog')).toHaveText('no subtasks')
     await expect(card(page, 24).locator('.bk-seam')).toHaveCount(0)
-    await expect(card(page, 10).locator('.bk-by')).toHaveText('claude')
+    await expect(card(page, 10).getByRole('img', { name: 'Claude wrote this', exact: true })).toHaveText('←')
+    await expect(card(page, 10)).not.toContainText('claude')
+    await expect(card(page, 24).getByRole('img')).toHaveCount(0)
     await expect(card(page, 14).locator('.bk-chip')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     // Nothing scales when pressed.
     await card(page, 24).hover()
@@ -520,6 +522,28 @@ test.describe('the glass board', () => {
     await page.keyboard.press('Escape')
     await page.keyboard.press('Control+z')
     await expect(page.getByTestId('tile-20')).toBeVisible()
+  })
+
+  test('a search dims the done tiles that miss, as it dims cards; so does a folder under the pointer', async ({ context, page }) => {
+    const now = Date.now()
+    const doc = sample()
+    for (const id of [24, 14]) {
+      doc.nodes.find((n) => n.id === id)!.status = 'done'
+      doc.events.push({ at: now, kind: 'moved', node: id, text: 'moved to DONE' })
+    }
+    await plant(context, doc)
+    await page.goto('/')
+    const tile = (id: number) => page.getByTestId(`tile-${id}`)
+    await expect(tile(24)).not.toHaveAttribute('data-dim', '1')
+    await hook(page, (v) => v.send({ type: 'line', text: 'ledger' }))
+    await expect(tile(14)).toHaveAttribute('data-dim', '1')
+    await expect(tile(14)).toHaveCSS('opacity', '0.25')
+    await expect(tile(24)).not.toHaveAttribute('data-dim', '1')
+    await hook(page, (v) => v.send({ type: 'line', text: '' }))
+    await expect(tile(14)).not.toHaveAttribute('data-dim', '1')
+    await hook(page, (v) => v.setHover(1))
+    await expect(tile(24)).toHaveAttribute('data-dim', '1')
+    await expect(tile(14)).not.toHaveAttribute('data-dim', '1')
   })
 
   test('a tile drags back out to a lane; a card done before this week is not in the stack', async ({ context, page }) => {

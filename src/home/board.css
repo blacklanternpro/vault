@@ -102,10 +102,10 @@
 .bk-foot { position: absolute; left: 15px; right: 14px; bottom: 1px; height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 600 11.5px var(--board); letter-spacing: 0.015em; }
 .bk-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .bk-proj { min-width: 0; padding-bottom: 4px; margin-bottom: -4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.bk-by { flex: none; font: italic 500 13px var(--board); letter-spacing: 0; }
-.bk-by::before { content: ''; display: inline-block; width: 1px; height: 10px; margin-right: 8px; background: rgba(255, 255, 255, 0.45); vertical-align: -1px; }
+.bk-by { flex: none; font-size: 13px; letter-spacing: 0; } /* the arrow after the folder: Claude wrote it */
 .bk-marks { flex: none; display: flex; gap: 8px; align-items: center; }
-.bk-chip { font-weight: 500; font-variant-numeric: tabular-nums; }
+/* A late word is never broken over two lines: the name beside it gives way. */
+.bk-chip { flex: none; white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
 .bk-chip.bk-late, .bk-urgent { color: var(--g-late); font-weight: 700; }
 .bk-card .clock { color: #9be8c0; }
 .bk-card .clock-dot { background: #6fdca6; }
@@ -117,7 +117,6 @@
 .bk-dark .bk-frost { background: rgba(18, 24, 30, 0.055); box-shadow: inset 0 1px 0 rgba(18, 24, 30, 0.08); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .bk-dark .bk-prog { color: inherit; }
 .bk-dark .bk-sub, .bk-dark .bk-from { color: #3a3f49; }
-.bk-dark .bk-by::before { background: rgba(18, 24, 30, 0.3); }
 .bk-dark .bk-seam i { background: rgba(18, 24, 30, 0.16); }
 .bk-dark .bk-seam i[data-on] { background: #12151a; }
 .bk-dark .bk-late, .bk-dark .bk-urgent { color: var(--late); }

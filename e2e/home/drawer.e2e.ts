@@ -58,7 +58,10 @@ test('a click on a card opens the sheet, Esc closes it and gives focus back; Ent
 test('a row Claude wrote carries the claude mark; a late due date reads late', async ({ page }) => {
   await page.goto('/')
   await card(page, 10).click()
-  await expect(drawer(page).getByText('← claude')).toBeVisible()
+  // The name is white like any other; the arrow after it says who wrote it.
+  await expect(drawer(page).getByRole('img', { name: 'Claude wrote this', exact: true })).toHaveText('←')
+  await expect(drawer(page).getByRole('heading', { name: 'redraw the hero', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(drawer(page)).not.toContainText('← claude')
   await card(page, 14).click()
   await expect(page.getByTestId('drawer-due')).toHaveValue('2d late')
   await expect(page.getByTestId('drawer-due')).toHaveAttribute('data-late', '1')

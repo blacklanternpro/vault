@@ -212,3 +212,87 @@ test("hiding one tab leaves the other tab's undo alone", async ({ context, page:
   await expect(b.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
   await expect(a.getByTestId('card-24')).toHaveAttribute('title', 'LEDGER IMPORT')
 })
+
+/* Below 900px there is one pane, the directory, and the task card is the screen's width: a stopgap until the phone has its own build. */
+test.describe('on a phone, 390 by 844', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  const NAME = 'REAL DEVICE TEST PASS AGAINX' // 28 letters
+  const name = (page: Page, id: number) => page.getByTestId(`row-${id}`).locator('[data-part="name"]')
+  const box = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
+
+  test.beforeEach(async ({ context }) => {
+    const doc = sample()
+    doc.nodes.forEach((n) => (n.by = 'claude'))
+    doc.nodes.find((n) => n.id === 14)!.title = NAME
+    await plant(context, doc)
+  })
+
+  test('the directory takes the width beside the spine, no board is drawn, and v does nothing', async ({ page }) => {
+    await page.goto('/')
+    await expect(face(page)).toHaveAttribute('data-face', 'tree')
+    await expect(page.getByTestId('board')).toHaveCount(0)
+    expect(await width(page, 'dir')).toBeCloseTo(390 - 52, 0)
+    await name(page, 14).click()
+    await page.keyboard.press('v')
+    await expect(face(page)).toHaveAttribute('data-face', 'tree')
+    await expect(page.getByTestId('row-14')).toHaveAttribute('data-cursor', '')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true)
+  })
+
+  test('a name of 28 letters is read whole; its words wrap under it; subtasks sit under their task', async ({ page }) => {
+    await page.goto('/')
+    const dir = await box(page, 'dir')
+    const long = name(page, 14)
+    await expect(long).toHaveText(new RegExp(`^${NAME}`))
+    expect(await long.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    // Nothing in the tree runs under the pane's edge.
+    const over = await page.locator('.dr-tree').evaluate((tree) => {
+      const edge = tree.getBoundingClientRect().left + tree.clientWidth
+      return [...tree.querySelectorAll<HTMLElement>('.dr-row > *, .dr-quiet')].filter((el) => el.getBoundingClientRect().right > edge + 0.5).map((el) => el.textContent)
+    })
+    expect(over).toEqual([])
+    const task = (await name(page, 4).boundingBox())!
+    const sub = (await page.getByTestId('row-5').boundingBox())!
+    expect(sub.y).toBeGreaterThanOrEqual(task.y + task.height - 1)
+    expect(sub.x - task.x).toBeLessThan(40)
+    expect(sub.x).toBeGreaterThan(dir.x)
+  })
+
+  test('a tap on a name, then Enter, opens its card; so does the menu. The card and the sheet keep 8px clear', async ({ page }) => {
+    await page.goto('/')
+    await name(page, 14).click()
+    await page.keyboard.press('Enter')
+    const card = page.getByTestId('drawer')
+    await expect(card).toBeVisible()
+    await expect.poll(async () => (await box(page, 'drawer')).x).toBeCloseTo(8, 0)
+    expect((await box(page, 'drawer')).width).toBeCloseTo(390 - 16, 0)
+    const out = await card.evaluate((el) =>
+      [el, ...el.querySelectorAll<HTMLElement>('*')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > innerWidth) }).map((x) => x.className),
+    )
+    expect(out).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true)
+    await page.getByTestId('drawer-close').click()
+    await expect(card).toHaveCount(0)
+
+    await name(page, 14).click({ button: 'right' })
+    await page.getByTestId('menu').locator('[data-action="drawer-open"]').click()
+    await expect(card).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await page.getByTestId('spine').getByLabel('Settings', { exact: true }).click()
+    await expect.poll(async () => (await box(page, 'sheet')).x).toBeCloseTo(8, 0)
+    expect((await box(page, 'sheet')).width).toBeCloseTo(390 - 16, 0)
+  })
+
+  test('widened again, the board comes back as it was', async ({ page }) => {
+    await page.goto('/')
+    await expect(face(page)).toHaveAttribute('data-face', 'tree')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(face(page)).toHaveAttribute('data-face', 'board')
+    await expect(page.getByTestId('board')).toBeVisible()
+    await page.setViewportSize({ width: 899, height: 900 })
+    await expect(page.getByTestId('board')).toHaveCount(0)
+    await page.setViewportSize({ width: 900, height: 900 })
+    await expect(page.getByTestId('board')).toBeVisible()
+  })
+})

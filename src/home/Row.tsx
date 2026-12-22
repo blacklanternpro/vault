@@ -1,6 +1,8 @@
 import { memo, useRef, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { byId, childrenOf } from '../model/doc'
 import { ClockMark, useClockOn } from './Clock'
+import type { Tone } from './columns'
+import { ByClaude } from './ByClaude'
 import { draggedDraft, draggedId, endDrag, startDrag } from './drag'
 import { setHover, useHot } from './hover'
 import { useMarked } from './marks'
@@ -80,7 +82,6 @@ export function Field({ acts, initial = '', label, placeholder, onEnter }: { act
 }
 
 export type RowKind = 'folder' | 'task' | 'sub'
-export type Tone = 'quiet' | 'rnd' | 'active'
 
 type RowProps = {
   acts: Acts
@@ -95,8 +96,12 @@ type RowProps = {
   /** Status word on a task (`pending`, `r&d`, `active`, `done`), else empty. */
   status: string
   tone: Tone
-  /** `2/5 !fri ^ waits till 12 dec`. */
+  /** `2/5 !fri`. */
   meta: string
+  /** `^`, in red. */
+  urgent: boolean
+  /** `waits till 12 dec`. */
+  wait: string
   /** `2d late`, in red. */
   late: string
   claude: boolean
@@ -242,10 +247,16 @@ export const Row = memo(function Row(p: RowProps) {
         </button>
       )}
       {clockOn && <ClockMark />}
-      {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
-      {p.meta && <em className="dr-meta">{p.meta}</em>}
-      {p.late && <em className="dr-meta dr-late">{p.late}</em>}
-      {p.claude && <em className="dr-meta">← claude</em>}
+      {(p.status || p.meta || p.urgent || p.wait || p.late || p.claude) && (
+        <span className="dr-after">
+          {p.status && <em className={`dr-meta dr-${p.tone}`}>{p.status}</em>}
+          {p.meta && <em className="dr-meta">{p.meta}</em>}
+          {p.urgent && <em className="dr-meta dr-late">^</em>}
+          {p.wait && <em className="dr-meta">{p.wait}</em>}
+          {p.late && <em className="dr-meta dr-late">{p.late}</em>}
+          {p.claude && <ByClaude className="dr-meta dr-by" />}
+        </span>
+      )}
       {field && <Field acts={acts} label={sentence(FIELD_WORD[field] ?? field)} placeholder={FIELD_WORD[field] ?? field} onEnter={(text) => run(FIELD_RUN[field], { id: p.id, text })} />}
       {hot && !p.edit && (
         <span className="dr-handles">

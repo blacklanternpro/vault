@@ -12,7 +12,7 @@ If you need a string that isn't here, write it by these rules and add its row in
 2. **Plain honesty about state.** Say what is true and measurable — the time, the count, the size, the rev. No reassurance ("All good!"), no hedging ("Something went wrong").
 3. **Rationed irreverence.** At most **one** line with attitude on screen at a time. The canonical lines in §2 are the budget; don't add jokes.
 4. **Never joke about lost or at-risk data.** Save failures, refused writes, conflicts, imports, restores, token problems: flat, exact, with the way out. No `gone.` flourish, no `not a thing.`, no wit.
-5. **No exclamation marks. No emoji. No "AI" talk.** Claude is named `claude`, in mono, as the author of a row. Never "AI", "assistant", "magic", "smart", "✨", "generated".
+5. **No exclamation marks. No emoji. No "AI" talk.** Claude's rows carry one `←`; a message that names Claude says `claude`, in mono. Never "AI", "assistant", "magic", "smart", "✨", "generated".
 6. **Echo, then say.** A message about a change starts with the machine's echo of what ran (mono), then the short word: `rm SITE REDESIGN · gone. undo`.
 7. **Counts, not prose.** `4 of 3`, `3 unpushed`, `9 lines`. Not "You have 4 tasks".
 8. **Empty is `_`.** Never "Nothing here yet", never an apology, never a tutorial in an empty state.
@@ -24,7 +24,7 @@ If you need a string that isn't here, write it by these rules and add its row in
 | Place | What goes there | Face |
 | --- | --- | --- |
 | prompt line | at its right end: the last thing that happened; shell output; exit code; what Enter will do | mono, white on the line; exit code quiet |
-| row | inline marks and meta (`3d late`, `← claude`, `left to rot since 2 Oct`) | mono |
+| row | inline marks and meta (`3d late`, `←`, `left to rot since 2 Oct`) | mono |
 | lane head / rail slot | counts (`4/3`, `today 3`) | the board's sans on the board; mono elsewhere |
 | notice | sticky, data-related, needs an answer (`not saved…`, `restore mine`) | sans, ink |
 | sheet | settings, snapshots, wire, time, review, report, and man | heading mono, body sans |
@@ -81,12 +81,12 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | loose-foot | `pulled out of its task` | the foot of a loose card (a subtask pulled onto the board); above its name, the path it came from, lower-case: `harbour/network map/` | card foot | — |
 | card-progress | `2 of 5` · `no subtasks` | a card on the open board says its subtasks in words, bold, under its name; the seam under them draws the same thing, a segment a subtask | card | `2/5` in the card's foot (until 11 Dec; the tucked slim card still says `2/5`) |
 | card-count | `2 / 4 · 50%` | the task card's SUBTASKS head, right, with a thin bar under it; nothing when there are no subtasks | task card | — |
-| card-by | `claude` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `← claude` in blue (until 11 Dec; the directory and the task card keep `← claude`) |
+| card-by | `←`, named `Claude wrote this` | Claude wrote the card and Jake has not touched it: after the folder's name in the card's foot | card foot | `claude` (until 22 Dec) |
 | done-none | `nothing yet this week` | the done stack with no card finished since Monday | board, the done column | — |
 | done-receipt | `finished` `Fri 09:40` · `due` `12 dec, 2d early` (`on time`, `1d late` in red; `no date`) · `clocked` `2h 40m` (`nothing`) · `subtasks` `4 of 4 ticked` (`none`) · the button `send back to pending` | the task card of a done card opens on it: a section labelled `done`, set like the metadata | task card, top | — |
 | rm-rows | `this deletes 8 rows. sure?` | Delete with rows marked and a non-empty folder among them: 8 is every row that goes, the marked ones too (one marked folder alone asks as `rm-r` does) | the one confirm; answers `y` `n` | `this takes N things with it. sure?` for marked rows (until 11 Dec) |
-| inbox-empty | `nothing waiting` | `inbox/` is empty | `inbox/` | — |
-| tonight-none | `nothing on tonight` | no card on Tonight | `tonight/` | — |
+| inbox-empty | `nothing waiting` (tucked, `nothing`) | `inbox/` is empty | `inbox/` | — |
+| tonight-none | `nothing on tonight` (tucked, `nothing`) | no card on Tonight | `tonight/` | — |
 | exit-code | `0` · `1` · `127` | after every shell or palette line (`127` = unknown verb) | prompt line, right edge, quiet *(call: G4)* | — |
 | pulse | `▁▂▅▇▅▂` | fourteen days of ticks (Phase 4) | the spine (Phase 4) | — |
 
@@ -179,7 +179,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 | id | Now | When | Where |
 | --- | --- | --- | --- |
-| claude-marker | `← claude` | a row Claude wrote and Jake hasn't touched | row end, card meta (accent-deep) |
+| claude-marker | `←`, named `Claude wrote this` (the same words on hover) | a row Claude wrote and Jake hasn't touched | row end; after the folder on a card (`card-by`); after the name and each subtask in the task card |
 | push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
 | receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
 | proposal | `← claude · tick "wireframes" in SITE REDESIGN · y n` | an automatic write waits in `inbox/` | `inbox/` row |
@@ -341,7 +341,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | board pane | `Board` | same |
 | new-folder field | `New folder name` | same |
 | prompt line input | `Command` | same |
-| prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers) | same |
+| prompt user | `jake@vault` (drawn, mono, in `#6ea4ff`; hidden from screen readers; not drawn below 900px) | same |
 | prompt path | `~/ $` at the top, `~/harbour $` focused (drawn, mono) | same |
 | prompt placeholder | `find, or : a command` (§4) | same |
 | task card (the drawer) | `Task card` | same |
@@ -381,6 +381,8 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | status words on a row | `pending` · `r&d` · `active` · `done` · `dusted` (each in its colour: quiet, purple, green, quiet, quiet) | — | directory row meta |
 | due on a row | `!fri` · `!19 dec` (the `late-today` word after `!`); late: `2d late` in red | — | directory row meta |
 | waiting on a row | `waits till fri` (the `late-today` word) | — | directory row meta |
+| urgent on a row | `^` in red | — | directory row meta |
+| claude mark on a row | `←` in blue | `Claude wrote this` | directory row, after its last word |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
 | a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
@@ -406,11 +408,11 @@ The card is dark glass over the board and speaks the board's sans (Manrope): a b
 | the sheet | — | the task's name (`NETWORK MAP`), a dialog | `Drawer.tsx` |
 | path above the name | `harbour / active` (folder, lane; lower case, mono) | — | head |
 | close | a drawn cross | `Close the task card` | head, right |
-| the name | `Network Map` (title case as on the board; blue while Claude wrote it) | the field while renaming: `Rename` | head |
+| the name | `Network Map` (title case as on the board) | the field while renaming: `Rename` | head |
 | status word | `Pending` · `R&D` · `Active` · `Done` · `Dusted`, underlined (white, purple, green, quiet, quiet) | — | head, first |
 | toggles | `tonight` · `urgent` (on: underlined, ink; `urgent` in red. off: quiet, no underline) | `On tonight` · `Urgent` (pressed or not) | head, after the status |
 | folder | `harbour`, underlined, as on the cards | — | head, after the toggles |
-| claude mark | `← claude` (blue) | — | head, a subtask line |
+| claude mark | `←` (pale blue) | `Claude wrote this` | after the name, after a subtask |
 | section labels | `done` (a done card only) · `description` · `metadata` · `subtasks` · `links` · `handoff` · `prompt` · `trail` | the label is the field's name where the section is one field | each part |
 | metadata labels | `due` · `starts` · `next` · `left off` | the label is the field's name | metadata: due and starts share a line, next and left off take one each |
 | an empty field | `_` | — | description, due, starts, next, left off |

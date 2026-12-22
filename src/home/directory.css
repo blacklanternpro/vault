@@ -1,7 +1,9 @@
 /*
  * The directory: a hard, thin-lined, all-mono unix tree drawn sideways.
  * Values from the round-3 mock (.tr .nd .hd .c .pv .on .fold .tb .cur).
- * Column widths open 52/132/318, tucked 0/96/150 (the plan's constraints).
+ * Column widths open 52, then as wide as the longest folder (132 to 240) and
+ * the longest task (318 to 460), counted in characters (columns.ts); tucked
+ * 0/96/150.
  * Speed gate (the plan's fallback 2): only the two panes animate the swap;
  * the columns, stems and folds snap to their new widths, so 1,000 rows are
  * not laid out again on every frame.
@@ -24,6 +26,9 @@
 
 .dr-tree {
   --l: var(--line);
+  /* The longest line in each column, plus 30px: the gap and the least of the rule after it, and the cursor's `_` and wash, so nothing moves under the cursor. On a narrower window the task column gives way first: the subtasks keep 220px. */
+  --w1: clamp(132px, calc(var(--c1) * 1ch + 30px), 240px);
+  --w2: clamp(318px, calc(var(--c2) * 1ch + 30px), min(460px, 100vw - 712px - var(--w1)));
   flex: 1;
   min-height: 0;
   margin-top: 8px;
@@ -81,16 +86,17 @@
 .dr-w0 { width: 52px; overflow: hidden; }
 /* Tucked, the first column is 0px wide: its ~/ is hidden, so it cannot take focus. */
 [data-face='board'] .dr-top { visibility: hidden; }
-.dr-w1 { width: 132px; }
-.dr-w2 { width: 318px; }
+.dr-w1 { width: var(--w1); }
+.dr-w2 { width: var(--w2); }
 .dr-w3 { width: 220px; }
 .dr-hd.ns { width: auto; flex: 0 1 auto; }
 
 [data-face='board'] .dr-w0 { width: 0; }
 [data-face='board'] .dr-w1 { width: 96px; }
-[data-face='board'] .dr-w2 { width: 150px; }
-[data-face='board'] .dr-w2 > i { opacity: 0; }
-[data-face='board'] .dr-hd.ns { width: auto; max-width: 150px; }
+/* Never past the strip's edge, where a word would be cut with no ellipsis. */
+[data-face='board'] .dr-w2 { width: 150px; max-width: 100%; }
+[data-face='board'] .dr-w2 > i { display: none; }
+[data-face='board'] .dr-hd.ns { width: auto; max-width: min(150px, 100%); }
 
 /* Stems: each item hangs off its parent's vertical with a 13px tick. */
 .dr-c {
@@ -235,11 +241,8 @@
   box-shadow: 0 0 0 4px #dfe6f3;
 }
 
-/* Claude blue on the usual wash is 4.49:1; a lighter wash keeps it over 4.5 (4.71). */
-.dr-bl .dr-row[data-hot] .dr-name:not(.dr-cur) {
-  background: #e5ebf7;
-  box-shadow: 0 0 0 4px #e5ebf7;
-}
+/* The words after a name: part of its line; on a phone they wrap under it together. */
+.dr-after { display: contents; }
 
 .dr-meta {
   flex: none;
@@ -250,15 +253,20 @@
 .dr-late { color: var(--late); font-weight: 700; }
 .dr-rnd { color: var(--rnd); }
 .dr-active { color: var(--active); }
-[data-face='board'] .dr-meta { display: none; }
+[data-face='board'] .dr-meta,
+[data-face='board'] .dr-tail { display: none; }
 /* Tucked, the running clock stays (it is not a meta): its line gives the name less room, so the time is never cut off at the pane's edge. */
 [data-face='board'] .dr-row[data-clock] { max-width: 118px; }
 
 .dr-quiet,
 .dr-ghost { color: var(--quiet); }
 
-.dr-bl,
-.dr-bl .dr-meta { color: var(--claude); --l: var(--claude); }
+/* Claude wrote it: the arrow alone is blue. A mark, never a paint: the row's words and stems are the tree's own. */
+.dr-by { color: var(--claude); }
+
+/* A line of plain words, or a card on tonight/: the column's width at most. */
+.dr-c.dr-quiet,
+.dr-c > .dr-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .dr-row[data-done] .dr-name,
 .dr-c.dn {
@@ -337,3 +345,37 @@
 .dr-ghost[data-over='in'] { outline: 1.5px solid var(--claude); outline-offset: 1px; background: rgba(11, 95, 224, 0.07); }
 .dr-row[data-over='above'] { box-shadow: inset 0 2px 0 var(--claude); }
 .dr-row[data-over='below'] { box-shadow: inset 0 -2px 0 var(--claude); }
+
+/* ------------------------------------------------- below 900px: one column */
+
+/*
+ * Tasks sit under their folder and subtasks under their task, each a step in,
+ * on the same stems; `~/` goes, as it does tucked. A name is read whole: it
+ * wraps, and the words after it wrap under it.
+ */
+@media (max-width: 899.98px) {
+  .dr-nd { display: block; }
+  .dr-w0,
+  .dr-hd > i { display: none; }
+  .home .dr-hd { width: auto; }
+  .dr-row { position: static; flex-wrap: wrap; row-gap: 0; }
+  .dr-row[data-kind='sub'] { flex-wrap: nowrap; }
+  .dr-after { display: flex; gap: 0 0.6em; flex-wrap: wrap; }
+  /* The cursor's wash reaches left of the name alone, so the words under it keep their place. */
+  .dr-row[data-cursor] { margin-left: 0; }
+  .dr-row[data-cursor] > .dr-cur { margin-left: -6px; }
+  .dr-tree .dr-name { white-space: normal; overflow-wrap: anywhere; }
+  .dr-dh .dr-meta { flex: 0 1 auto; white-space: normal; }
+
+  /* A branch hangs from the name above it, so its stem starts at its top. */
+  .dr-c.f:not(.g)::after { display: block; top: 0; }
+  .dr-c.on.f:not(.g)::after {
+    background:
+      linear-gradient(var(--night), var(--night)) 0 0 / 2px 13.5px no-repeat,
+      linear-gradient(var(--l), var(--l)) 0 13.5px / 1.25px 100% no-repeat;
+  }
+
+  /* The handles sit at the pane's edge, over the end of the line, as they do tucked. */
+  .dr-handles { left: auto; right: 0; box-shadow: -8px 0 8px -2px var(--sheet); }
+  .dr-foot { padding-left: 20px; }
+}

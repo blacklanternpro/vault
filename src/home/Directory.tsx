@@ -1,12 +1,13 @@
-import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { byId, childrenOf, daysUntil, isCard, isWaiting, kindOf, progressOf, projectOf, searchPaths, tonightOf } from '../model/doc'
-import { dueWord } from '../model/dates'
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { byId, childrenOf, isCard, kindOf, projectOf, searchPaths, tonightOf } from '../model/doc'
 import { draftStats, draftsOf, type Draft } from '../model/draft'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
+import { useClock } from './Clock'
+import { columnsOf, wordsOf } from './columns'
 import { draggedDraft, draggedId, endDrag, startDraftDrag } from './drag'
-import { Field, Row, type Acts, type RowKind, type Tone } from './Row'
+import { Field, Row, type Acts, type RowKind } from './Row'
 import type { Ui } from './state'
 import { useVault } from './useVault'
 import './directory.css'
@@ -18,14 +19,6 @@ import './directory.css'
  * drops, and new or renamed lines are typed in place. Tucked beside the board
  * it keeps folders and task names; the subtasks fold away.
  */
-
-const STATUS: Partial<Record<Lane, [string, Tone]>> = {
-  pending: ['pending', 'quiet'],
-  rnd: ['r&d', 'rnd'],
-  active: ['active', 'active'],
-  done: ['done', 'quiet'],
-  dusted: ['dusted', 'quiet'],
-}
 
 /** Everything one line needs, as primitives. */
 type Shape = { t: Tree; node: Node; kind: RowKind }
@@ -92,21 +85,9 @@ function shownKids(t: Tree, parent: number | null): Node[] {
 
 function rowOf({ t, node, kind }: Shape) {
   const { doc, ui, now, today } = t
-  const parts: string[] = []
-  let late = ''
   const card = kind !== 'folder' && isCard(doc, node)
   const done = node.status === 'done'
-  if (kind !== 'folder') {
-    const prog = progressOf(doc, node.id)
-    if (card && prog.total) parts.push(`${prog.done}/${prog.total}`)
-    if (node.due && !done) {
-      if (daysUntil(node.due, now) < 0) late = dueWord(node.due, now)
-      else parts.push(`!${dueWord(node.due, now)}`)
-    }
-    if (node.urgent) parts.push('^')
-    if (node.start && isWaiting(node, today)) parts.push(`waits till ${dueWord(node.start, now)}`)
-  }
-  const status = card && node.status !== 'none' ? STATUS[node.status] : undefined
+  const words = wordsOf(doc, node, now, today)
   const edit = ui.edit
   const editing =
     edit?.kind === 'rename' && edit.id === node.id
@@ -123,10 +104,12 @@ function rowOf({ t, node, kind }: Shape) {
       q={t.q && node.title.toLowerCase().includes(t.q.toLowerCase()) ? t.q : ''}
       cursor={ui.cursor === node.id}
       box={kind === 'sub' && !card ? (done ? '[x]' : '[ ]') : ''}
-      status={status?.[0] ?? ''}
-      tone={status?.[1] ?? 'quiet'}
-      meta={parts.join(' ')}
-      late={late}
+      status={words.status?.[0] ?? ''}
+      tone={words.status?.[1] ?? 'quiet'}
+      meta={words.meta}
+      urgent={words.urgent}
+      wait={words.wait}
+      late={words.late}
       claude={node.by === 'claude'}
       done={done}
       edit={editing}
@@ -169,7 +152,7 @@ const ghostUnder = (t: Tree, parent: number, level: number) => !t.keep && (level
 function Branch({ t, run, parent, level }: { t: Tree; run: Acts['run']; parent: number; level: number }) {
   const kids = shownKids(t, parent)
   const edit = editUnder(t, parent, level)
-  const items: Array<{ key: string; on: boolean; claude?: boolean; body: ReactNode }> = kids.map((n) => ({
+  const items: Array<{ key: string; on: boolean; body: ReactNode }> = kids.map((n) => ({
     key: String(n.id),
     on: t.path.has(n.id),
     body: <Item t={t} run={run} node={n} level={level} />,
@@ -234,14 +217,14 @@ const Item = memo(function Item({ t, run, node, level }: ItemProps) {
     (level === 1 ? !t.keep || shownKids(t, node.id).length > 0 : shownKids(t, node.id).length > 0 || ghostUnder(t, node.id, level + 1) || editUnder(t, node.id, level + 1) !== null)
   if (!branchy) {
     return (
-      <div className={'dr-nd' + (node.by === 'claude' ? ' dr-bl' : '')} data-node={node.id}>
+      <div className="dr-nd" data-node={node.id}>
         <span className={`dr-hd dr-w${Math.min(level, 3)} ns`}>{line}</span>
       </div>
     )
   }
   const branch = <Branch t={t} run={run} parent={node.id} level={level + 1} />
   return (
-    <div className={'dr-nd' + (node.by === 'claude' ? ' dr-bl' : '')} data-node={node.id}>
+    <div className="dr-nd" data-node={node.id}>
       <span className={`dr-hd dr-w${Math.min(level, 3)}` + (t.path.has(node.id) && t.ui.cursor !== node.id ? ' on' : '')}>
         {line}
         <i />
@@ -403,6 +386,10 @@ export function Directory() {
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
   const revs = useRevs(doc)
   const drafts = useMemo(() => draftsOf(doc), [doc])
+  // Counted from the names, once per change of the board (columns.ts): no line is measured on the page.
+  const clocked = useClock()?.id ?? null
+  const columns = useMemo(() => columnsOf(doc, { folded, dusted: ui.dusted, clocked, now: dateOf(today), today }), [doc, folded, ui.dusted, clocked, today])
+  const widths = useMemo(() => ({ '--c1': columns.folder, '--c2': columns.task }) as CSSProperties, [columns])
   const editAt = edit == null ? null : edit.kind === 'new' ? edit.parent : edit.id
   const editPath = useMemo(() => new Set(editAt != null && byId(doc, editAt) ? pathTo(doc, editAt) : []), [doc, editAt])
 
@@ -428,7 +415,7 @@ export function Directory() {
       }}
     >
         <div className="dr-sh">directory</div>
-        <div className="dr-tree">
+        <div className="dr-tree" style={widths}>
           <div className="dr-nd">
             <span className={'dr-hd dr-w0' + (path.size ? ' on' : '')}>
               <button type="button" className="dr-name dr-fb dr-top live" onClick={() => run('focus-project', { id: null })}>
@@ -456,7 +443,7 @@ export function Directory() {
                           </div>
                         ))
                       ) : (
-                        <div className="dr-c f l dr-quiet">nothing on tonight</div>
+                        <div className="dr-c f l dr-quiet">nothing<span className="dr-tail"> on tonight</span></div>
                       )}
                     </div>
                   </div>
@@ -479,7 +466,7 @@ export function Directory() {
                           </div>
                         ))
                       ) : (
-                        <div className="dr-c f l dr-quiet">nothing waiting</div>
+                        <div className="dr-c f l dr-quiet">nothing<span className="dr-tail"> waiting</span></div>
                       )}
                     </div>
                   </div>
