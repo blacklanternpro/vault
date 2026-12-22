@@ -23,7 +23,7 @@ function clone(doc: Doc): Doc {
 
 /** Ids stay small whole numbers, whatever an import claims. */
 export const MAX_ID = 1_000_000_000
-/** The highest id a saved counter or trail line is believed about: a damaged one near MAX_ID would leave no room for new rows. */
+/** The highest id a saved row, counter or trail line is believed about: one nearer MAX_ID would leave no room for new rows, and a board with an id past it cannot be read back. */
 const MAX_SEQ = MAX_ID - 1_000_000
 /** No tree goes deeper than this; an import that does is cut at this depth. */
 export const MAX_DEPTH = 64
@@ -811,8 +811,8 @@ export const DOC_SCHEMA = 3
 
 /**
  * Turns anything that claims to be a Doc into one that is safe to render:
- * unknown fields dropped, bad statuses repaired, duplicate ids renumbered,
- * missing parents and cycles broken. The id counter starts above every id the
+ * unknown fields dropped, bad statuses repaired, duplicate and huge ids
+ * renumbered (what pointed at a huge one follows), missing parents and cycles broken. The id counter starts above every id the
  * raw doc names, trail lines about rows long gone included. Throws only when
  * there is nothing recognisable at all.
  */
@@ -824,21 +824,25 @@ export function sanitizeDoc(raw: unknown): Doc {
   const nodes: Node[] = []
   const seen = new Set<number>()
   let maxId = 0
-  for (const item of src.nodes) {
-    const raw = item && typeof item === 'object' ? (item as Node).id : undefined
-    if (isSafeId(raw)) maxId = Math.max(maxId, raw)
-  }
-  const { seq: rawSeq, events: rawEvents } = raw as { seq?: unknown; events?: unknown }
   const count = (id: unknown) => {
-    if (isSafeId(id) && id <= MAX_SEQ) maxId = Math.max(maxId, id)
+    if (isSafeId(id)) maxId = Math.max(maxId, id)
   }
+  for (const item of src.nodes) if (item && typeof item === 'object') count((item as Node).id)
+  const { seq: rawSeq, events: rawEvents } = raw as { seq?: unknown; events?: unknown }
   count(rawSeq)
   // Before the lines are read: one that points at a missing row loses its pointer below.
   if (Array.isArray(rawEvents)) for (const e of rawEvents) if (e && typeof e === 'object') count((e as Event).node)
+  /** Ids too big to keep (another tool's, a time stamp's), old → new. */
+  const shrunk = new Map<unknown, number>()
+  for (const item of src.nodes) {
+    const id = item && typeof item === 'object' ? (item as Node).id : undefined
+    if (typeof id === 'number' && id > MAX_SEQ && !shrunk.has(id)) shrunk.set(id, ++maxId)
+  }
+  const idOf = (id: unknown): number | undefined => shrunk.get(id) ?? (isSafeId(id) ? id : undefined)
   for (const item of src.nodes) {
     if (!item || typeof item !== 'object') continue
     const n = item as Record<string, unknown>
-    let id = isSafeId(n.id) ? n.id : 0
+    let id = idOf(n.id) ?? 0
     if (!id || seen.has(id)) id = ++maxId
     if (id > MAX_ID) throw new Error('document has too many items')
     seen.add(id)
@@ -846,7 +850,7 @@ export function sanitizeDoc(raw: unknown): Doc {
       id,
       title: typeof n.title === 'string' ? n.title : String(n.title ?? ''),
       status: n.status === 'none' || isLane(n.status) ? (n.status as Status) : 'pending',
-      parent: isSafeId(n.parent) ? n.parent : null,
+      parent: idOf(n.parent) ?? null,
     }
     if (typeof n.body === 'string' && n.body.trim()) node.body = n.body
     if (n.urgent === true) node.urgent = true
@@ -914,7 +918,8 @@ export function sanitizeDoc(raw: unknown): Doc {
       if (noteIds.has(id)) id = noteId()
       noteIds.add(id)
       const note: Note = { id, date: typeof n.date === 'string' ? n.date : '', text: typeof n.text === 'string' ? n.text : '' }
-      if (isSafeId(n.node) && ids.has(n.node)) note.node = n.node
+      const node = idOf(n.node)
+      if (node !== undefined && ids.has(node)) note.node = node
       notes.push(note)
     }
   }
@@ -925,7 +930,8 @@ export function sanitizeDoc(raw: unknown): Doc {
       const e = item as Record<string, unknown>
       if (typeof e.at !== 'number' || !Number.isFinite(e.at) || !isEventKind(e.kind) || typeof e.text !== 'string') continue
       const ev: Event = { at: Math.round(e.at), kind: e.kind, text: e.text }
-      if (isSafeId(e.node) && ids.has(e.node)) ev.node = e.node
+      const node = idOf(e.node)
+      if (node !== undefined && ids.has(node)) ev.node = node
       events.push(ev)
     }
   }
@@ -937,7 +943,7 @@ export function sanitizeDoc(raw: unknown): Doc {
 }
 
 function isSafeId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_ID
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_SEQ
 }
 
 /* ---------------------------------------------------------------- restoring */
