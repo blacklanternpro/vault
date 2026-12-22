@@ -253,7 +253,7 @@ test.describe('keyboard only', () => {
     expect(names.length).toBeGreaterThanOrEqual(7)
     for (const n of names) expect(n.length, `a spine button has no name: ${JSON.stringify(names)}`).toBeGreaterThan(0)
     // The same through the accessibility tree, as a screen reader gets it.
-    for (const n of names) await expect(page.getByRole('navigation').getByRole(n === 'Open the old board' ? 'link' : 'button', { name: n, exact: true })).toHaveCount(1)
+    for (const n of names) await expect(page.getByRole('navigation').getByRole('button', { name: n, exact: true })).toHaveCount(1)
   })
 
   test('a focused control shows the home ring: 2px #0b5fe0, offset 2px; on the board\'s picture it is white', async ({ page }) => {

@@ -1,6 +1,6 @@
 /*
  * The directory: a hard, thin-lined, all-mono unix tree drawn sideways.
- * Values from the round-3 mock (.tr .nd .hd .c .pv .on .fold .tb .cur).
+ * Class names start `dr-`.
  * Column widths open 52, then as wide as the longest folder (132 to 240) and
  * the longest task (318 to 460), counted in characters (columns.ts); tucked
  * 0/96/150.

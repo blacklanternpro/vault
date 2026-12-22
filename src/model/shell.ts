@@ -1,6 +1,6 @@
 import { briefOf } from './brief.js'
 import { coworkHandoff } from './cowork.js'
-import { addNode, byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, reparentNode, setStatus, subtreeIds, updateNode } from './doc.js'
+import { byId, cardOf, childrenOf, depthOf, inSubtree, isCard, laneOf, outdentNode, projectOf, projectsOf, removeNode, subtreeIds, updateNode } from './doc.js'
 import { draftsOf } from './draft.js'
 import { noteRow, plainNotes } from './note.js'
 import { monthOf } from './timesheet.js'
@@ -10,28 +10,20 @@ import { LANES, LANE_LABEL, type Doc, type Lane, type Node } from './types.js'
  * The shell: a one-line grammar over the graph, pure like the rest of the
  * model. A line goes in with the doc and a working directory (a project, or
  * nothing for `~`); a result comes out saying what to print and what changed.
- * The shell never writes anything itself — a changed Doc is handed back for the
- * studio to commit, so every mutation is undoable and gets its toast.
+ * The shell never writes anything itself: a line that changes the board comes
+ * back as a call for the action registry (src/home/commands.ts) to run.
  *
  *   paths     project/TASK/subtask — each segment is a case-insensitive prefix
  *             of a child's name, spaces and punctuation ignored; a unique
  *             prefix wins, an ambiguous one is refused with the candidates.
- *   commands  ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear
+ *             A one-segment path that finds nothing is tried as a loose name.
+ *   commands  HOME_VERBS, a line each in HOME_HELP
  */
 
-/** The verbs without `home` (the first set). */
-export const VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear'] as const
-/** Every verb, the new home's included (`runShell` takes the home's only with `home: true`). */
-export const HOME_VERBS = [...VERBS, 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const
-export type Verb = (typeof VERBS)[number]
+/** Every verb. */
+export const HOME_VERBS = ['ls', 'cd', 'touch', 'mkdir', 'mv', 'rm', 'done', 'undone', 'st', 'urgent', 'rename', 'open', 'pwd', 'help', 'clear', 'man', 'start', 'defer', 'due', 'next', 'leftoff', 'note', 'link', 'unlink', 'tonight', 'brief', 'cowork', 'body', 'prompt', 'fold', 'unfold', 'close', 'pivot', 'undo', 'redo', 'grep', 'export', 'import', 'settings', 'snapshots', 'restore', 'wire', 'mark', 'yank', 'put', 'paste', 'clock', 'time', 'review', 'report', 'take', 'drop'] as const
 export type HomeVerb = (typeof HOME_VERBS)[number]
 
-/** A verb of the old board. The palette and the old screen use this one. */
-export function isVerb(word: string): word is Verb {
-  return (VERBS as readonly string[]).includes(word)
-}
-
-/** A verb of any screen, the new home's included. */
 export function isHomeVerb(word: string): word is HomeVerb {
   return (HOME_VERBS as readonly string[]).includes(word)
 }
@@ -41,9 +33,7 @@ export type ShellContext = {
   cwd: number | null
   /** For the brief's time stamps; defaults to now. (Date words are the home's registry's to read.) */
   now?: Date
-  /** The new home: its verbs and loose names. Without it the shell is the old board's. */
-  home?: boolean
-  /** Home: the reports waiting in inbox/, oldest first, each by the name `inbox/NAME` gives it (they are not in the doc; the drafts and notes are). */
+  /** The reports waiting in inbox/, oldest first, each by the name `inbox/NAME` gives it (they are not in the doc; the drafts and notes are). */
   waiting?: ReadonlyArray<{ id: string; name: string }>
 }
 
@@ -63,26 +53,22 @@ export type ShellResult = {
   ok: boolean
   /** What to print under the prompt. Empty for `clear`. */
   text: string
-  /** A changed Doc to commit, so the change is undoable and gets a toast. */
-  doc?: Doc
   /** A new working directory: a project, or null for `~`. Absent when unchanged. */
   cwd?: number | null
   /** The card to open in the drawer. */
   open?: number
   /** The node to select (a node just made, or just changed). */
   select?: number
-  /** A node to delete through the studio's own delete, which carries the Undo toast. */
-  remove?: number
   clear?: boolean
   effect?: ShellEffect
-  /** Home only: a line that changes the board, parsed and resolved, for the screen's registry to do (no `doc` comes with it). */
+  /** A line that changes the board, parsed and resolved, for the registry to do. */
   call?: ShellCall
   /** 0 done, 1 refused, 127 not a verb. */
   code: 0 | 1 | 127
 }
 
 /**
- * Home only. The shell parses the line and resolves its rows; the change itself
+ * The shell parses the line and resolves its rows; the change itself
  * is the home's action registry's to make, so a command lands exactly as the
  * same thing done by key or by mouse (touched, trail line, the claude mark,
  * the ACTIVE nudge, tonight's limit) and says the same words.
@@ -127,11 +113,10 @@ export type ShellCall =
 
 /**
  * Shell-style words: split on whitespace, with "double" and 'single' quotes
- * grouping. With `home`, a backslash inside quotes escapes the quote or a
- * backslash (`"say \"hi\""`); without it (the old board) a backslash is an
- * ordinary letter, as it has always been there (`"C:\dir\"` is `C:\dir\`).
+ * grouping. A backslash inside quotes escapes the quote or a backslash
+ * (`"say \"hi\""`); before anything else it is a letter (`"C:\dir"`).
  */
-export function tokenize(line: string, home = false): string[] {
+export function tokenize(line: string): string[] {
   const out: string[] = []
   let cur = ''
   let quote: string | null = null
@@ -144,7 +129,7 @@ export function tokenize(line: string, home = false): string[] {
       continue
     }
     if (quote) {
-      if (home && ch === '\\') escaped = true
+      if (ch === '\\') escaped = true
       else if (ch === quote) quote = null
       else cur += ch
       continue
@@ -415,11 +400,6 @@ export const HOME_HELP = [
   'paths: project/TASK/subtask — a unique prefix of each name will do, case does not matter',
 ].join('\n')
 
-/** The sheet the old board shows: the original verbs only. */
-export const HELP = HOME_HELP.split('\n')
-  .filter((l, i, all) => i < all.indexOf('pwd · help · clear') + 1 || l.startsWith('paths:'))
-  .join('\n')
-
 /* --------------------------------------------------------------------- run */
 
 type Out = Omit<ShellResult, 'code'> & { code?: ShellResult['code'] }
@@ -434,7 +414,7 @@ function helpLine(verb: string): string | null {
   return HOME_HELP.split('\n').find((l) => at.test(l)) ?? null
 }
 
-/** Runs one line. Pure: the result carries what to print and any Doc to commit. */
+/** Runs one line. Pure: the result carries what to print, and the call or effect to carry out. */
 export function runShell(line: string, ctx: ShellContext): ShellResult {
   const out = exec(line, ctx)
   return { ...out, code: out.code ?? (out.ok ? 0 : 1) }
@@ -443,19 +423,17 @@ export function runShell(line: string, ctx: ShellContext): ShellResult {
 function exec(line: string, ctx: ShellContext): Out {
   const { doc } = ctx
   const cwd = ctx.cwd != null && byId(doc, ctx.cwd) ? ctx.cwd : null
-  const home = ctx.home === true
-  const tokens = tokenize(line.replace(home ? /^\s*[>:]\s*/ : /^\s*>\s*/, ''), home)
+  const tokens = tokenize(line.replace(/^\s*[>:]\s*/, ''))
   if (!tokens.length) return { ok: true, text: '' }
   const [verb, ...args] = tokens
   const word = verb.toLowerCase()
-  if (!home && !isVerb(word)) return { ok: false, text: `unknown command "${verb}"; try help`, code: 127 }
   const rest = args.join(' ')
 
   const node = (path: string): Resolved => resolvePath(doc, cwd, path)
   /** A row by path, or by loose name when a one-segment path finds nothing. */
   const find = (path: string): Resolved => {
     const hit = node(path)
-    if (!home || hit.ok || /[/~]/.test(path) || ['', '.', '..'].includes(path.trim())) return hit
+    if (hit.ok || /[/~]/.test(path) || ['', '.', '..'].includes(path.trim())) return hit
     const loose = resolveLoose(doc, cwd, path.trim())
     return loose.ok || loose.error.startsWith('which one?') ? loose : hit
   }
@@ -473,13 +451,12 @@ function exec(line: string, ctx: ShellContext): Out {
     if (hit.node.parent == null) return { ok: false, error: `${name(hit.node)}/ is a project; ${verb} takes a task or subtask` }
     return hit
   }
-  /** Home: the change goes back as a call, for the registry to make; the row it names gets the cursor. */
+  /** The change goes back as a call, for the registry to make; the row it names gets the cursor. */
   const calls = (call: ShellCall): Out => ({ ok: true, text: '', call, ...('row' in call && call.verb !== 'rm' && call.verb !== 'export-tree' && { select: call.row }) })
   const toLane = (path: string, lane: Lane): Out => {
     const hit = row(path, 'st')
     if (!hit.ok) return fail(hit.error)
-    if (home) return calls({ verb: 'lane', row: hit.node.id, lane })
-    return { ok: true, text: `${name(hit.node)} → ${LANE_LABEL[lane]}`, doc: setStatus(doc, hit.node.id, lane), select: hit.node.id }
+    return calls({ verb: 'lane', row: hit.node.id, lane })
   }
   /** `PATH TEXT` where the last argument is the text. */
   const pathAndText = (usage: string): { ok: true; path: string; text: string } | { ok: false; error: string } =>
@@ -494,7 +471,7 @@ function exec(line: string, ctx: ShellContext): Out {
     return calls({ verb, row: hit.node.id, text: t.text })
   }
   /**
-   * Home: `inbox/NAME` names a draft, a report or a note when the path names no real
+   * `inbox/NAME` names a draft, a report or a note when the path names no real
    * row: the one whose name NAME starts (letters and digits, any case; an exact
    * name wins). Null when it is not such a path or nothing fits; several are
    * refused, but of several reports for one task it is the oldest.
@@ -503,7 +480,7 @@ function exec(line: string, ctx: ShellContext): Out {
   const inboxAt = (path: string, kinds: ReadonlyArray<Waits>): { ok: true; kind: Waits; id: string } | { ok: false; error: string } | null => {
     const at = /^(?:~\/|\/)?inbox\/(.*?)\/*$/i.exec(path.trim())
     const want = at ? fold(at[1]) : ''
-    if (!home || !want || find(path).ok) return null
+    if (!want || find(path).ok) return null
     const all = [
       ...(ctx.waiting ?? []).map((r) => ({ ...r, kind: 'report' as const })),
       ...draftsOf(doc).map((d) => ({ id: d.id, name: d.draft.name, kind: 'draft' as const })),
@@ -515,7 +492,7 @@ function exec(line: string, ctx: ShellContext): Out {
     if (fits.length > 1 && !fits.every((l) => l.kind === 'report' && l.name === fits[0].name)) return { ok: false, error: `which one? ${[...new Set(fits.map((l) => l.name))].join(', ')}` }
     return { ok: true, kind: fits[0].kind, id: fits[0].id }
   }
-  const isInbox = (path: string) => home && /^(?:~\/|\/)?inbox\/?$/i.test(path.trim()) && !childrenOf(doc, null).some((f) => fold(f.title) === 'inbox')
+  const isInbox = (path: string) => /^(?:~\/|\/)?inbox\/?$/i.test(path.trim()) && !childrenOf(doc, null).some((f) => fold(f.title) === 'inbox')
   const setDate = (verb: 'due' | 'defer'): Out => {
     const t = pathAndText(`${word} path DATE — or ${word} path - to clear`)
     if (!t.ok) return fail(t.error)
@@ -526,7 +503,7 @@ function exec(line: string, ctx: ShellContext): Out {
 
   switch (word) {
     case 'help':
-      return { ok: true, text: home ? HOME_HELP : HELP }
+      return { ok: true, text: HOME_HELP }
     case 'man': {
       const verb = (args[0] ?? 'vault').toLowerCase()
       if (verb === 'vault') return { ok: true, text: HOME_HELP }
@@ -563,8 +540,7 @@ function exec(line: string, ctx: ShellContext): Out {
       return calls({ verb: 'tonight', row: hit.node.id })
     }
     case 'brief': {
-      // At the home a folder is refused, as cowork does; the old board's brief is unchanged.
-      const hit = home ? row(rest, 'brief') : need(rest)
+      const hit = row(rest, 'brief')
       if (!hit.ok) return fail(hit.error)
       const text = briefOf(doc, hit.node.id, ctx.now?.getTime())
       return { ok: true, text: `brief copied · ${text.split('\n').length} lines`, effect: { kind: 'copy', text } }
@@ -683,8 +659,8 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'pwd':
       return { ok: true, text: pathOf(doc, cwd) }
     case 'ls': {
-      if (home && args.includes('-a')) return { ok: true, text: '', effect: { kind: 'dusted' } }
-      const hit = node(home ? args.filter((a) => a !== '-l').join(' ') : rest)
+      if (args.includes('-a')) return { ok: true, text: '', effect: { kind: 'dusted' } }
+      const hit = node(args.filter((a) => a !== '-l').join(' '))
       if (!hit.ok) return fail(hit.error)
       return { ok: true, text: listing(doc, hit.node ? hit.node.id : null) }
     }
@@ -699,13 +675,11 @@ function exec(line: string, ctx: ShellContext): Out {
     case 'mkdir': {
       const title = rest.trim()
       if (!title) return fail('mkdir what? mkdir NAME')
-      if (home) return calls({ verb: 'mkdir', text: title })
-      const made = addNode(doc, { parent: null, title })
-      return { ok: true, text: `made ${title}/`, doc: made.doc, select: made.id }
+      return calls({ verb: 'mkdir', text: title })
     }
     case 'touch': {
       // The path ends at the last `/` before the first sigil word, so a `/` in `> next` text stays text.
-      const sigil = home ? /(^|\s)(![^\s]*|\^[^\s]*|>)(?=\s|$)/.exec(rest) : null
+      const sigil = /(^|\s)(![^\s]*|\^[^\s]*|>)(?=\s|$)/.exec(rest)
       const head = sigil ? rest.slice(0, sigil.index) : rest
       const cut = head.lastIndexOf('/')
       const where = cut < 0 ? '.' : rest.slice(0, cut)
@@ -715,13 +689,11 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = node(where)
       if (!hit.ok) return fail(hit.error)
       if (!hit.node) return fail('touch where? touch project/NAME (or cd into a project first)')
-      if (home) return calls({ verb: 'touch', parent: hit.node.id, text })
-      const made = addNode(doc, { parent: hit.node.id, title })
-      return { ok: true, text: `created ${title} in ${name(hit.node)}/`, doc: made.doc, select: made.id }
+      return calls({ verb: 'touch', parent: hit.node.id, text })
     }
     case 'mv': {
       if (args.length < 2) return fail('mv path dest/ — or mv path . to outdent')
-      const above = home ? args.indexOf('--above') : -1
+      const above = args.indexOf('--above')
       if (above >= 0) {
         const a = need(args.slice(0, above).join(' '), 'something to move')
         if (!a.ok) return fail(a.error)
@@ -745,7 +717,7 @@ function exec(line: string, ctx: ShellContext): Out {
         if (draft.kind === 'note') return to.node ? calls({ verb: 'file-line', note: draft.id, dest: to.node.id }) : fail('a note goes into a folder or a task')
         return calls({ verb: 'file-draft', draft: draft.id, dest: to.node ? to.node.id : null })
       }
-      if (home && !destWord.includes('/') && !['.', '..'].includes(destWord)) {
+      if (!destWord.includes('/') && !['.', '..'].includes(destWord)) {
         const lane = laneFrom(destWord.replace(/^\.(?=dusted$)/i, ''))
         const exact = resolvePath(doc, cwd, destWord)
         if (lane.ok && !(exact.ok && exact.node && fold(exact.node.title) === fold(destWord))) return toLane(path, lane.lane)
@@ -757,24 +729,12 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!hit.ok) return fail(hit.error)
       const moving = hit.node
       if (destWord === '.' || destWord === '..') {
-        const next = outdentNode(doc, moving.id)
-        if (next === doc) return fail(`${name(moving)} is already at the top`)
-        if (home) return calls({ verb: 'mv-out', row: moving.id })
-        const parent = byId(doc, moving.parent!)
-        const up = parent?.parent == null ? '~' : `${name(byId(doc, parent.parent)!)}/`
-        return { ok: true, text: `moved ${name(moving)} → ${up}`, doc: next, select: moving.id }
+        if (outdentNode(doc, moving.id) === doc) return fail(`${name(moving)} is already at the top`)
+        return calls({ verb: 'mv-out', row: moving.id })
       }
       const dest = node(destWord)
       if (!dest.ok) return fail(dest.error)
-      const parentId = dest.node ? dest.node.id : null
-      if (home) return calls({ verb: 'mv', row: moving.id, dest: parentId })
-      if (parentId === moving.id || (parentId != null && subtreeIds(doc, moving.id).includes(parentId))) {
-        return fail(`cannot move ${name(moving)} into itself`)
-      }
-      if (moving.parent === parentId && !moving.loose) return fail(`${name(moving)} is already in ${dest.node ? name(dest.node) + '/' : '~'}`)
-      const next = reparentNode(doc, moving.id, parentId)
-      if (next === doc) return fail(`could not move ${name(moving)}`)
-      return { ok: true, text: `moved ${name(moving)} → ${dest.node ? name(dest.node) + '/' : '~'}`, doc: next, select: moving.id }
+      return calls({ verb: 'mv', row: moving.id, dest: dest.node ? dest.node.id : null })
     }
     case 'rm': {
       const recursive = args.includes('-r') || args.includes('-rf')
@@ -787,24 +747,21 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!hit.ok) return fail(hit.error)
       const inside = subtreeIds(doc, hit.node.id).length - 1
       if (inside && !recursive) return fail(`${name(hit.node)} has ${inside} ${inside === 1 ? 'child' : 'children'}; use rm -r`)
-      // Checked here so the error is the shell's; the studio's own delete does the removing, with its Undo.
+      // Checked here so the error is the shell's; the registry does the removing.
       if (removeNode(doc, hit.node.id) === doc) return fail(`could not delete ${name(hit.node)}`)
-      if (home) return calls({ verb: 'rm', row: hit.node.id })
-      return { ok: true, text: `deleted ${name(hit.node)}${inside ? ` and ${inside} inside` : ''}`, remove: hit.node.id }
+      return calls({ verb: 'rm', row: hit.node.id })
     }
     case 'done':
     case 'undone': {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; done takes a task or subtask`)
-      if (home) return calls({ verb: word, row: hit.node.id })
-      const next = setStatus(doc, hit.node.id, word === 'done' ? 'done' : 'pending')
-      return { ok: true, text: `${word} ${name(hit.node)}`, doc: next, select: hit.node.id }
+      return calls({ verb: word, row: hit.node.id })
     }
     case 'st': {
       if (args.length < 2) return fail('st path lane — pending rnd active done dusted')
       const last = args[args.length - 1].toLowerCase()
-      if (home && (last === 'next' || last === 'prev')) {
+      if (last === 'next' || last === 'prev') {
         const hit = row(args.slice(0, -1).join(' '), 'st')
         if (!hit.ok) return fail(hit.error)
         const at = TRAVEL.indexOf(laneOf(hit.node.status))
@@ -821,9 +778,7 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = need(rest)
       if (!hit.ok) return fail(hit.error)
       if (hit.node.parent == null) return fail(`${name(hit.node)}/ is a project; urgent takes a task or subtask`)
-      if (home) return calls({ verb: 'urgent', row: hit.node.id })
-      const on = !hit.node.urgent
-      return { ok: true, text: `${name(hit.node)} is ${on ? 'urgent' : 'no longer urgent'}`, doc: updateNode(doc, hit.node.id, { urgent: on }), select: hit.node.id }
+      return calls({ verb: 'urgent', row: hit.node.id })
     }
     case 'rename': {
       if (args.length < 2) return fail('rename path "NEW NAME"')
@@ -831,8 +786,7 @@ function exec(line: string, ctx: ShellContext): Out {
       if (!title) return fail('rename to what?')
       const hit = need(args.slice(0, -1).join(' '), 'something to rename')
       if (!hit.ok) return fail(hit.error)
-      if (home) return calls({ verb: 'rename', row: hit.node.id, text: title })
-      return { ok: true, text: `renamed ${name(hit.node)} → ${title}`, doc: updateNode(doc, hit.node.id, { title }), select: hit.node.id }
+      return calls({ verb: 'rename', row: hit.node.id, text: title })
     }
     case 'open': {
       if (isInbox(rest)) return calls({ verb: 'do', action: 'more-notes' })
@@ -848,123 +802,4 @@ function exec(line: string, ctx: ShellContext): Out {
     default:
       return { ok: false, text: 'not a thing.', code: 127 }
   }
-}
-
-/* ----------------------------------------------------------------- palette */
-
-export type PaletteKind = 'search' | 'command' | 'filter' | 'empty'
-
-export type FilterWords = { project?: string; lane?: string; urgent?: boolean }
-
-/** `p:homepage s:active !` — filter words, or null when any word is something else. */
-export function parseFilters(text: string): FilterWords | null {
-  const words = text.trim().split(/\s+/).filter(Boolean)
-  if (!words.length) return null
-  const out: FilterWords = {}
-  for (const w of words) {
-    if (w === '!') out.urgent = true
-    else if (/^p:/i.test(w)) out.project = w.slice(2)
-    else if (/^s:/i.test(w)) out.lane = w.slice(2)
-    else return null
-  }
-  return out
-}
-
-/**
- * What the one input is doing: a `>` or a verb with its arguments is a
- * command, `p:` `s:` `!` words are filters, and anything else searches.
- * A verb on its own still searches, so typing "done" finds the done things;
- * the line turns into a command once there is a space after the verb.
- */
-export function paletteKind(text: string): PaletteKind {
-  const t = text.trim()
-  if (!t) return 'empty'
-  if (text.trimStart().startsWith('>')) return 'command'
-  if (parseFilters(t)) return 'filter'
-  const [verb] = tokenize(t)
-  if (verb && isVerb(verb.toLowerCase()) && (/\s/.test(text.trim()) || ['ls', 'pwd', 'help', 'clear'].includes(verb.toLowerCase()))) return 'command'
-  return 'search'
-}
-
-export type PaletteRow =
-  | { kind: 'task'; id: number; title: string; project: string; where: 'title' | 'subtask' | 'description'; snippet: string }
-  | { kind: 'command'; line: string }
-  | { kind: 'filter'; label: string; project?: number | null; lane?: Lane | null; urgent?: boolean }
-  | { kind: 'none'; label: string }
-
-export const PALETTE_ROWS = 8
-
-/** The rows under the one input: tasks that match, the command, or the filters the words name. */
-export function paletteRows(doc: Doc, text: string): PaletteRow[] {
-  const kind = paletteKind(text)
-  if (kind === 'empty') return []
-  if (kind === 'command') return [{ kind: 'command', line: text.trim().replace(/^>\s*/, '') }]
-  if (kind === 'filter') return filterRows(doc, parseFilters(text)!)
-  return taskRows(doc, text).slice(0, PALETTE_ROWS)
-}
-
-function taskRows(doc: Doc, text: string): PaletteRow[] {
-  const q = text.trim().toLowerCase()
-  const rows: PaletteRow[] = []
-  const seen = new Set<number>()
-  const snippetOf = (s: string) => {
-    const at = s.toLowerCase().indexOf(q)
-    const from = Math.max(0, at - 24)
-    return (from > 0 ? '…' : '') + s.slice(from, at + q.length + 32).replace(/\s+/g, ' ') + (at + q.length + 32 < s.length ? '…' : '')
-  }
-  // Grouped by project: walk the projects in order and their cards in order.
-  for (const project of projectsOf(doc)) {
-    for (const n of doc.nodes) {
-      if (n.parent == null || projectOf(doc, n.id)?.id !== project.id) continue
-      const title = n.title.toLowerCase().includes(q)
-      const body = (n.body ?? '').toLowerCase().includes(q)
-      if (!title && !body) continue
-      const card = cardOf(doc, n.id)
-      if (!card || seen.has(card.id)) continue
-      seen.add(card.id)
-      const where = card.id === n.id ? (title ? 'title' : 'description') : 'subtask'
-      rows.push({ kind: 'task', id: card.id, title: name(card), project: name(project), where, snippet: where === 'title' ? '' : snippetOf(where === 'subtask' ? n.title : n.body ?? '') })
-    }
-  }
-  return rows
-}
-
-function filterRows(doc: Doc, words: FilterWords): PaletteRow[] {
-  const rows: PaletteRow[] = []
-  const base: { lane?: Lane | null; urgent?: boolean; project?: number | null } = {}
-  let bad: string | null = null
-  if (words.lane !== undefined) {
-    const lane = laneFrom(words.lane)
-    if (lane.ok) base.lane = lane.lane
-    else if (words.lane.trim()) bad = lane.error
-  }
-  if (words.urgent) base.urgent = true
-  if (words.project !== undefined && words.project.trim()) {
-    const hit = matchChild(doc, null, words.project)
-    if (hit.ok && hit.node) base.project = hit.node.id
-    else if (!hit.ok && hit.error.startsWith('ambiguous')) {
-      /* listed below */
-    } else bad = `no project matches “${words.project}”`
-  }
-  const label = (extra: string) => [extra, base.lane ? `Status: ${LANE_LABEL[base.lane]}` : '', base.urgent ? 'Urgent only' : ''].filter(Boolean).join(' · ')
-
-  if (words.project !== undefined && base.project === undefined) {
-    const want = fold(words.project)
-    const fits = projectsOf(doc).filter((p) => !want || fold(p.title).startsWith(want))
-    if (!fits.length) return [{ kind: 'none', label: `no project matches “${words.project}”` }]
-    for (const p of fits.slice(0, PALETTE_ROWS)) rows.push({ kind: 'filter', label: label(`${name(p)}/`), ...base, project: p.id })
-    return rows
-  }
-  if (words.lane !== undefined && base.lane === undefined) {
-    const w = words.lane.trim().toLowerCase()
-    const fits = LANES.filter((l) => !w || l.startsWith(w))
-    if (!fits.length) return [{ kind: 'none', label: bad ?? `no such lane “${words.lane}”` }]
-    const project = base.project != null ? `${name(byId(doc, base.project)!)}/` : ''
-    for (const l of fits) rows.push({ kind: 'filter', label: [project, `Status: ${LANE_LABEL[l]}`, base.urgent ? 'Urgent only' : ''].filter(Boolean).join(' · '), ...base, lane: l })
-    return rows
-  }
-  if (bad) return [{ kind: 'none', label: bad }]
-  const project = base.project != null ? `${name(byId(doc, base.project)!)}/` : ''
-  rows.push({ kind: 'filter', label: label(project) || 'Filter', ...base })
-  return rows
 }

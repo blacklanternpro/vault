@@ -53,7 +53,7 @@ describe('readLine', () => {
       ],
       notes: [],
     })
-    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, preview: () => ({ ok: true, text: '' }) })
     expect(read('import contacts')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('export report')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('settings page')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
@@ -72,14 +72,14 @@ describe('readLine', () => {
       ],
       notes: [],
     })
-    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })
+    const read = (line: string, d: Doc = doc) => readLine(line, { doc: d, cwd: null, preview: () => ({ ok: true, text: '' }) })
     expect(read('restore old')).toEqual({ kind: 'filter', hits: 1, hint: '1 match · esc clears' })
     expect(read('restore zzq', seedDoc())).toEqual({ kind: 'command', ok: false, hint: 'restore N — or restore mine' })
     expect(read('restore 2', seedDoc())).toMatchObject({ kind: 'command', ok: true })
   })
   it('a call with nothing to say previews as the line itself', () => {
-    expect(readLine('export', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
-    expect(readLine(':import', { doc: seedDoc(), cwd: null, home: true, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
+    expect(readLine('export', { doc: seedDoc(), cwd: null, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ export' })
+    expect(readLine(':import', { doc: seedDoc(), cwd: null, preview: () => ({ ok: true, text: '' }) })).toEqual({ kind: 'command', ok: true, hint: '⏎ import' })
   })
   it('a refused command shows the refusal', () => {
     const r = readLine('mv navx a', { doc: seedDoc(), cwd: null })

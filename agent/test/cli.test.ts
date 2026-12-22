@@ -64,7 +64,7 @@ describe('vault-agent', () => {
     const exported = path.join(fx.dir, 'vault-2026-11-02-0100.json')
     fs.writeFileSync(exported, exportText(fixtureDoc()))
     expect(await main(['import', exported, '--file', target.file], { out: (s) => out.push(s), err: (s) => err.push(s) })).toBe(0)
-    expect(out.join('')).toContain('Imported 22 items and 1 notes')
+    expect(out.join('')).toContain('Imported 22 items and 0 notes')
     expect(target.read().doc).toEqual(fixtureDoc())
     out = []
     expect(await main(['export', '--file', target.file], { out: (s) => out.push(s), err: (s) => err.push(s) })).toBe(0)

@@ -405,7 +405,7 @@ test.describe('nothing on the open board is clipped by the lanes', () => {
   })
 })
 
-/* The glass board (docs/superpowers/specs/2026-12-11-glass-board.md): the card's foot and seam, the done stack, the done card's receipt, the glass budget. */
+/* The glass board: the card's foot and seam, the done stack, the done card's receipt, the glass budget. */
 test.describe('the glass board', () => {
   test('a card: its folder underlined in the foot, its subtasks in words, the seam a segment each', async ({ context, page }) => {
     await plant(context, sample())

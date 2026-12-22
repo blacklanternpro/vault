@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addDraft, parseTree } from '../model/draft'
 import { removeNode, sanitizeDoc } from '../model/doc'
 import { seedDoc } from '../model/seed'
-import { ageWord, inboxLines, isReportKey, lineName, nextLine, NOTES_SHOWN, reportKey, sameReports, shownLines, taskOf, waitingReports, type Report } from './inbox'
+import { ageWord, inboxLines, lineName, nextLine, NOTES_SHOWN, reportKey, sameReports, shownLines, taskOf, waitingReports, type Report } from './inbox'
 
 /* Seed ids: homepage 1, SITE REDESIGN 2 (subtasks 3–7), NAV RESTRUCTURE 8. */
 
@@ -55,8 +55,6 @@ describe('inboxLines', () => {
       ['report', lost.key, 'no task'],
       ['draft', made.id, 'site'],
     ])
-    expect(isReportKey(r.key)).toBe(true)
-    expect(isReportKey(made.id)).toBe(false)
   })
   it('the notes Jake wrote come last, by their first words, with the row each is about; five show until all are asked for', () => {
     const notes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, date: '', text: `note ${i}\nmore`, ...(i === 0 && { node: 8 }) }))

@@ -1,38 +1,11 @@
-import { byId, hostOf, isSafeUrl, laneOf, linesOf, projectOf, projectsOf, subtreeIds, trailOf } from './doc.js'
+import { byId, laneOf, linesOf, projectOf, projectsOf, subtreeIds, trailOf } from './doc.js'
 import { LANE_LABEL, type Doc, type Node } from './types.js'
 
 /*
  * The handoff, outbound: a task written out as a markdown brief an agent can
- * work from, plus the small readings around it — what kind of thing a link
- * points at, how long has been spent where, which URLs a pasted text holds.
- * Pure, like the rest of the model: a Doc in, text or numbers out.
+ * work from, plus how long has been spent where. Pure, like the rest of the
+ * model: a Doc in, text or numbers out.
  */
-
-/* ------------------------------------------------------------------- links */
-
-export type LinkKind = 'repo' | 'deploy' | 'figma' | 'mail' | 'doc' | 'other'
-
-/** What a link points at, read off its hostname, so a chip can carry the right mark. */
-export function linkKind(url: string): LinkKind {
-  const host = hostOf(url).toLowerCase()
-  const is = (...names: string[]) => names.some((n) => host === n || host.endsWith(`.${n}`))
-  if (is('github.com', 'gitlab.com', 'bitbucket.org')) return 'repo'
-  if (is('vercel.app', 'vercel.com', 'netlify.app', 'netlify.com', 'pages.dev', 'fly.dev')) return 'deploy'
-  if (is('figma.com')) return 'figma'
-  if (is('mail.google.com', 'outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.com')) return 'mail'
-  if (is('docs.google.com', 'notion.so', 'notion.site')) return 'doc'
-  return 'other'
-}
-
-/** Every http(s) URL in a piece of text, in order, without duplicates. Trailing punctuation is not part of a URL. */
-export function findUrls(text: string): string[] {
-  const out: string[] = []
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"'()[\]]+/g)) {
-    const url = m[0].replace(/[.,;:!?]+$/, '')
-    if (isSafeUrl(url) && !out.includes(url)) out.push(url)
-  }
-  return out
-}
 
 /* -------------------------------------------------------------------- time */
 
@@ -102,12 +75,6 @@ export function sessionsByProject(doc: Doc, from: number, to: number): ProjectTi
     .map((project) => ({ project, seconds: totals.get(project.id)! }))
 }
 
-/** The bounds of the month `now` falls in, as ms since epoch, local time. */
-export function monthBounds(now = Date.now()): { from: number; to: number } {
-  const d = new Date(now)
-  return { from: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), to: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() }
-}
-
 /* ------------------------------------------------------------------- brief */
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -120,17 +87,6 @@ export function stampOf(at: number, now = Date.now()): string {
   const clock = `${p(d.getHours())}:${p(d.getMinutes())}`
   if (now - at < 6 * 86_400_000 && at <= now) return `${DAYS[d.getDay()]} ${clock}`
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${clock}`
-}
-
-/** A file-safe name for a task: `site-redesign`. */
-export function slugOf(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/, '')
-  return slug || 'task'
 }
 
 /** How many lines of the trail a brief carries. */

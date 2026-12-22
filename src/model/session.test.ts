@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthBounds, sessionsByProject } from './brief'
+import { sessionsByProject } from './brief'
 import { byId } from './doc'
 import { seedDoc } from './seed'
 import { bookSession, clockFace, followSession } from './session'
@@ -30,7 +30,8 @@ describe('bookSession', () => {
   it('across midnight and a month end: booked once, at the stop, in the month it stopped (Review Focus 4)', () => {
     const stop = new Date(2026, 11, 1, 0, 10).getTime()
     const late = bookSession(seedDoc(), { id: 2, startedAt: new Date(2026, 10, 30, 23, 50).getTime() }, stop)
-    const [dec, nov] = [monthBounds(stop), monthBounds(stop - 86_400_000)]
+    const month = (m: number) => ({ from: new Date(2026, m, 1).getTime(), to: new Date(2026, m + 1, 1).getTime() })
+    const [dec, nov] = [month(11), month(10)]
     expect(late.seconds).toBe(1200)
     expect(sessionsByProject(late.doc, dec.from, dec.to).map((t) => [t.project.id, t.seconds])).toEqual([[1, 1200]])
     expect(sessionsByProject(late.doc, nov.from, nov.to)).toEqual([])

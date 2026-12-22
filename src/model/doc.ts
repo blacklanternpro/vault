@@ -197,11 +197,6 @@ export function boardCards(doc: Doc, projectId: number | null): Node[] {
   return doc.nodes.filter((n) => isCard(doc, n) && (projectId == null || projectOf(doc, n.id)?.id === projectId))
 }
 
-/** Loose cards on the board, each of which gets a cable back to its parent. */
-export function satellitesOf(doc: Doc, projectId: number | null): Node[] {
-  return boardCards(doc, projectId).filter((n) => n.loose)
-}
-
 /* ------------------------------------------------------------------ search */
 
 export function matchesQuery(node: Node, query: string): boolean {
@@ -780,16 +775,6 @@ export function removeNote(doc: Doc, id: string): Doc {
   return freeze(next)
 }
 
-export function moveNote(doc: Doc, from: number, to: number): Doc {
-  if (from < 0 || from >= doc.notes.length) return doc
-  const clamped = Math.max(0, Math.min(doc.notes.length - 1, to))
-  if (from === clamped) return doc
-  const next = clone(doc)
-  const [note] = next.notes.splice(from, 1)
-  next.notes.splice(clamped, 0, note)
-  return freeze(next)
-}
-
 export function hitchNote(doc: Doc, id: string, nodeId: number | null): Doc {
   const next = clone(doc)
   const note = next.notes.find((n) => n.id === id)
@@ -944,41 +929,4 @@ export function sanitizeDoc(raw: unknown): Doc {
 
 function isSafeId(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_SEQ
-}
-
-/* ---------------------------------------------------------------- restoring */
-
-/**
- * Puts back nodes that a delete removed, into whatever the doc is now — so
- * "Undo" on a delete brings that back without also undoing anything done since.
- * Each comes back after the node it followed; one whose parent has since gone
- * comes back as a project. Notes that were hitched to them are hitched again.
- */
-export function restoreRemoved(current: Doc, before: Doc, removedIds: readonly number[]): Doc {
-  const wanted = new Set(removedIds)
-  const next = clone(current)
-  const have = new Set(next.nodes.map((n) => n.id))
-  before.nodes.forEach((node, at) => {
-    if (!wanted.has(node.id) || have.has(node.id)) return
-    const prevId = before.nodes[at - 1]?.id
-    const prevAt = prevId == null ? -1 : next.nodes.findIndex((n) => n.id === prevId)
-    next.nodes.splice(prevId == null ? 0 : prevAt < 0 ? next.nodes.length : prevAt + 1, 0, { ...node })
-    have.add(node.id)
-  })
-  for (const node of next.nodes) if (node.parent != null && !have.has(node.parent)) node.parent = null
-  for (const note of next.notes) {
-    const old = before.notes.find((x) => x.id === note.id)
-    if (note.node == null && old?.node != null && wanted.has(old.node)) note.node = old.node
-  }
-  return freeze(normalize(next))
-}
-
-/** Puts back a note that was removed, where it was. */
-export function restoreNote(current: Doc, before: Doc, id: string): Doc {
-  if (current.notes.some((n) => n.id === id)) return current
-  const at = before.notes.findIndex((n) => n.id === id)
-  if (at < 0) return current
-  const next = clone(current)
-  next.notes.splice(Math.min(at, next.notes.length), 0, { ...before.notes[at] })
-  return freeze(next)
 }

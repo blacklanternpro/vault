@@ -176,7 +176,7 @@ describe('drafts as notes', () => {
     expect(drafts[1].draft).toEqual({ ...odd, cut: 0 })
   })
 
-  it('a draft note edited elsewhere (the old board) still reads: as a tree, or one line a task', () => {
+  it('a draft note edited elsewhere still reads: as a tree, or one line a task', () => {
     const made = addDraft(seedDoc(), parseTree('a/\n  b\n  c')!)
     const edited = { ...made.doc, notes: made.doc.notes.map((n) => (n.id === made.id ? { ...n, text: 'just one line now' } : n)) }
     expect(draftsOf(edited)[0].draft).toEqual({ name: 'untitled', lines: [{ level: 0, text: 'just one line now' }], cut: 0 })

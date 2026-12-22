@@ -28,8 +28,8 @@ const ctx = (doc: Doc = seedDoc(), cwd: number | null = null): Ctx => ({ doc, ui
 
 /** A prompt line as the session runs it: the shell parses, the registry acts. */
 function cmd(line: string, doc: Doc = seedDoc(), cwd: number | null = null): Outcome & { code: number } {
-  const r = runShell(line, { doc, cwd, now: NOW, home: true })
-  if (!r.call) return { doc: r.doc, say: { text: r.text, code: r.code }, code: r.code }
+  const r = runShell(line, { doc, cwd, now: NOW })
+  if (!r.call) return { say: { text: r.text, code: r.code }, code: r.code }
   const out = performCall(r.call, ctx(doc, cwd))
   return { ...out, code: out.say!.code }
 }
@@ -206,7 +206,7 @@ describe('what each command does and says', () => {
 describe('the hint says what Enter will', () => {
   const hint = (line: string, doc: Doc = seedDoc()) => {
     const c = ctx(doc)
-    return readLine(line, { doc, cwd: null, now: NOW, home: true, preview: (call) => previewCall(call, c) })
+    return readLine(line, { doc, cwd: null, now: NOW, preview: (call) => previewCall(call, c) })
   }
   it('in the registry’s words, refusals included', () => {
     expect(hint('mv nav a')).toEqual({ kind: 'command', ok: true, hint: '⏎ NAV RESTRUCTURE → ACTIVE' })
@@ -221,7 +221,7 @@ describe('the hint says what Enter will', () => {
 describe('a line that names no row runs its registry action', () => {
   const hint = (line: string, doc: Doc = seedDoc()) => {
     const c = ctx(doc)
-    return readLine(line, { doc, cwd: null, now: NOW, home: true, preview: (call) => previewCall(call, c) })
+    return readLine(line, { doc, cwd: null, now: NOW, preview: (call) => previewCall(call, c) })
   }
   it('a call that only asks for something is not "nothing changed."', () => {
     expect(performCall({ verb: 'do', action: 'import-file' }, ctx())).toEqual({ pick: 'import' })
@@ -232,7 +232,7 @@ describe('a line that names no row runs its registry action', () => {
   })
   it('the shell line and the call agree', () => {
     for (const [line, action] of [['export', 'export-file'], ['import', 'import-file'], ['settings', 'settings']]) {
-      expect(runShell(line, { doc: seedDoc(), cwd: null, now: NOW, home: true }).call, line).toEqual({ verb: 'do', action })
+      expect(runShell(line, { doc: seedDoc(), cwd: null, now: NOW }).call, line).toEqual({ verb: 'do', action })
     }
   })
   it('the hint: the registry’s words, or the line when it has none', () => {
@@ -267,7 +267,7 @@ describe('a line that names no row runs its registry action', () => {
 describe('a command that names a marked row acts on every marked row', () => {
   const marked = (marks: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, marks } })
   const call = (line: string, c: Ctx) => {
-    const r = runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true })
+    const r = runShell(line, { doc: c.doc, cwd: null, now: NOW })
     return performCall(r.call!, c)
   }
   it('done PATH on a marked row: every marked row, one doc, `done · N rows`', () => {
@@ -275,7 +275,7 @@ describe('a command that names a marked row acts on every marked row', () => {
     expect([8, 10].map((id) => byId(out.doc!, id)?.status)).toEqual(['done', 'done'])
     expect(out.say).toEqual({ text: 'done · 2 rows', code: 0 })
     expect(out.ui).toContainEqual({ type: 'marks', ids: [] })
-    expect(previewCall(runShell('done nav', { doc: seedDoc(), cwd: null, home: true }).call!, marked([8, 10]))).toEqual({ ok: true, text: 'done · 2 rows' })
+    expect(previewCall(runShell('done nav', { doc: seedDoc(), cwd: null }).call!, marked([8, 10]))).toEqual({ ok: true, text: 'done · 2 rows' })
   })
   it('the named row already done still takes the rest; a row that is not marked acts alone', () => {
     const done = updateNode(seedDoc(), 8, {})
@@ -308,7 +308,7 @@ describe('a command that names a marked row acts on every marked row', () => {
 
 describe('yank and put on the prompt line', () => {
   const held = (ids: number[], doc: Doc = seedDoc()): Ctx => ({ ...ctx(doc), ui: { ...INITIAL_UI, clip: clipOf(doc, ids) } })
-  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW }).call!, c)
   it('yank PATH yanks as y does; put DEST/ lands the copies inside DEST, last, as P does', () => {
     expect(call('yank homepage/site', ctx())).toEqual(perform('yank', ctx(), { id: 2 }))
     const out = call('put brand/', held([8]))
@@ -317,7 +317,7 @@ describe('yank and put on the prompt line', () => {
   })
   it('with nothing yanked, put is refused, and the hint says so before Enter', () => {
     expect(call('put brand/', ctx())).toEqual({ say: { text: 'nothing yanked.', code: 1 } })
-    const read = (c: Ctx) => readLine('put brand/', { doc: c.doc, cwd: null, home: true, preview: (k) => previewCall(k, c) })
+    const read = (c: Ctx) => readLine('put brand/', { doc: c.doc, cwd: null, preview: (k) => previewCall(k, c) })
     expect(read(ctx())).toEqual({ kind: 'command', ok: false, hint: 'nothing yanked.' })
     expect(read(held([8]))).toEqual({ kind: 'command', ok: true, hint: '⏎ put 1 row → brand/' })
   })
@@ -325,10 +325,10 @@ describe('yank and put on the prompt line', () => {
 
 describe('paste, drafts and export --tree on the prompt line', () => {
   const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
-  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: NOW, home: true }).call!, c)
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: NOW }).call!, c)
   it('paste asks for the clipboard: not "nothing changed.", and the hint is the line', () => {
     expect(call('paste', ctx())).toEqual({ paste: true })
-    expect(readLine('paste', { doc: seedDoc(), cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, ctx()) })).toEqual({ kind: 'command', ok: true, hint: '⏎ paste' })
+    expect(readLine('paste', { doc: seedDoc(), cwd: null, now: NOW, preview: (k) => previewCall(k, ctx()) })).toEqual({ kind: 'command', ok: true, hint: '⏎ paste' })
   })
   it('mv inbox/NAME DEST/ files the draft as m does; rm inbox/NAME drops it as x does', () => {
     const filed = call('mv inbox/site brand/', ctx(d.doc))
@@ -343,7 +343,7 @@ describe('paste, drafts and export --tree on the prompt line', () => {
     expect(call('mv "inbox/call petra" homepage/nav', c)).toEqual(perform('file-line', c, { text: 'n1', parent: 8 }))
     expect(call('rm inbox/call', c)).toEqual(perform('remove-note', c, { text: 'n1' }))
     expect(call('open inbox/', c)).toEqual(perform('more-notes', c))
-    expect(runShell('mv inbox/call /', { doc: c.doc, cwd: null, now: NOW, home: true })).toMatchObject({ ok: false, text: 'a note goes into a folder or a task' })
+    expect(runShell('mv inbox/call /', { doc: c.doc, cwd: null, now: NOW })).toMatchObject({ ok: false, text: 'a note goes into a folder or a task' })
   })
   it('export --tree copies the row as a tree; with no path, the working folder, or the whole board at ~', () => {
     expect(call('export --tree brand', ctx()).copy).toBe(treeText(seedDoc(), 9))
@@ -359,7 +359,7 @@ describe('paste, drafts and export --tree on the prompt line', () => {
 })
 
 describe('clock', () => {
-  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW, home: true }).call!, c)
+  const call = (line: string, c: Ctx) => performCall(runShell(line, { doc: c.doc, cwd: null, now: NOW }).call!, c)
   const running = (ago: number): Ctx => ({ ...ctx(), clock: { id: 2, startedAt: NOW.getTime() - ago } })
   it('clock PATH and clock stop land as s does, through the registry', () => {
     const c = running(60_000)
@@ -368,7 +368,7 @@ describe('clock', () => {
     expect(call('clock stop', running(400))).toEqual({ clock: null, say: { text: 'clock off', code: 0 } })
   })
   it('the hint says what Enter will: whose clock, or that none runs', () => {
-    const read = (line: string, c: Ctx) => readLine(line, { doc: c.doc, cwd: null, now: NOW, home: true, preview: (k) => previewCall(k, c) })
+    const read = (line: string, c: Ctx) => readLine(line, { doc: c.doc, cwd: null, now: NOW, preview: (k) => previewCall(k, c) })
     expect(read('clock nav', ctx())).toEqual({ kind: 'command', ok: true, hint: '⏎ clock on NAV RESTRUCTURE' })
     expect(read('clock stop', ctx())).toEqual({ kind: 'command', ok: false, hint: 'no clock running.' })
     expect(read('clock stop', running(60_000))).toEqual({ kind: 'command', ok: true, hint: '⏎ +1m 00s → SITE REDESIGN · undo' })

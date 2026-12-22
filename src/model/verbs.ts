@@ -27,8 +27,6 @@ import { isLane, LANE_LABEL, LANES, MAX_PROMPT, type Doc, type EventKind, type L
  * nothing read from it is ever run or taken as an instruction.
  */
 
-export type Author = 'claude'
-
 /** Claude asked for something that cannot be done. The message says what to send instead. */
 export class VerbError extends Error {}
 

@@ -29,9 +29,6 @@ export const NOTES_SHOWN = 5
 
 const REPORT = 'report:'
 
-/** Is `ui.draft` on a report (else it is a note's id)? */
-export const isReportKey = (id: string): boolean => id.startsWith(REPORT)
-
 /** The report by what it says, for which task and when: an id would differ between the helper's copy and this browser's. */
 export function reportKey(r: Words): string {
   let hash = 0x811c9dc5

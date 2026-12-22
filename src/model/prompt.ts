@@ -18,7 +18,7 @@ const forced = (line: string): boolean => /^\s*[>:]/.test(line)
 
 /** A known verb followed by a space: a command, unless it fails its dry run and its words match rows (then it filters). */
 function verbLed(line: string): boolean {
-  const [verb] = tokenize(line.trim(), true)
+  const [verb] = tokenize(line.trim())
   return Boolean(verb) && isHomeVerb(verb.toLowerCase()) && /^\s*\S+\s/.test(line)
 }
 
@@ -33,7 +33,7 @@ export type ReadContext = ShellContext & {
 
 /** The dry run of a command line: what it will print, or why it won't run. */
 function dryRun(line: string, text: string, ctx: ReadContext): Reading {
-  const r = runShell(line, { ...ctx, home: true })
+  const r = runShell(line, ctx)
   if (!r.ok) return { kind: 'command', ok: false, hint: r.text }
   const typed = text.replace(/^[>:]\s*/, '')
   if (r.call) {
@@ -66,7 +66,7 @@ export function readLine(line: string, ctx: ReadContext): Reading {
     return run.kind === 'command' && !run.ok && hits > 0 ? filter : run
   }
   if (hits > 0) return filter
-  const [verb] = tokenize(text, true)
+  const [verb] = tokenize(text)
   if (verb && isHomeVerb(verb.toLowerCase())) return dryRun(line, text, ctx)
   const here = ctx.cwd != null ? byId(ctx.doc, ctx.cwd) : undefined
   if (here) {
