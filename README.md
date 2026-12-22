@@ -46,4 +46,4 @@ speck/       the archived SPECK language (unused)
 
 ## Your data
 
-Saved as JSON in this browser's `localStorage` (`vault:doc`) on every change, with a snapshot every 10 minutes (last 30). **Export to a file is the real backup** — clearing browser data clears `localStorage`. An unreadable save is set aside, never overwritten. Nothing leaves the browser unless you switch on the local bridge (vault-agent) or, from Phase 3, the Wire.
+Saved as JSON in this browser's `localStorage` (`vault:doc`) on every change, with a snapshot at most every 10 minutes (the newest 10 are kept, then one a day for 14 days, then one a week for 8 weeks). **Export to a file is the real backup** — clearing browser data clears `localStorage`. An unreadable save is set aside, never overwritten. Nothing leaves the browser unless you switch on the local bridge (vault-agent) or, from Phase 3, the Wire.

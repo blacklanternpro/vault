@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addNode } from '../model/doc'
+import { addNode, byId, highId, removeNode, withSeq } from '../model/doc'
 import { seedDoc } from '../model/seed'
 import type { Doc } from '../model/types'
 import { useHistory, type DocHistory } from './useHistory'
@@ -40,6 +40,8 @@ function mount(initial: Doc): Harness {
 /** A doc that differs from `d` by one new task, titled `title`. */
 const plus = (d: Doc, title: string) => addNode(d, { parent: 1, title }).doc
 const titles = (d: Doc) => d.nodes.map((n) => n.title)
+/** What identifies a board through an undo: its rows' own list. The doc around it may be a copy whose id counter moved on. */
+const shown = (d: Doc | Harness) => ('h' in d ? d.h.doc : d).nodes
 
 let clock = 1_000_000
 let harness: Harness | null = null
@@ -83,10 +85,10 @@ describe('useHistory', () => {
     expect(t.h.ref.current).toBe(d2)
 
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d1)
+    expect(shown(t)).toBe(shown(d1))
     expect(t.h.canRedo).toBe(true)
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
     expect(t.h.canUndo).toBe(false)
 
     act(() => void t.h.redo())
@@ -120,7 +122,7 @@ describe('useHistory', () => {
     })
     expect(steps).toBe(200)
     // The five oldest states (d0 and the first four commits) are gone; the floor is commit #5.
-    expect(t.h.doc).toBe(all[4])
+    expect(shown(t)).toBe(shown(all[4]))
   })
 
   it('coalesces commits with the same key inside the window into one step', () => {
@@ -135,7 +137,7 @@ describe('useHistory', () => {
       }
     })
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
     expect(t.h.canUndo).toBe(false)
   })
 
@@ -152,7 +154,7 @@ describe('useHistory', () => {
       }
     })
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
   })
 
   it('starts a new step after the window, for a different key, or for an unkeyed commit', () => {
@@ -174,7 +176,7 @@ describe('useHistory', () => {
       while (t.h.undo()) seen.push(titles(t.h.doc))
     })
     expect(seen.length).toBe(4)
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
   })
 
   it('honours a custom window per commit', () => {
@@ -186,7 +188,7 @@ describe('useHistory', () => {
     clock += 4000
     act(() => t.h.commit(b, 'k', 5000))
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
   })
 
   it('does not coalesce across an undo', () => {
@@ -199,7 +201,7 @@ describe('useHistory', () => {
     act(() => t.h.commit(b, 'k'))
     expect(t.h.canUndo).toBe(true)
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
   })
 
   it('a commit after undo drops the redo branch', () => {
@@ -221,7 +223,7 @@ describe('useHistory', () => {
     expect(redone).toBe(false)
     expect(t.h.doc).toBe(other)
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(a)
+    expect(shown(t)).toBe(shown(a))
   })
 
   it('replace is one undoable step and clears redo', () => {
@@ -235,7 +237,7 @@ describe('useHistory', () => {
     expect(t.h.doc).toBe(imported)
     expect(t.h.canRedo).toBe(false)
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(d0)
+    expect(shown(t)).toBe(shown(d0))
   })
 
   it('replace breaks a coalescing run', () => {
@@ -248,7 +250,7 @@ describe('useHistory', () => {
     act(() => t.h.replace(r))
     act(() => t.h.commit(b, 'k'))
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(r)
+    expect(shown(t)).toBe(shown(r))
   })
 
   it('adopt (a doc from outside) wipes both undo and redo, as it does today', () => {
@@ -262,7 +264,7 @@ describe('useHistory', () => {
     act(() => t.h.commit(b))
     act(() => void t.h.undo())
     act(() => t.h.adopt(theirs))
-    expect(t.h.doc).toBe(theirs)
+    expect(shown(t)).toBe(shown(theirs))
     expect(t.h.canUndo).toBe(false)
     expect(t.h.canRedo).toBe(false)
   })
@@ -276,7 +278,7 @@ describe('useHistory', () => {
     act(() => t.h.adopt(theirs))
     act(() => t.h.commit(mine, 'k'))
     act(() => void t.h.undo())
-    expect(t.h.doc).toBe(theirs)
+    expect(shown(t)).toBe(shown(theirs))
   })
 
   it('amend changes the present without making a step and keeps past and future', () => {
@@ -289,14 +291,16 @@ describe('useHistory', () => {
     act(() => void t.h.undo())
     const seen = { ...a, lastSeen: 42 }
     act(() => t.h.amend(seen))
-    expect(t.h.doc).toBe(seen)
+    expect(shown(t)).toBe(shown(seen))
+    expect(t.h.doc.lastSeen).toBe(42)
     expect(t.h.canUndo).toBe(true)
     expect(t.h.canRedo).toBe(true)
     act(() => void t.h.redo())
     expect(t.h.doc).toBe(b)
     act(() => void t.h.undo())
     // The amended present was what redo left; undo returns to it, not the pre-amend copy.
-    expect(t.h.doc).toBe(seen)
+    expect(shown(t)).toBe(shown(seen))
+    expect(t.h.doc.lastSeen).toBe(42)
   })
 
   it('ref always holds the latest doc, even before a re-render', () => {
@@ -311,6 +315,70 @@ describe('useHistory', () => {
       expect(t.h.ref.current).toBe(b)
     })
     act(() => void t.h.undo())
+    expect(shown(t)).toBe(shown(a))
+  })
+
+  it('create, undo, create: the second row has a new id', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const first = addNode(d0, { parent: 1, title: 'first' })
+    act(() => t.h.commit(first.doc))
+    act(() => void t.h.undo())
+    expect(byId(t.h.doc, first.id)).toBeUndefined()
+    const second = addNode(t.h.ref.current, { parent: 1, title: 'second' })
+    expect(second.id).toBe(first.id + 1)
+    act(() => t.h.commit(second.doc))
+    // Undo is still one step per action, back to the board as it was.
+    act(() => void t.h.undo())
+    expect(t.h.canUndo).toBe(false)
+    expect(t.h.doc.nodes).toBe(d0.nodes)
+  })
+
+  it('the counter never goes down in a session, whatever doc comes in', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const high = highId(d0) + 3
+    act(() => t.h.commit(plus(plus(plus(d0, 'a'), 'b'), 'c')))
+    const steps: Array<() => void> = [
+      () => void t.h.undo(),
+      () => void t.h.redo(),
+      () => t.h.replace(removeNode(d0, 1)),
+      () => t.h.commit(d0),
+      () => t.h.amend({ ...d0, lastSeen: 9 }),
+      () => void t.h.undo(),
+      () => t.h.adopt(d0),
+    ]
+    for (const step of steps) {
+      act(step)
+      expect(highId(t.h.doc)).toBe(high)
+      expect(t.h.doc.seq).toBe(high)
+    }
+  })
+
+  it('a doc already counted is held as it is', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const a = plus(d0, 'a')
+    act(() => t.h.commit(a))
+    act(() => t.h.commit(t.h.doc))
     expect(t.h.doc).toBe(a)
+    act(() => void t.h.undo())
+    act(() => void t.h.redo())
+    expect(t.h.doc).toBe(a)
+  })
+
+  it('adopting the board already on screen changes nothing and keeps undo; only a higher counter is taken up', () => {
+    const d0 = seedDoc()
+    const t = start(d0)
+    const a = plus(d0, 'a')
+    act(() => t.h.commit(a))
+    act(() => t.h.adopt(JSON.parse(JSON.stringify(a)) as Doc))
+    expect(t.h.doc).toBe(a)
+    expect(t.h.canUndo).toBe(true)
+    act(() => t.h.adopt(withSeq(a, 90)))
+    expect(t.h.doc.nodes).toBe(a.nodes)
+    expect(t.h.doc.seq).toBe(90)
+    act(() => void t.h.undo())
+    expect(shown(t)).toBe(shown(d0))
   })
 })

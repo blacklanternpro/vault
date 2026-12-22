@@ -3,6 +3,9 @@ import {
   addNode,
   claim,
   DOC_SCHEMA,
+  highId,
+  nextId,
+  withSeq,
   isWaiting,
   addNote,
   boardCards,
@@ -15,7 +18,6 @@ import {
   eventsSince,
   linesOf,
   logEvent,
-  markSeen,
   MAX_DEPTH,
   MAX_ID,
   staleCards,
@@ -298,8 +300,7 @@ describe('night shift and handoff fields', () => {
     d = logEvent(d, 'note', 'board note', undefined, 3000)
     expect(trailOf(d, 2).map((e) => e.text)).toEqual(['to ACTIVE'])
     expect(eventsSince(d, 1500).map((e) => e.at)).toEqual([3000, 2000])
-    d = markSeen(d, 2500)
-    expect(eventsSince(d, d.lastSeen!).length).toBe(1)
+    expect(eventsSince(d, 2500).length).toBe(1)
     for (let i = 0; i < MAX_EVENTS + 5; i++) d = logEvent(d, 'note', `n${i}`, undefined, 5000 + i)
     expect(d.events.length).toBe(MAX_EVENTS)
     expect(sanitizeDoc(JSON.parse(JSON.stringify(d)))).toEqual(d)
@@ -354,8 +355,8 @@ describe('start, prompt and by', () => {
     expect(isWaiting({ ...n }, '2026-12-10')).toBe(false)
   })
 
-  it('DOC_SCHEMA is 2: the schema that keeps start, prompt and by', () => {
-    expect(DOC_SCHEMA).toBe(2)
+  it('DOC_SCHEMA is 3: the schema that keeps start, prompt, by and the id counter', () => {
+    expect(DOC_SCHEMA).toBe(3)
   })
 
   it('sanitizeDoc keeps a valid start, prompt and by, and drops the rest', () => {
@@ -524,5 +525,83 @@ describe('removeRows', () => {
   it('nothing there: the same doc', () => {
     const doc = seedDoc()
     expect(removeRows(doc, [99], AT, line)).toBe(doc)
+  })
+})
+
+describe('the id counter', () => {
+  const three = (): Doc =>
+    sanitizeDoc({
+      nodes: [
+        { id: 1, title: 'harbour', status: 'none', parent: null },
+        { id: 2, title: 'KILN', status: 'pending', parent: 1 },
+        { id: 3, title: 'OLD TASK', status: 'pending', parent: 1 },
+      ],
+    })
+
+  it('an id is never reused after the highest row is deleted', () => {
+    const removers: Array<(d: Doc) => Doc> = [(d) => removeNode(d, 3), (d) => removeRows(d, [3], 5, () => 'deleted')]
+    for (const remove of removers) {
+      const gone = remove(three())
+      expect(addNode(gone, { parent: 1, title: 'new' }).id).toBe(4)
+      expect(addTrees(gone, [{ title: 'new', kids: [{ title: 'under' }] }], 1).ids).toEqual([4, 5])
+    }
+  })
+
+  it('a doc built by hand, with no counter yet, is counted before the delete too', () => {
+    const { seq, ...bare } = three()
+    expect(seq).toBe(3)
+    expect(addNode(removeNode(bare, 3), { parent: 1, title: 'new' }).id).toBe(4)
+  })
+
+  it('a new row has an empty trail after the last one was deleted', () => {
+    let d = logEvent(three(), 'report', 'an agent was here', 3, 10)
+    d = removeRows(d, [3], 20, (n) => `deleted "${n.title}"`)
+    const made = addNode(d, { parent: 1, title: 'SEND THE INVOICE' })
+    d = logEvent(made.doc, 'created', 'created', made.id, 30)
+    expect(d.events.filter((e) => e.node === made.id).map((e) => e.text)).toEqual(['created'])
+  })
+
+  it('an old save starts its counter above ids its trail remembers', () => {
+    const d = sanitizeDoc({ nodes: [{ id: 1, title: 'harbour', status: 'none', parent: null }], events: [{ at: 5, kind: 'moved', text: 'x', node: 9 }] })
+    expect(d.events[0]).not.toHaveProperty('node')
+    expect(nextId(d)).toBe(10)
+    // A line past the cap, or one that is dropped, still counts.
+    const old = Array.from({ length: MAX_EVENTS + 1 }, (_, i) => ({ at: i, kind: 'note', text: 'n', node: i === 0 ? 40 : 1 }))
+    expect(nextId(sanitizeDoc({ nodes: [{ id: 1, title: 'a', status: 'none', parent: null }], events: old }))).toBe(41)
+    expect(nextId(sanitizeDoc({ nodes: [{ id: 1, title: 'a', status: 'none', parent: null }], events: [{ at: 1, kind: 'gone-kind', text: 'n', node: 7 }] }))).toBe(8)
+  })
+
+  it('a row renumbered on the way in does not take an id the board has handed out', () => {
+    const d = sanitizeDoc({ nodes: [{ id: 1, title: 'a', status: 'none', parent: null }, { id: 1, title: 'dup', status: 'none', parent: null }], seq: 8 })
+    expect(d.nodes.map((n) => n.id)).toEqual([1, 9])
+    expect(d.seq).toBe(9)
+  })
+
+  it('a counter that is no use as one is read past', () => {
+    const nodes = [{ id: 4, title: 'a', status: 'none', parent: null }]
+    for (const seq of [undefined, null, '9', 2, -1, 9.5, Number.NaN, MAX_ID, MAX_ID + 5]) expect(nextId(sanitizeDoc({ nodes, seq }))).toBe(5)
+    // A bogus one never leaves a board that cannot be read back after its next row.
+    const events = [{ at: 1, kind: 'note', text: 'n', node: MAX_ID }]
+    const made = addNode(sanitizeDoc({ nodes, events, seq: MAX_ID }), { parent: null, title: 'b' }).doc
+    expect(sanitizeDoc(JSON.parse(JSON.stringify(made)))).toEqual(made)
+  })
+
+  it('every kind of change carries the counter', () => {
+    const d = withSeq(three(), 20)
+    const after = [
+      updateNode(d, 2, { title: 'x' }), setStatus(d, 2, 'done'), logEvent(d, 'note', 'n'), addNote(d, 'n').doc,
+      removeNode(d, 1), editRows(d, [{ id: 2, status: 'rnd' }], 1), reparentNode(d, 3, 2), restoreRemoved(removeNode(d, 3), d, [3]),
+    ]
+    for (const a of after) expect(highId(a)).toBe(20)
+  })
+
+  it('withSeq gives back the same doc when the counter is already there', () => {
+    const d = three()
+    expect(withSeq(d, 3)).toBe(d)
+    expect(withSeq(d, 0)).toBe(d)
+    const up = withSeq(d, 7)
+    expect(up).toEqual({ ...d, seq: 7 })
+    expect(Object.isFrozen(up)).toBe(true)
+    expect(d.seq).toBe(3)
   })
 })

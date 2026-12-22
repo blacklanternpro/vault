@@ -84,7 +84,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | take | take a proposal | action | `y` on the proposal row | `y` | inbox | `take ID` | P3 | part | y | `take all`. Conflict: elsewhere `y` yanks; on a proposal it takes |
 | drop | drop a proposal | action | `n` on the proposal row | `n` | inbox | `drop ID` | P3 | part | y | today: dismiss on the report banner |
 | export-tree | print the board as a tree | action | right-click a folder or task → copy as tree | `E` | any | `export --tree [PATH]` | P2 | no | - | copies the same format paste-tree reads. `E`: the cursor row. with no PATH: the working folder, or the whole board at ~ |
-| export-file | export to a file | action | cog → export · type `export` on the prompt line, Enter | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD-HHMM.json` |
+| export-file | export to a file | action | cog → export · type `export` on the prompt line, Enter | `Ctrl+S` | all | `export` | P2 | part | - | `vault-YYYY-MM-DD-HHMM.json`. The settings row says when you last did |
 | import-file | import a file | action | cog → import · type `import` on the prompt line, Enter | `Ctrl+O` | all | `import` | P2 | part | y | VAULT export or SPECK save. Yours is snapshotted first; undo puts it back |
 | snapshots | restore a snapshot | action | cog → snapshots · type `snapshots` on the prompt line, Enter | `S` | any | `snapshots` | P2 | part | y | the sheet lists them newest first; Enter restores the row, `restore N` the Nth. The board it replaces is snapshotted first |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |

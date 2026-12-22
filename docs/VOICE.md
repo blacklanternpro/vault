@@ -68,7 +68,8 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | saved | `saved 21:14` | after every save to this browser | the prompt line's right end (not built yet) | `saved · 2s ago` (`Saved.tsx`) |
 | saving | `saving` | a write is in flight longer than 300 ms | the prompt line's right end (not built yet) | — |
 | unpushed | `3 unpushed` | the Wire is on and local changes haven't reached it | the prompt line's right end, beside `saved` (Phase 3) | — |
-| size | `vault.json · 184 KB` | always | the settings sheet, beside export | — |
+| size | `184 KB` | always | the settings sheet, beside export, before `last-export` | — |
+| last-export | `exported today` · `exported yesterday` · `exported 9 days ago` · `never exported` | always: when this browser last wrote the board to a file, by the local calendar; `never exported` in the late colour | the settings sheet, beside export: `184 KB · exported 9 days ago` | — |
 | snapshot-count | `3` | always | the settings sheet, beside snapshots: how many are saved | — |
 | wire-switch-state | `on` · `off` | always | the settings sheet, beside wire; the wire sheet's switch, drawn | — |
 | rev | `rev 41` | Wire on | beside size (Phase 3) | — |
@@ -257,13 +258,14 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
 | save-failed | `not saved: this browser refused the write. export now` | `localStorage` write failed | notice, sticky | `VAULT couldn't save your last change to this browser.` |
+| snapshots-trimmed | `snapshots trimmed to fit. export now` | a save had to drop snapshots to make room; once per visit | the prompt line, late-red | — |
 | unreadable | `the saved board couldn't be read. set aside as vault:unreadable:…; loaded the 21:04 snapshot` | load found a broken save | notice, sticky | — |
 | held-save | `not saving: the saved board couldn't be read or set aside. export first` · `save over it` | the unreadable save could not be set aside (storage full), so saving waits for a yes | the prompt line, left of the hint: its own mark, late-red, that no other message replaces, until `save over it` | — |
 | exported | `wrote vault-2026-11-18-2114.json · 184 KB` | export | prompt line | `Exported vault-….json` |
 | imported | `read board.json · 212 rows · undo puts yours back` | import | prompt line | `Imported N items from file` |
 | import-bad | `board.json isn't a VAULT export or a SPECK save. nothing changed.` | import of a bad file | prompt line | `That file isn't a VAULT export or an old SPECK save.` |
 | snapshot-restored | `restored the 21:04 14 Nov snapshot · undo puts the newer one back` | snapshot restore | prompt line | `Restored the snapshot from …` |
-| snapshots-head | `snapshots · one per 10 min · last 30` | the snapshot list | sheet heading | `Restore a snapshot` |
+| snapshots-head | `snapshots · last 10 · daily · weekly` | the snapshot list | sheet heading | `Restore a snapshot` |
 | snapshot-row | `2  21:04 14 Nov · 212 rows` (two spaces after the place, drawn as two non-breaking spaces) | each row of the snapshot list: its place, when, how many rows (the sheet draws the count on the right; the stamp is local 24-hour with the month spelled out) | sheet row | — |
 | no-snapshot | `no snapshot 9. snapshots lists them` · `no snapshot 21:04 14 Nov. snapshots lists them` | `restore N` past the list, or `0`; a sheet row whose snapshot has since gone | prompt line | — |
 | tree-copied | `copied the tree · 42 lines` · `copied the tree · 1 line` | `export --tree [PATH]` / `E` / right-click a folder or task → copy as tree | prompt line | — |

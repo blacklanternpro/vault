@@ -64,7 +64,7 @@ The category standard played straight — the craft of Linear, Things and Height
 ## Operating Context
 
 - React 19 + Vite 8 + TypeScript, Tailwind v4 in the retiring shell. Model: `src/model`, pure functions with tests.
-- Persistence: versioned JSON in `localStorage` (`vault:doc`), snapshots in `vault:backups` (one per 10 minutes, last 30), an unreadable save set aside rather than overwritten, export/import to a `.json` file, two tabs in step, undo/redo for every change.
+- Persistence: versioned JSON in `localStorage` (`vault:doc`), snapshots in `vault:backups` (at most one per 10 minutes: the newest 10, then one a day for 14 days, then one a week for 8 weeks), an unreadable save set aside rather than overwritten, export/import to a `.json` file, two tabs in step, undo/redo for every change.
 - `agent/` — vault-agent: file store `~/.vault/vault.json` with a write counter (`rev`), HTTP bridge on :7331 (token and Host check from Phase 1, G3), MCP stdio server, CLI.
 - The Wire (Phase 3): `/api/doc` + Vercel Blob + login; `/api/mcp`.
 - Live: `<app url>` (`main` deploys to production). Every pushed branch gets a preview.

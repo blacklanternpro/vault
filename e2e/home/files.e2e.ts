@@ -32,7 +32,7 @@ test('Ctrl+S writes the file, from a text field too; import reads it back as one
   await page.evaluate(() => window.__vault!.exec('rm -r ledger'))
   await expect(row(page, 2)).toHaveCount(0)
   await page.getByTestId('cog').click()
-  await expect(page.getByTestId('sheet-export-file')).toContainText(/vault\.json · \d+ KB/)
+  await expect(page.getByTestId('sheet-export-file')).toContainText(/\d+ KB · exported today$/)
 
   // download.path() is a bare GUID; the file goes back in under the name it was written with.
   const file = test.info().outputPath(download.suggestedFilename())
@@ -92,7 +92,7 @@ test('S lists the snapshots; Enter restores one as one undo step', async ({ page
 
   // Loading snapshotted the board as it is: that is row 1, the planted one row 2.
   await page.keyboard.press('Shift+S')
-  await expect(sheet(page)).toContainText('snapshots · one per 10 min · last 30')
+  await expect(sheet(page)).toContainText('snapshots · last 10 · daily · weekly')
   await expect(sheet(page)).toHaveAttribute('data-sheet', 'snapshots')
   await expect(page.getByTestId('sheet-snap-1')).toContainText('31 rows')
   await expect(page.getByTestId('sheet-snap-2')).toContainText('30 rows')

@@ -7,9 +7,9 @@ import type { Doc } from './types'
 
 /*
  * Save and load round trips while localStorage is close to full (audit 12),
- * and the behaviour audit 6 calls out: "snapshots can vanish quietly". The
- * board always wins over snapshots for space, which is right, but today
- * nothing tells the person their safety net just went.
+ * and what audit 6 called out: "snapshots can vanish quietly". The board
+ * always wins over snapshots for space, which is right, and `save` says so
+ * (`'trimmed'`), so the person is told their safety net just shrank.
  *
  * The quota is simulated by measuring what is stored (key + value lengths)
  * and throwing QuotaExceededError past a limit, as a browser does.
@@ -73,7 +73,7 @@ describe('save and load near the quota', () => {
     let doc = seedDoc()
     for (let i = 0; i < 12; i++) {
       doc = addNode(doc, { parent: 1, title: `grow ${i}`, body: 'g'.repeat(300) }).doc
-      expect(save(doc)).toBe(true)
+      expect(save(doc)).not.toBe(false)
       expect(load().doc).toEqual(doc)
     }
   })
@@ -87,24 +87,21 @@ describe('save and load near the quota', () => {
     expect(load().doc).toEqual(small)
   })
 
-  it('today: trims snapshots to nothing to fit the board, and save reports plain success', () => {
-    // Current behaviour, recorded so a change is noticed. See audit 6 below.
+  it('trims snapshots to nothing when only the board fits, and says it trimmed', () => {
     fillSnapshots(8, 2000)
     expect(listBackups().length).toBe(8)
     const doc = board(4, 1500, 'b')
     // Room for the board and its envelope, and not for even one snapshot beside it.
     quota = JSON.stringify(doc).length + 400
     localStorage.removeItem(DOC_KEY)
-    expect(save(doc)).toBe(true)
+    expect(save(doc)).toBe('trimmed')
     expect(load().doc).toEqual(doc)
     expect(listBackups()).toEqual([])
     expect(localStorage.getItem(BACKUP_KEY)).toBeNull()
   })
 
-  // Audit 6: "snapshots can vanish quietly". When the board's own save pushes
-  // every snapshot out, nothing says so: save() answers `true` as if all were
-  // well. Flips when either a snapshot survives or the caller is told.
-  it.fails('audit 6: snapshots trimmed to fit the board are not lost silently', () => {
+  // Audit 6: "snapshots can vanish quietly". Either a snapshot survives or the caller is told.
+  it('audit 6: snapshots trimmed to fit the board are not lost silently', () => {
     fillSnapshots(8, 2000)
     const doc = board(4, 1500, 'b')
     quota = JSON.stringify(doc).length + 400

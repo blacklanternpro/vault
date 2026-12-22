@@ -6,20 +6,28 @@ import type { Doc } from './types'
 /*
  * Persistence. The board is one JSON document in localStorage, wrapped in a
  * versioned envelope. Around it:
- *   - rolling snapshots (at most one every ten minutes, last 30 kept),
+ *   - rolling snapshots (at most one every ten minutes; which are kept, and
+ *     how far back they reach: `keepSnapshots`),
  *   - first-run migration from the old SPECK text save, which is left untouched,
  *   - an unreadable save is set aside rather than overwritten, and the newest
  *     snapshot loads in its place,
  *   - export/import as a JSON file, which is the real backup: localStorage can
  *     be cleared by the browser along with everything in it.
+ *
+ * Beside the board, under keys of their own: when it was last left
+ * (`vault:seen`) and last exported (`vault:exported`). Neither is an edit, so
+ * neither is written into the board, where it would reach the other tabs.
  */
 
 export const DOC_KEY = 'vault:doc'
 export const BACKUP_KEY = 'vault:backups'
+export const SEEN_KEY = 'vault:seen'
+export const EXPORTED_KEY = 'vault:exported'
+const PERSIST_KEY = 'vault:persist-asked'
 export const LEGACY_KEYS = ['speck-os-v2', 'speck-os-v1'] as const
 const VERSION = 1
 const BACKUP_EVERY_MS = 10 * 60 * 1000
-const BACKUP_KEEP = 30
+const DAY_MS = 86_400_000
 
 type Envelope = { app: 'vault'; version: number; savedAt: number; doc: Doc }
 export type Backup = { at: number; doc: Doc }
@@ -108,6 +116,42 @@ export function backupsStamp(): string | null {
   }
 }
 
+/** A local calendar day as a whole number, one more each day (never 24-hour steps, so a clock change cannot shift it). */
+function localDay(at: number): number {
+  const d = new Date(at)
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS)
+}
+
+/** The calendar week (Monday to Sunday) a local day is in. Day 0, 1 Jan 1970, was a Thursday. */
+const weekOf = (day: number): number => Math.floor((day + 3) / 7)
+
+/**
+ * The snapshots worth keeping, newest first: the newest 10, then the newest of
+ * each local day for 14 days, then the newest of each week for 8 weeks. Weeks
+ * are the calendar's, so what one pruning keeps the next one keeps too.
+ */
+export function keepSnapshots(list: Backup[], now: number): Backup[] {
+  const today = localDay(now)
+  const days = new Set<number>()
+  const weeks = new Set<number>()
+  return [...list]
+    .sort((a, b) => b.at - a.at)
+    .filter((b, i) => {
+      const day = localDay(b.at)
+      const week = weekOf(day)
+      const ofDay = today - day < 14 && !days.has(day)
+      const ofWeek = weekOf(today) - week < 8 && !weeks.has(week)
+      days.add(day)
+      weeks.add(week)
+      return i < 10 || ofDay || ofWeek
+    })
+}
+
+/** Half of them, for room: every other one goes, so the newest stays and the reach back is thinned, not cut off. */
+function thin(list: Backup[]): Backup[] {
+  return list.length < 2 ? [] : list.filter((_, i) => i % 2 === 0)
+}
+
 function latestSnapshotAt(s: Storage): number | null {
   const at = Number(s.getItem(BACKUP_AT_KEY))
   if (at > 0) return at
@@ -120,38 +164,42 @@ function latestSnapshotAt(s: Storage): number | null {
   }
 }
 
-function writeBackups(s: Storage, list: Backup[]): void {
-  let keep = list.slice(0, BACKUP_KEEP)
+/** Writes the list, thinned until it fits. True when some had to go for room. */
+function writeBackups(s: Storage, list: Backup[]): boolean {
+  let keep = keepSnapshots(list, Date.now())
+  let trimmed = false
   while (keep.length) {
     try {
       s.setItem(BACKUP_KEY, JSON.stringify(keep))
       s.setItem(BACKUP_AT_KEY, String(keep[0].at))
-      return
+      return trimmed
     } catch {
-      // Out of room: drop the oldest half of the snapshots and try again.
-      keep = keep.slice(0, Math.floor(keep.length / 2))
+      // Out of room: thin the snapshots and try again.
+      keep = thin(keep)
+      trimmed = true
     }
   }
   s.removeItem(BACKUP_KEY)
   s.removeItem(BACKUP_AT_KEY)
+  return trimmed
 }
 
 /**
  * Snapshots are the one thing of ours that can give way when storage is full.
- * Drops the oldest half (then half again) until `attempt` succeeds. False if
- * even with no snapshots left it does not.
+ * Thins them by half (then half again) until `attempt` succeeds, and says
+ * whether it had to. False if even with no snapshots left it does not.
  */
-function makeRoom(s: Storage, attempt: () => void): boolean {
+function makeRoom(s: Storage, attempt: () => void): SaveResult {
   // Read only once it is out of room: reading means parsing every snapshot, and most saves fit.
   let list: Backup[] | null = null
   for (;;) {
     try {
       attempt()
-      return true
+      return list ? 'trimmed' : true
     } catch {
       list ??= listBackups()
       if (!list.length) return false
-      list = list.slice(0, Math.floor(list.length / 2))
+      list = thin(list)
       writeBackups(s, list)
     }
   }
@@ -163,17 +211,23 @@ function makeRoom(s: Storage, attempt: () => void): boolean {
  * there), so a caller can say "yours is in snapshots" only when it is.
  */
 export function snapshot(doc: Doc, force = false): boolean {
+  return takeSnapshot(doc, force).newest
+}
+
+/** `snapshot`, and whether others had to go to fit it. */
+function takeSnapshot(doc: Doc, force = false): { newest: boolean; trimmed: boolean } {
   const s = storage()
-  if (!s || doc.nodes.length + doc.notes.length === 0) return false
+  const no = { newest: false, trimmed: false }
+  if (!s || doc.nodes.length + doc.notes.length === 0) return no
   const at = latestSnapshotAt(s)
   // The every-save path: decided from one tiny key, without parsing the snapshots.
-  if (!force && at != null && Date.now() - at < BACKUP_EVERY_MS) return false
+  if (!force && at != null && Date.now() - at < BACKUP_EVERY_MS) return no
   const list = listBackups()
   const latest = list[0]
-  if (latest && JSON.stringify(latest.doc) === JSON.stringify(doc)) return true
+  if (latest && JSON.stringify(latest.doc) === JSON.stringify(doc)) return { newest: true, trimmed: false }
   const now = Date.now()
-  writeBackups(s, [{ at: now, doc }, ...list])
-  return s.getItem(BACKUP_AT_KEY) === String(now)
+  const trimmed = writeBackups(s, [{ at: now, doc }, ...list])
+  return { newest: s.getItem(BACKUP_AT_KEY) === String(now), trimmed }
 }
 
 /* -------------------------------------------------------------- load / save */
@@ -234,19 +288,79 @@ export function load(): LoadResult {
   return { doc: seedDoc(), origin: 'seed' }
 }
 
-/** Writes the doc. Returns false when the browser refused, so the shell can say so. */
-export function save(doc: Doc): boolean {
+/** `'trimmed'`: saved, and snapshots had to go to make room for it. */
+export type SaveResult = boolean | 'trimmed'
+
+/** Writes the doc. Returns false when the browser refused, and `'trimmed'` when snapshots were dropped to fit, so the shell can say so. */
+export function save(doc: Doc): SaveResult {
   const s = storage()
   if (!s) return false
   const body = envelope(doc)
   // The board always wins over old snapshots for space.
-  if (!makeRoom(s, () => s.setItem(DOC_KEY, body))) return false
+  const saved = makeRoom(s, () => s.setItem(DOC_KEY, body))
+  if (!saved) return false
   try {
-    snapshot(doc)
+    if (takeSnapshot(doc).trimmed) return 'trimmed'
   } catch {
     /* a snapshot that does not fit is not worth failing a save over */
   }
-  return true
+  return saved
+}
+
+/* ------------------------------------------------------ beside the board */
+
+function readStamp(key: string): number | null {
+  try {
+    const at = Number(storage()?.getItem(key))
+    return Number.isFinite(at) && at > 0 ? at : null
+  } catch {
+    return null
+  }
+}
+
+function writeStamp(key: string, at: number): void {
+  try {
+    storage()?.setItem(key, String(at))
+  } catch {
+    /* no room for a stamp: the last one stands */
+  }
+}
+
+/** When this browser last left the board, ms since epoch; an old board's own stamp when there is none yet. */
+export function readSeen(doc: Doc): number | null {
+  return readStamp(SEEN_KEY) ?? doc.lastSeen ?? null
+}
+
+export function writeSeen(at: number): void {
+  writeStamp(SEEN_KEY, at)
+}
+
+/** When this browser last wrote the board to a file, or null. */
+export function lastExport(): number | null {
+  return readStamp(EXPORTED_KEY)
+}
+
+export function noteExport(at: number): void {
+  writeStamp(EXPORTED_KEY, at)
+}
+
+/** The last export as VOICE writes it, by the local calendar: `exported today`, `exported yesterday`, `exported 9 days ago`, `never exported`. */
+export function exportedWord(at: number | null, now: number): string {
+  if (at === null) return 'never exported'
+  const days = localDay(now) - localDay(at)
+  return `exported ${days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`
+}
+
+/** Asks the browser, once ever, not to clear this site's storage when it runs short. The answer changes nothing here, so it is not read. */
+export function askToPersist(): void {
+  try {
+    const s = storage()
+    if (!s || s.getItem(PERSIST_KEY)) return
+    s.setItem(PERSIST_KEY, '1')
+    void navigator.storage?.persist?.().catch(() => {})
+  } catch {
+    /* not asked: the board is saved all the same */
+  }
 }
 
 /** Calls back when another tab saves, with the doc it saved. */

@@ -275,3 +275,24 @@ test('start, prompt and by survive a real edit at /classic/', async ({ context, 
   await expect(page.getByTestId('drawer-prompt')).toHaveValue('build the network map')
   await expect(card(page, 10)).toHaveAttribute('data-by', 'claude')
 })
+
+test('create, undo, create: the second row has a new id, and so has the next one after a reload', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('home')).toBeVisible()
+  const rows = () => page.evaluate(() => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; title: string }>).map((n) => ({ id: n.id, title: n.title })))
+  const idOf = async (title: string) => (await rows()).find((n) => n.title === title)?.id
+  const make = (title: string) => page.evaluate((t) => window.__vault!.exec(`touch vault/${t}`), title)
+  await make('first')
+  await expect.poll(() => idOf('first')).toBe(32)
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => idOf('first')).toBeUndefined()
+  await make('second')
+  await expect.poll(() => idOf('second')).toBe(33)
+  // Still one step per action.
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await rows()).length).toBe(31)
+  await page.reload()
+  await expect(page.getByTestId('home')).toBeVisible()
+  await make('third')
+  await expect.poll(() => idOf('third')).toBe(34)
+})
