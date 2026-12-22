@@ -19,7 +19,7 @@ Rules an ingestion keeps: rows Claude writes are marked `by: claude` (blue until
 
 ## Right now (12 Dec, late): the task card round is built and merged
 
-Jake mocked a new task card and ruled on the plan (no chips, no full-screen view). It was built on `design/task-card`, from `main`, and merged into `main` on Jake's yes (12 Dec, late). The design is [`docs/superpowers/specs/2026-12-12-task-card.md`](superpowers/specs/2026-12-12-task-card.md).
+Jake mocked a new task card and ruled on the plan (no chips, no full-screen view). It was built on `design/task-card`, from `main`, and merged into `main` on Jake's yes (12 Dec, late). The design is [`docs/superpowers/specs/2026-12-12-task-card.md`](archive/specs/2026-12-12-task-card.md).
 
 - **The task card:** a mono path, a bold sans name (no serif), status as plain underlined words, sections under small caps labels, metadata lines, drawn tick boxes with a count and a bar, one family of outlined buttons, and a note line at the foot.
 - **A new action, `note`** (`n`, `note PATH "TEXT"`, the note line): one line on the task's trail. It sends nothing and changes no row.
@@ -29,7 +29,7 @@ Jake mocked a new task card and ruled on the plan (no chips, no full-screen view
 
 ## Before that (11 Dec, evening): the glass board is built and merged; slice 2 went in with it
 
-Jake approved the glass board on the design canvas (Round 9) and said build it and merge it. It is built on `design/glass-board`, on top of slice 2 (`fix/sweep`), and both are merged into `main`. The design is [`docs/superpowers/specs/2026-12-11-glass-board.md`](superpowers/specs/2026-12-11-glass-board.md).
+Jake approved the glass board on the design canvas (Round 9) and said build it and merge it. It is built on `design/glass-board`, on top of slice 2 (`fix/sweep`), and both are merged into `main`. The design is [`docs/superpowers/specs/2026-12-11-glass-board.md`](archive/specs/2026-12-11-glass-board.md).
 
 - **The board** is glass on Jake's alpine picture: thin headings on dashed rules, cards with a clear pane and a frosted foot (folder underlined, due word), the seam between them the subtasks' progress; the cursor's card in white frost.
 - **The done stack** replaces the chute: this week's finished cards as tiles named for their folder, a group a day, tucked. A done card's task card opens on what was done, with `send back to pending`.
@@ -40,7 +40,7 @@ Jake approved the glass board on the design canvas (Round 9) and said build it a
 
 ## Before that (11 Dec): Phase 2, slice 2 — built on `fix/sweep`
 
-The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](superpowers/plans/2026-12-10-slice-2.md) (slice 2: its "Global Constraints" hold the calls made for Jake). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
+The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](archive/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](archive/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](archive/plans/2026-12-10-slice-2.md) (slice 2: its "Global Constraints" hold the calls made for Jake). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
 
 **Where it is.** Slice 1 (`phase2/home`) is merged into `main` (10 Dec). Slice 2 is built on **`fix/sweep`**, on top of the sweep `0c474ca` (a page refuses an out-of-date helper; helper finishes count in `done today`; a late `copied.` stays quiet): commits `7d3ecc0` (the plan) to this one. The build did not push it; once pushed, its preview is `vault-git-fix-sweep-<team>.vercel.app`. Nothing merges to `main` without Jake's yes.
 

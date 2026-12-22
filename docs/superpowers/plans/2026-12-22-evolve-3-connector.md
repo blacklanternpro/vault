@@ -8,7 +8,7 @@
 
 **Tech stack:** `@vercel/blob`, `mcp-handler` or the MCP server SDK as the spike uses it, `jose`, `zod`, Node 24. Start from branch `w0/wire-spike` (`wire/board.ts`, `wire/auth.ts`, `wire/oauth.ts`, `wire/page.ts`); port `wire/push.ts` only through `src/model/verbs.ts`.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-vault-core-design.md`, Call 3, as changed by the roadmap: work agreed in chat lands; unprompted work waits.
+**Spec:** `docs/archive/specs/2026-12-10-vault-core-design.md`, Call 3, as changed by the roadmap: work agreed in chat lands; unprompted work waits.
 
 ## Global constraints
 

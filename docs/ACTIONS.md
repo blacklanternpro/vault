@@ -1,6 +1,6 @@
 # VAULT — the action table
 
-Every verb, with its three ways in: a **mouse** path, a **key** and a **command**. Phase 2 builds against this table and a test parses it: an action without all three does not ship, and a feature ships with its row here (see [`AGENTS.md`](../AGENTS.md)). The rules behind it — the focus model, why nothing is scary — are in [`LANGUAGE.md`](LANGUAGE.md) §7; the strings each action prints are in [`VOICE.md`](VOICE.md).
+Every verb, with its three ways in: a **mouse** path, a **key** and a **command**. A test parses this table: an action without all three does not ship, and a feature ships with its row here. The rules behind it are in [`LAW.md`](LAW.md); the strings each action prints are in [`VOICE.md`](VOICE.md).
 
 ## How to read the table
 
@@ -13,7 +13,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 - **focus**: where the key works, as `ui.zone` in `src/home/state.ts` reads it — `tree` (the directory has the keys), `board` (the board has them), `field` (tree, board or task card), `drawer` (the task card), `any` (anywhere except a text field: the prompt line, a menu, a sheet, the picker or the confirm takes every key; undo and redo pass an open sheet), `all` (anywhere), `inbox` (the keys are on a line in `inbox/`: a change for a yes, a report, a draft or a note) and `notice` (an offer stands on the prompt line: `restore mine`, `redo`).
 - **command**: the shell/palette line, in backticks. Capitals are placeholders (`PATH`, `DEST/`, `NAME`).
 - **phase**: when it must work in the new home — `P1` (Phase 1), `P2` (Phase 2: the new home, slices 1 and 2), `P3` (the Wire: captured lines and proposals in `inbox/`), `P4` (second wave). A `P1`–`P3` row the home has not built yet is listed in `LATER` (`src/home/actions.ts`); the table test holds every such row to the registry or `LATER`.
-- **today**: what the old five-lane board had when it went (22 Dec 2026), kept as a record — `yes` (all three ways), `part` (one or two), `no`.
+- **today**: what the board before this one had, kept as a record — `yes` (all three ways), `part` (one or two), `no`.
 - **undo**: `y` (one Ctrl+Z takes it back; a batch is one step), `n` (not undoable — never used for something that changes the board), `-` (changes no board data).
 - Conflicts with today's keys, and calls this file makes that the plan didn't, are marked in **notes**; the calls are also listed under "Calls" at the end.
 
@@ -32,7 +32,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | capture | one-line capture | action | type sigils into any new row or the palette's create row | `o` · `+` then type `NAME !fri ^urgent > next` | field | `touch PATH/NAME !DATE ^urgent > NEXT` | P2 | no | y | same grammar from Claude (`vault_capture`). See Grammar |
 | rename | rename | action | double-click the title · right-click → rename | `r` · `F2` | field | `rename PATH "NAME"` | P2 | part | y | Conflict: today Enter renames in the tree; Enter now opens. `r` (call: G4) |
 | drawer-open | open the drawer / go into it | action | click a card · right-click a row or card → open | `Enter` | field | `open PATH` | P2 | part | - | slides in from the right, over the board, from either side |
-| drawer-close | close the drawer / back out | action | click `x` on the drawer · click the tree or an empty lane | `Esc` | drawer | `close` | P2 | part | - | Esc backs out one level (LANGUAGE §7.3) |
+| drawer-close | close the drawer / back out | action | click `x` on the drawer · click the tree or an empty lane | `Esc` | drawer | `close` | P2 | part | - | Esc backs out one level (focus rule 8) |
 | focus-project | focus the board on a folder | action | click a folder name · click `~/` or `_` in the spine to clear | `Enter` on a folder | field | `cd FOLDER` | P2 | part | - | the board shows that folder's cards only; the prompt reads `~/harbour $`; `cd ~` clears |
 | delete | delete a row | action | hover `x` · right-click → delete | `x` · `Delete` · `Backspace` | field | `rm PATH` | P2 | part | y | prints `gone. undo`; never asks. A task with subtasks: `rm -r` in the shell, plain Delete by key. Conflict: today `x` ticks in the tree; tick is now `d` |
 | rm-r-folder | delete a folder with things in it | action | hover `x` on a folder · right-click → delete | `x` · `Delete` · `Backspace` on a non-empty folder | field | `rm -r FOLDER` | P2 | part | y | the one confirm: `this takes 14 things with it. sure?` — `y` / `n`, focus on `n`, Esc = `n` |
@@ -53,7 +53,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | yank | yank (copy) rows | action | right-click → copy | `y` · `Ctrl+C` | field | `yank PATH` | P2 | no | - | also puts the rows on the clipboard as tree text (the `export --tree` format). On a marked row it yanks every marked row (a row inside a marked one rides with it), and the marks go. In a text field, or with text selected, `Ctrl+C` is the browser's own copy. What is yanked outlives an import or a restore |
 | put | put yanked rows | action | right-click → paste here | `p` (after the cursor) · `P` (inside it) | field | `put DEST/` | P2 | no | y | copies land as yours (no claude mark, not on tonight, no time on them). On a folder, p puts tasks inside it. Clipboard text from elsewhere goes to inbox/ (paste-tree) |
 | pivot | tree / board | action | click the tucked side | `v` | field | `pivot` | P2 | no | - | rows morph into cards and back; interruptible; nothing morphs under reduced motion. Below 900px there is one pane and it does nothing |
-| find | find / grep | action | click find in the spine · click the prompt line | `/` | any | `grep WORD` | P2 | part | - | narrows the tree and the board. Filters: `p:FOLDER` `s:LANE` `^` (urgent) `!late` `!week`. Conflict: today `!` means urgent in the palette; urgent is now `^`, `!` is due |
+| find | find / grep | action | click find in the spine · click the prompt line | `/` | any | `grep WORD` | P2 | part | - | narrows the tree and the board to names and descriptions that hold the words. Conflict: today `!` means urgent in the palette; urgent is now `^`, `!` is due |
 | palette | the palette | entry | click the prompt line | `Ctrl+K` | all | — | P2 | part | - | the same grammar as the prompt; `>` or a verb + space runs a command |
 | prompt | the shell prompt | entry | click the prompt line | `:` | any | — | P2 | part | - | `:` (call: G4). Tab completes a path, ↑↓ recall |
 | context-menu | the right-click menu | entry | right-click a row, a card or empty ground | `Shift+F10` · `ContextMenu` | field | — | P2 | no | - | lists every action for that row with its key |
@@ -94,7 +94,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | snapshots | restore a snapshot | action | cog → snapshots · type `snapshots` on the prompt line, Enter | `S` | any | `snapshots` | P2 | part | y | the sheet lists them newest first; Enter restores the row, `restore N` the Nth. The board it replaces is snapshotted first |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
 | ulimit | set the ACTIVE cap | action | click `n/3` on the ACTIVE head or rail slot | `=` then a number | field | `ulimit active 3` | P4 | no | y | `ulimit active 0` turns it off. The cap itself (3, a nudge) ships in P2. `=` (call: G4) |
-| theme | night / day | action | — (the old board had it; Phase 4) | `I` | any | `theme night` | P4 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
+| theme | night / day | action | — (Phase 4) | `I` | any | `theme night` | P4 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
 | help | keys and man pages | action | click `?` in the spine · right-click → man | `?` | any | `man VERB` | P2 | part | - | `help` lists verbs; `man vault` is the whole sheet |
 | settings | the short list | action | click the cog at the foot of the spine | `,` | any | `settings` | P2 | no | - | opens the sheet on export, import, snapshots, wire, time, review. A list, never a settings app |
 | wire | the Wire / bridge switch | action | cog → wire, then the switch in the sheet | `w` | any | `wire on` | P2 | part | - | `wire off`, `wire status`. `w` opens the sheet; the switch is in it, never a bare toggle. Until Phase 3 it switches the PC helper's bridge |
@@ -105,12 +105,12 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 
 ## Focus rules
 
-The same rules as `LANGUAGE.md` §7.2, restated for builders:
+Which keys act where:
 
 1. **Field focus** (tree, board or drawer has focus; no text field is focused): single keys act on the cursor row, or on every marked row when any are marked.
 2. **Directory vs board:** identical keys on identical rows; there is no toggle, only which side is open (clicking the tucked side, or `v`, swaps them). Only `h`/`l` differ (directory: fold and parent/child; board: cross lanes). Directory-only actions (indent, outdent, fold) with the board open print `tree only. v` and change nothing.
 3. **Task card** (the drawer, which slides over the board from the right): a subtask on it is a row; keys act on the focused line. With focus on its head, keys act on its task, except the destroying keys: `x`, `Delete` and `Backspace` act only on a focused subtask or link line, never on the open task itself. Esc returns focus to the row in the directory or the card on the board.
-4. **inbox:** on a waiting report's line, Enter (or a click) opens it and `x` dismisses it. A click on a draft's head, or Enter or Space on its name, puts the keys on the draft (never on the cursor row); on a draft's head, `x` discards and `m` files. The same on a line Claude asks about: `y` takes and `n` drops. Everywhere else `y` yanks and `n` adds a note.
+4. **inbox:** on a waiting report's line, Enter (or a click) opens it and `x` dismisses it. A click on a draft's head, or Enter or Space on its name, puts the keys on the draft (never on the cursor row); on a draft's head, `x` discards and `m` files. On a note's line, Enter (or a click) opens it, `m` files it, `x` removes it, and `+` shows the notes past the fifth. The same on a line Claude asks about: `y` takes and `n` drops. Everywhere else `y` yanks and `n` adds a note.
 5. **Text field:** only the field's keys. Enter commits. **Esc:** a long field (the task card's description and prompt) leaves keeping what was typed; a one-line field (the card's next, due, start, link and its name) and every directory field (rename, a new row, a field on a row) leave dropping it. Clicking away keeps what was typed in every field (a refused value is not written). Ctrl+Z is the field's own undo. Ctrl+K, Ctrl+S and Ctrl+O still work.
 6. **Menu or sheet:** ↑↓ or `j`/`k` move, Enter picks, Esc closes; `x` also closes a sheet. A sheet's keys work with focus on the page too (after a click on the ground), and undo and redo (`Ctrl+Z`, `u`, `Ctrl+Shift+Z`, `Ctrl+Y`) work with a sheet open. The one confirm starts on `n` and takes only a bare `y` or `n` (Ctrl+Y is redo, never yes).
 7. **any:** `/`, `:`, `?`, `,`, `T`, `W`, `E`, `S`, `w` and `Ctrl+V` (paste a tree) work whenever no text field has focus. The single keys open things (find, the prompt, the sheets) or copy (`E`, the cursor row as a tree); `Ctrl+V` adds a draft to `inbox/` and is undoable. `u` (undo) is a field key.
@@ -127,7 +127,6 @@ One grammar, one line: the prompt line along the bottom takes find (`/`), the pr
 ```
 >LINE  or  :LINE         always a command
 VERB ARGS                a command (a known verb followed by a space; see below)
-p:FOLDER s:LANE ^ !late  filters (narrow the tree and the board)
 anything else            search words
 ```
 
@@ -146,8 +145,7 @@ anything else            search words
 ### Verbs
 
 The home's verbs are `HOME_VERBS` in `src/model/shell.ts`; the table test holds every command in the table to that list.
-Old board and home alike (`VERBS`): `ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear`.
-The home adds: `man start defer due next leftoff link unlink tonight brief cowork body prompt fold unfold close pivot undo redo grep settings mark yank put paste export import snapshots restore wire clock time review report take drop`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
+`ls cd touch mkdir mv rm done undone st urgent rename open pwd help clear man start defer due next leftoff note link unlink tonight brief cowork body prompt fold unfold close pivot undo redo grep settings mark yank put paste export import snapshots restore wire clock time review report take drop`. (`pivot` is the verb for the swap; there is no toggle to go with it.)
 Later: `theme ulimit ln log blame receipt crontab` (P4).
 
 - `mv PATH DEST/` — a destination ending in `/` is always a folder or task. A bare lane word (`pending rnd r&d active done dusted .dusted`) is a lane. `mv PATH .` outdents. `mv PATH --above ROW` reorders.
@@ -172,5 +170,4 @@ What `paste` reads and `export --tree` prints: an indented list (tabs or spaces)
 
 Keys the plan left open: `g`/`G`, `i`, `N`, `o`, `r`, `1` `2` `3`, `D`, `T`, `st PATH next/prev`, `u`, `:`, `=`, `I`, `w`, `M`, `b`, `e`, `$`, `mv --above`, the exit codes, refusing short numeric dates, filing a line replacing the note hitch.
 Conflicts resolved against today's keys: Enter opens (was rename in the tree), `o` adds a row (was open on the board), `x` deletes everywhere (was tick in the tree), `d` ticks and finishes (was `x`), urgent's sigil is `^` (the palette used `!`).
-Overturned by the core design (10 Dec): the top-bar tree/board pivot is gone (the swap is a click on the tucked side, or `v`); find, palette and prompt are one line; the drawer slides over the board.
 Slice 2 (10 Dec) built marks, batch, yank/put and the rest.

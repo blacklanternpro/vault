@@ -1,6 +1,6 @@
 # VAULT — the voice sheet
 
-Every string VAULT shows, so every agent writes the same way. The rules come from [`LANGUAGE.md`](LANGUAGE.md) §8; the actions that produce these strings are in [`ACTIONS.md`](ACTIONS.md).
+Every string VAULT shows, so every agent writes the same way. The rules they serve are in [`LAW.md`](LAW.md); the actions that produce these strings are in [`ACTIONS.md`](ACTIONS.md).
 
 If you need a string that isn't here, write it by these rules and add its row in the same commit.
 
@@ -339,7 +339,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
-| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge`, … (the old board's ⋯ menu) |
+| settings list | `export` · `import` · `snapshots` · `wire` · `time` · `review` | `Export to file…`, `Local agent bridge` |
 
 ### 4.1 The home's frame: accessible names and frame strings
 
