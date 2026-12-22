@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { passphraseMatches } from './auth'
-import { AUTH_PATH, AuthStateError, endEverySignIn, endSignIn, isSignedIn, listSignIns, redeemCode, rotateRefresh, startSession, touchSignIn, tryPassphrase } from './authState'
+import { AUTH_PATH, AuthStateError, endEverySignIn, endSignIn, isSignedIn, liftLock, listSignIns, lockedUntil, redeemCode, rotateRefresh, startSession, touchSignIn, tryPassphrase } from './authState'
 import { ConflictError, MemoryStore } from './store'
 
 const PASS = 'a long test passphrase'
@@ -418,5 +418,51 @@ describe('sign-ins', () => {
     expect((await listSignIns(s)).map((x) => x.id)).toContain(a.sid)
     await touchSignIn(s, b, T0 + 31 * DAY)
     expect((await listSignIns(s)).map((x) => x.id)).toEqual([b.sid])
+  })
+})
+
+describe('using a sign-in', () => {
+  it('is noted once a day, however many requests come at once', async () => {
+    const a = (await startSession(s, 1, 'pc', T0))!
+    const writes = vi.fn()
+    s.before = (op) => {
+      if (op === 'write') writes()
+      return new Promise((go) => setTimeout(go, op === 'write' ? 3 : 0))
+    }
+    expect(await touchSignIn(s, a, T0 + DAY - 1)).toBe(true)
+    expect(writes).not.toHaveBeenCalled()
+    const all = await Promise.all(Array.from({ length: 20 }, () => touchSignIn(s, a, T0 + DAY)))
+    expect(all.every(Boolean)).toBe(true)
+    s.before = null
+    expect((await listSignIns(s, T0 + DAY))[0].lastUsed).toBe(T0 + DAY)
+  })
+})
+
+describe('lifting the lock', () => {
+  it('lets the right passphrase in at once, and starts the count and the doubling over', async () => {
+    await guesses(5)
+    await guesses(5, T0 + 15 * MIN)
+    const later = T0 + 16 * MIN
+    expect(await lockedUntil(s, later)).toBe(T0 + 45 * MIN)
+    await liftLock(s, later)
+    expect(await lockedUntil(s, later)).toBe(0)
+    expect(await guesses(5, later)).toEqual({ ok: false, lockedFor: 15 * MIN })
+    await liftLock(s, later)
+    expect((await guess(later, PASS)).ok).toBe(true)
+  })
+  it('leaves the sign-ins alone, and writes nothing when there is nothing to lift', async () => {
+    const a = (await startSession(s, 1, 'pc', T0))!
+    const before = s.files.get(AUTH_PATH)
+    await liftLock(s, T0)
+    expect(s.files.get(AUTH_PATH)).toBe(before)
+    await guesses(5)
+    await liftLock(s, T0)
+    expect(await isSignedIn(s, a, T0)).toBe(true)
+  })
+  it('an empty passphrase is refused and never counted', async () => {
+    const matches = vi.fn(passphraseMatches)
+    for (let i = 0; i < 9; i++) expect(await tryPassphrase(s, '', PASS, T0, matches)).toEqual({ ok: false, lockedFor: 0 })
+    expect(s.files.size).toBe(0)
+    expect(matches).not.toHaveBeenCalled()
   })
 })

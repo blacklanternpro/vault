@@ -3,6 +3,7 @@ import { deriveKeys, issueTxn, s256 } from './auth'
 import { AuthStateError, endEverySignIn, listSignIns } from './authState'
 import type { Wire } from './env'
 import { checkAccess, handleOAuth, prmUrlOf } from './oauth'
+import { authorizePage, errorPage } from './page'
 import { MemoryStore } from './store'
 
 /*
@@ -60,6 +61,8 @@ async function codeFor(clientId: string): Promise<string> {
 }
 
 const tokenReq = (params: Record<string, string>) => call('token', '/token', { method: 'POST', headers: FORM, body: new URLSearchParams(params).toString() })
+
+const codeSignIn = async (clientId: string) => tokenReq({ grant_type: 'authorization_code', code: await codeFor(clientId), client_id: clientId, redirect_uri: CALLBACK, code_verifier: VERIFIER })
 
 describe('discovery', () => {
   it('serves protected-resource and authorization-server metadata', async () => {
@@ -176,12 +179,25 @@ describe('authorize', () => {
     expect(res.status).toBe(400)
     expect(res.headers.get('location')).toBeNull()
   })
-  it('writes what a client calls itself as text', async () => {
-    const reg = await call('register', '/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [CALLBACK], client_name: '<img src=x>' }) })
-    const { client_id } = (await reg.json()) as { client_id: string }
-    const html = await (await call('authorize', authorizeUrl(client_id))).text()
-    expect(html).toContain('connect &lt;img src=x&gt;')
-    expect(html).not.toContain('<img')
+  it('goes by the host a client sends you back to, never by the name it gives itself', async () => {
+    for (const [uri, shown] of [[CALLBACK, 'claude.ai'], ['http://localhost:4567/cb', 'localhost']]) {
+      const reg = await call('register', '/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [uri], client_name: 'Claude (the real one) <img src=x>' }) })
+      const { client_id } = (await reg.json()) as { client_id: string }
+      const html = await (await call('authorize', authorizeUrl(client_id, { redirect_uri: uri }))).text()
+      expect(html).toContain(`<h1>connect ${shown}</h1>`)
+      expect(html).not.toMatch(/real one|<img/)
+    }
+    await codeSignIn(await registerClient())
+    expect(await listSignIns(store)).toMatchObject([{ label: 'claude.ai' }])
+  })
+  it('writes whatever it shows as text', () => {
+    const html = authorizePage({ txn: '"><i>', clientLabel: '<b>', returnHost: '<b>', loopback: false, error: '<b>' }) + errorPage('<b>')
+    expect(html).not.toMatch(/<b>(?!_)|<i>/)
+  })
+  it('does not count an empty passphrase', async () => {
+    const txn = await txnFrom(await call('authorize', authorizeUrl(await registerClient())))
+    for (const form of [{ txn }, { txn, passphrase: '' }]) expect((await submit(form as Record<string, string>)).status).toBe(401)
+    expect(store.files.size).toBe(0)
   })
   it('accepts a Client ID Metadata Document from claude.ai only', async () => {
     const cimd = 'https://claude.ai/oauth/test-client-metadata'

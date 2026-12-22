@@ -244,7 +244,7 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |
-| signin-head | `connect Claude (claude.ai)` · `it will read and write your board. you go back to claude.ai.` | Claude asks to connect | the page | — |
+| signin-head | `connect Claude (claude.ai)` · `connect localhost` · `it will read and write your board. you go back to claude.ai.` | Claude asks to connect; a client that registered itself goes by the host it sends you back to, never by the name it gives | the page | — |
 | signin-loopback | `this sends you back to a program on this computer. go on only if you started it.` | the way back is a loopback address (Claude Code) | the page | — |
 | signin-wrong | `wrong passphrase.` | a wrong one | under the field | — |
 | signin-locked | `too many wrong. locked for 15 min.` | five wrong in 15 minutes, and any try until the lock ends; also for 15 minutes after a damaged sign-in file was put aside | under the field | — |

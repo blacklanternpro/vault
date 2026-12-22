@@ -148,16 +148,17 @@ async function open<T extends JWTPayload>(keys: Keys, purpose: Purpose, token: s
 
 /* ---- client ids (DCR): the registration itself, signed, handed back as the id */
 
-export type Registration = { redirect_uris: string[]; client_name?: string }
+/** No name: a client calls itself what it likes, so nothing here is ever shown from it. */
+export type Registration = { redirect_uris: string[] }
 
 export async function issueClientId(keys: Keys, reg: Registration, now: number): Promise<string> {
-  return sign(keys, 'client', { r: reg.redirect_uris, n: reg.client_name ?? '', jti: crypto.randomUUID() }, null, now)
+  return sign(keys, 'client', { r: reg.redirect_uris, jti: crypto.randomUUID() }, null, now)
 }
 
 export async function readClientId(keys: Keys, clientId: string, now: number): Promise<Registration> {
-  const p = await open<JWTPayload & { r?: unknown; n?: unknown }>(keys, 'client', clientId, now)
+  const p = await open<JWTPayload & { r?: unknown }>(keys, 'client', clientId, now)
   if (!Array.isArray(p.r) || !p.r.every((u) => typeof u === 'string')) throw new AuthError('invalid_client', 'bad client id')
-  return { redirect_uris: p.r as string[], client_name: typeof p.n === 'string' && p.n ? p.n : undefined }
+  return { redirect_uris: p.r as string[] }
 }
 
 /* ---- the passphrase page's transaction: the checked /authorize request, signed */

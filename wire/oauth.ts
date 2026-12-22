@@ -83,7 +83,8 @@ export function authorizationServerMetadata(origin: string) {
 
 /* --------------------------------------------------------------- clients */
 
-type Client = { id: string; label: string; redirectUris: string[] }
+/** `label` is null for a client that registered itself: nothing vouches for its name, so it goes by the host it sends Jake back to. */
+type Client = { id: string; label: string | null; redirectUris: string[] }
 
 const MAX_CIMD_BYTES = 16 * 1024
 
@@ -122,7 +123,7 @@ async function resolveClient(clientId: string, wire: Wire): Promise<Client> {
   if (!clientId) throw new AuthError('invalid_client', 'missing client_id')
   if (clientId.startsWith('https://')) return fetchCimd(clientId, wire.fetchImpl ?? fetch)
   const reg = await readClientId(wire.keys, clientId, nowSec(wire))
-  return { id: clientId, label: reg.client_name ? reg.client_name.slice(0, 60) : 'Claude', redirectUris: reg.redirect_uris }
+  return { id: clientId, label: null, redirectUris: reg.redirect_uris }
 }
 
 /* -------------------------------------------------------------- register */
@@ -144,7 +145,7 @@ async function register(req: Request, wire: Wire): Promise<Response> {
   const refused = (uris as string[]).filter((u) => !redirectAllowed(u))
   if (refused.length) return oauthError('invalid_redirect_uri', `not allowed here: ${refused.join(', ')} (only Claude's callbacks and loopback)`)
   const name = typeof body.client_name === 'string' ? body.client_name.slice(0, 80) : undefined
-  const clientId = await issueClientId(wire.keys, { redirect_uris: uris as string[], client_name: name }, nowSec(wire))
+  const clientId = await issueClientId(wire.keys, { redirect_uris: uris as string[] }, nowSec(wire))
   return json(
     {
       client_id: clientId,
@@ -195,7 +196,7 @@ async function authorizeGet(req: Request, wire: Wire): Promise<Response> {
   const resource = p('resource') || resourceOf(origin)
   if (resource.replace(/\/$/, '') !== resourceOf(origin)) return back('invalid_target', `this server issues tokens for ${resourceOf(origin)} only`)
 
-  const request: AuthRequest = { client_id: client.id, redirect_uri: redirectUri, code_challenge: p('code_challenge'), state, resource: resourceOf(origin), scope: SCOPE, label: client.label }
+  const request: AuthRequest = { client_id: client.id, redirect_uri: redirectUri, code_challenge: p('code_challenge'), state, resource: resourceOf(origin), scope: SCOPE, label: client.label ?? new URL(redirectUri).hostname }
   return html(passphrasePage(await issueTxn(wire.keys, request, nowSec(wire)), request))
 }
 
