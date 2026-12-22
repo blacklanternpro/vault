@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { startAgent, type Agent } from '../helpers/agent'
-import { sample } from '../helpers/home'
+import { plant, sample } from '../helpers/home'
 
 /*
  * Reports an agent leaves with the PC helper, at `/`: a REAL vault-agent, the
@@ -249,4 +249,24 @@ test('`vault-agent report` lands on the board and does not wait; one it could no
   await page.getByRole('button', { name: 'dismiss', exact: true }).click()
   await expect(lines(page)).toHaveCount(0)
   await expect.poll(onHelper, SOON).toEqual([])
+})
+
+test('a report left in this browser by another page: it shows without a reload, applies and dismisses, and the inbox is empty after', async ({ page, context }) => {
+  await plant(context, sample())
+  await open(page)
+  const other = await context.newPage()
+  await other.goto('/')
+  const leave = (list: unknown[]) => other.evaluate((l) => localStorage.setItem('vault:inbox', JSON.stringify(l)), list)
+  await leave([
+    { at: Date.now(), taskId: 4, text: '- [x] motion pass' },
+    { at: Date.now() + 1, text: 'which one is this for' },
+  ])
+  await expect(lines(page)).toHaveCount(2)
+  await lines(page).first().locator('[data-part="name"]').click()
+  await page.getByRole('button', { name: 'apply 1' }).click()
+  await expect.poll(() => statusOf(page, 8)).toBe('done')
+  await expect(lines(page)).toHaveCount(1)
+  await page.evaluate(() => window.__vault!.exec('rm inbox/no'))
+  for (const p of [page, other]) await expect(lines(p)).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('vault:inbox'))).toBeNull()
 })

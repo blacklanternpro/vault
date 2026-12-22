@@ -6,8 +6,7 @@ import type { Doc } from '../../src/model/types'
 /*
  * Accessibility of the new home at /. axe-core over the faces and the layers
  * that sit on top, then a keyboard-only walk. There is no baseline file: the
- * home starts clean, so any serious or critical violation fails. (The old
- * board's debts, e2e/a11y-baseline.json, belong to /classic/ and stay there.)
+ * home starts clean, so any serious or critical violation fails.
  */
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -357,6 +356,49 @@ test.describe('keyboard only, with a cursor set', () => {
   })
 })
 
+/**
+ * Everything that would move: elements with a running/declared animation or
+ * a transition with a non-zero duration. Returned as a short selector
+ * (tag#id.class.class) so a failure can name it.
+ */
+async function moving(page: Page): Promise<Array<{ selector: string; property: 'animation' | 'transition'; value: string }>> {
+  return page.evaluate(() => {
+    const nonzero = (list: string) => list.split(',').some((d) => parseFloat(d) > 0)
+    const name = (el: Element) => {
+      const tid = el.getAttribute('data-testid')
+      const cls = [...el.classList].filter((c) => !/^is-|^has-/.test(c)).slice(0, 3)
+      return `${el.tagName.toLowerCase()}${tid ? `[data-testid=${tid.replace(/-\d+$/, '-N')}]` : ''}${cls.map((c) => `.${c}`).join('')}`
+    }
+    const seen = new Map<string, { selector: string; property: 'animation' | 'transition'; value: string }>()
+    const all = [document.documentElement, ...document.querySelectorAll('body *')]
+    for (const el of all) {
+      for (const pseudo of [null, '::before', '::after'] as const) {
+        const cs = getComputedStyle(el, pseudo)
+        if (pseudo && (cs.content === 'none' || cs.content === 'normal')) continue
+        const sel = name(el) + (pseudo ?? '')
+        if (cs.animationName !== 'none' && nonzero(cs.animationDuration)) {
+          const k = `${sel}|animation`
+          if (!seen.has(k)) seen.set(k, { selector: sel, property: 'animation', value: `${cs.animationName} ${cs.animationDuration}` })
+        }
+        if (cs.transitionProperty !== 'none' && nonzero(cs.transitionDuration)) {
+          const k = `${sel}|transition`
+          if (!seen.has(k)) seen.set(k, { selector: sel, property: 'transition', value: `${cs.transitionProperty} ${cs.transitionDuration}` })
+        }
+      }
+    }
+    // Web Animations started from script (they skip the stylesheet's reduced-motion rule).
+    for (const a of document.getAnimations()) {
+      const t = a.effect?.getComputedTiming()
+      const target = (a.effect as KeyframeEffect | null)?.target
+      if (!t || !target || !(Number(t.duration) > 0) || a.playState === 'finished') continue
+      const sel = name(target) + ((a.effect as KeyframeEffect).pseudoElement ?? '')
+      const k = `${sel}|animation`
+      if (!seen.has(k)) seen.set(k, { selector: sel, property: 'animation', value: `web animation ${t.duration}ms` })
+    }
+    return [...seen.values()]
+  })
+}
+
 test.describe('reduced motion', () => {
   test.beforeEach(async ({ context }) => {
     await plant(context, sample())
@@ -374,4 +416,23 @@ test.describe('reduced motion', () => {
     const dur = await dir.evaluate((e) => getComputedStyle(e).transitionDuration)
     expect(dur.split(',').every((d) => parseFloat(d) === 0)).toBe(true)
   })
+
+  test('nothing moves as a card changes lane', async ({ page }) => {
+    await ready(page)
+    await page.evaluate(() => window.__vault!.run('set-active', { id: 14 }))
+    expect(await moving(page)).toEqual([])
+    await expect(page.getByTestId('lane-active').getByTestId('card-14')).toBeVisible()
+  })
+})
+
+test.describe('reduced motion, screen by screen', () => {
+  test.use({ reducedMotion: 'reduce' })
+  for (const screen of SCREENS.filter((x) => /^(board open|directory open|task card open \(|right-click|settings)/.test(x.name))) {
+    test(`nothing moves: ${screen.name}`, async ({ page, context }) => {
+      await plant(context, (screen.doc ?? sample)())
+      await ready(page)
+      await screen.open(page)
+      expect(await moving(page)).toEqual([])
+    })
+  }
 })

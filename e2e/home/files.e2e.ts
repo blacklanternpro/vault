@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { plant, sample } from '../helpers/home'
 
@@ -109,4 +110,55 @@ test('S lists the snapshots; Enter restores one as one undo step', async ({ page
   await page.evaluate(() => window.__vault!.exec('restore 9'))
   await expect(say(page)).toHaveText('no snapshot 9. snapshots lists them')
   await expect(row(page, 31)).toBeVisible()
+})
+
+test('export, a browser wiped clean, import: the same board to the letter, notes and trail too', async ({ page }, info) => {
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc as { nodes: unknown[]; notes: unknown[]; events: unknown[] })
+  await page.evaluate(() => window.__vault!.exec(`touch vault/'Ship "v2" — ünïcode 🔥'`))
+  await page.evaluate(() => window.__vault!.exec('note NETWORK checked "twice"'))
+  await page.evaluate(() => window.__vault!.exec('done hero'))
+  await expect.poll(async () => (await saved()).nodes.length).toBe(32)
+  const before = await saved()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const file = info.outputPath(download.suggestedFilename())
+  await download.saveAs(file)
+
+  await page.evaluate(() => {
+    localStorage.clear()
+    localStorage.setItem('vault:test', '1')
+  })
+  await page.reload()
+  await expect(row(page, 31)).toHaveCount(0)
+  await page.getByTestId('import-file').setInputFiles(file)
+  await expect(say(page)).toHaveText(/ · 32 rows · undo puts yours back$/)
+  const after = await saved()
+  expect(after.nodes).toEqual(before.nodes)
+  expect(after.notes).toEqual(before.notes)
+  expect(after.events).toEqual(before.events)
+})
+
+test('a hostile import loads safely and the board keeps working', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  // A chain 3,000 deep, an id past what a number can count, and a row that is a script to anything that would run it.
+  const chain = Array.from({ length: 3000 }, (_, i) => ({ id: i + 1, title: `n${i}`, status: 'pending', parent: i === 0 ? null : i }))
+  const nodes = [{ id: 9007199254740992, title: 'HUGE', status: 'none', parent: null }, { id: 5000, title: '<img src=x onerror="window.__ran=1">', status: 'pending', parent: 1 }, ...chain]
+  const file = info.outputPath('hostile.json')
+  writeFileSync(file, JSON.stringify({ nodes, notes: [] }).replace('{', '{"__proto__":{"polluted":true},'))
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await expect(home(page)).toBeVisible()
+  await page.getByTestId('import-file').setInputFiles(file)
+  await expect(say(page)).toContainText(/^read hostile\.json/, { timeout: 45_000 })
+  await page.evaluate(() => window.__vault!.exec('mkdir kiln'))
+  await page.evaluate(() => window.__vault!.exec(`touch kiln/'STILL WORKS'`))
+  await expect(page.locator('[data-testid^="card-"][title="STILL WORKS"]')).toBeVisible()
+  expect(await page.evaluate(() => [(window as unknown as { __ran?: number }).__ran, ({} as { polluted?: boolean }).polluted])).toEqual([undefined, undefined])
+  expect(errors).toEqual([])
+  // Yours is one undo away.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
+  await expect(row(page, 2)).toBeVisible({ timeout: 20_000 })
 })
