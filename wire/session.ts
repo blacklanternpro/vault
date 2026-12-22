@@ -1,6 +1,7 @@
 import { AuthError, issueSession, readSessionToken, SESSION_TTL, type Held } from './auth.js'
-import { AuthStateError, isSignedIn, startSession, touchSignIn, tryPassphrase } from './authState.js'
+import { AuthStateError, endSignIn, isSignedIn, startSession, touchSignIn, tryPassphrase } from './authState.js'
 import { notSetUp, type Wire } from './env.js'
+import { json, readText } from './http.js'
 
 /*
  * The browser's way in: the same passphrase, posted to /api/session, for a
@@ -13,11 +14,10 @@ const COOKIE = '__Host-vault'
 const RENEW_AFTER = 24 * 60 * 60
 const MAX_BODY = 4096
 
-function json(body: unknown, status: number, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } })
-}
-
 const seconds = (wire: Wire) => Math.floor((wire.now?.() ?? Date.now()) / 1000)
+
+/** A `Set-Cookie` that takes the cookie away. */
+export const SIGNED_OUT = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`
 
 async function cookieFor(wire: Wire, held: Held): Promise<string> {
   return `${COOKIE}=${await issueSession(wire.keys, wire.origin, held, seconds(wire))}; Path=/; Max-Age=${SESSION_TTL}; HttpOnly; Secure; SameSite=Strict`
@@ -36,15 +36,21 @@ export function deviceLabel(userAgent: string): string {
   return system ? `${browser} on ${system}` : browser
 }
 
-/** POST /api/session `{ passphrase }`: 200 and the cookie, 401 wrong, 429 locked. */
+/**
+ * /api/session. GET: `{ setUp, signedIn }`, the one answer that is 200 with
+ * nothing set up, so the app knows whether to offer the online board at all.
+ * POST `{ passphrase }`: 200 and the cookie, 401 wrong, 429 locked. DELETE:
+ * signs this browser out, and is no error when it was out already.
+ */
 export async function handleSession(req: Request, wire: Wire | null): Promise<Response> {
+  if (req.method === 'GET' && !wire) return json({ setUp: false, signedIn: false })
   if (!wire) return notSetUp()
-  if (req.method !== 'POST') return json({ error: 'POST only' }, 405, { Allow: 'POST' })
-  if (!fromHere(req, wire)) return json({ error: 'not from here' }, 403)
+  if (!['GET', 'POST', 'DELETE'].includes(req.method)) return json({ error: 'no such method' }, 405, { Allow: 'GET, POST, DELETE' })
+  if (req.method !== 'GET' && !fromHere(req, wire)) return json({ error: 'not from here' }, 403)
+  if (req.method !== 'POST') return getOrEnd(req, wire)
   let given: unknown
   try {
-    const text = await req.text()
-    given = text.length <= MAX_BODY ? (JSON.parse(text) as { passphrase?: unknown } | null)?.passphrase : undefined
+    given = (JSON.parse((await readText(req, MAX_BODY)) ?? '') as { passphrase?: unknown } | null)?.passphrase
   } catch {
     given = undefined
   }
@@ -63,6 +69,13 @@ export async function handleSession(req: Request, wire: Wire | null): Promise<Re
     if (err instanceof AuthStateError) return json({ error: 'unavailable' }, 503)
     throw err
   }
+}
+
+async function getOrEnd(req: Request, wire: Wire): Promise<Response> {
+  const who = await readSession(req, wire)
+  if (req.method === 'GET') return json({ setUp: true, signedIn: who !== null }, 200, who?.setCookie ? { 'Set-Cookie': who.setCookie } : {})
+  if (who) await endSignIn(wire.store, who.id, wire.now?.() ?? Date.now())
+  return json({ ok: true }, 200, { 'Set-Cookie': SIGNED_OUT })
 }
 
 /**

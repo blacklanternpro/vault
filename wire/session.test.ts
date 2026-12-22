@@ -57,8 +57,10 @@ describe('POST /api/session', () => {
     for (const body of ['', 'null', '{}', '{"passphrase":5}', '{"passphrase":""}', JSON.stringify({ passphrase: 'x'.repeat(5000) })]) expect((await post(body)).status, body.slice(0, 20)).toBe(400)
     expect(store.files.size).toBe(0)
   })
-  it('takes POST only', async () => {
-    expect((await handleSession(new Request(`${ORIGIN}/api/session`), wire)).status).toBe(405)
+  it('takes no other method', async () => {
+    const res = await handleSession(new Request(`${ORIGIN}/api/session`, { method: 'PUT', headers: { Origin: ORIGIN }, body: '{}' }), wire)
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toBe('GET, POST, DELETE')
   })
   it('answers 503 when the state cannot be read or written', async () => {
     for (const broken of ['read', 'write']) {
@@ -70,6 +72,48 @@ describe('POST /api/session', () => {
       expect(res.headers.get('set-cookie')).toBeNull()
       expect(await res.text()).not.toContain('blob')
     }
+  })
+})
+
+describe('GET /api/session', () => {
+  const ask = (cookie = '', w: Wire | null = wire) => handleSession(new Request(`${ORIGIN}/api/session`, { headers: { Cookie: cookie } }), w)
+  it('says whether it is set up and whether you are in, always 200', async () => {
+    const none = await ask('', null)
+    expect([none.status, await none.json()]).toEqual([200, { setUp: false, signedIn: false }])
+    expect(await (await ask()).json()).toEqual({ setUp: true, signedIn: false })
+    expect(await (await ask(cookieOf((await signIn()).headers.get('set-cookie')))).json()).toEqual({ setUp: true, signedIn: true })
+  })
+  it('does not touch the store for a browser with no cookie, and renews one that is due', async () => {
+    const cookie = cookieOf((await signIn()).headers.get('set-cookie'))
+    now += 2 * DAY
+    expect((await ask(cookie)).headers.get('set-cookie')).toMatch(/^__Host-vault=\w/)
+    store.before = () => {
+      throw new Error('blob is down')
+    }
+    expect((await ask()).status).toBe(200)
+  })
+  it('tells nobody what is missing on the way in', async () => {
+    const res = await handleSession(new Request(`${ORIGIN}/api/session`, { method: 'POST', headers: { Origin: ORIGIN }, body: '{}' }), null)
+    expect([res.status, await res.text()]).toEqual([503, 'not set up'])
+  })
+})
+
+describe('DELETE /api/session', () => {
+  const out = (cookie: string, origin = ORIGIN) => handleSession(new Request(`${ORIGIN}/api/session`, { method: 'DELETE', headers: { Origin: origin, Cookie: cookie } }), wire)
+  it('ends this sign-in for good, not just the cookie', async () => {
+    const cookie = cookieOf((await signIn()).headers.get('set-cookie'))
+    await signIn()
+    now += 2 * DAY
+    const res = await out(cookie)
+    expect(res.headers.get('set-cookie')).toBe('__Host-vault=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict')
+    expect(await readSession(withCookie(cookie), wire)).toBeNull()
+    expect(await listSignIns(store, now)).toHaveLength(1)
+    expect((await out(cookie)).status).toBe(200)
+  })
+  it('not when another site asks', async () => {
+    const cookie = cookieOf((await signIn()).headers.get('set-cookie'))
+    expect((await out(cookie, 'https://evil.example')).status).toBe(403)
+    expect(await readSession(withCookie(cookie), wire)).not.toBeNull()
   })
 })
 

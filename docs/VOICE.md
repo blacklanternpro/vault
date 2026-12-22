@@ -250,7 +250,18 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | signin-locked | `too many wrong. locked for 15 min.` | five wrong in 15 minutes, and any try until the lock ends; also for 15 minutes after a damaged sign-in file was put aside | under the field | — |
 | signin-expired | `this sign-in page expired. go back to Claude and press connect again.` | the page was open over 10 minutes | the page, under `not connected.` | — |
 | signin-down | `the sign-in state could not be read or written, so nobody can sign in. try again in a minute.` | the store cannot be reached | the page, under `not connected.` | — |
-| not-set-up | `not set up` | a setting is missing or too short | every connector route, 503 | — |
+| not-set-up | `not set up` | a setting is missing or too short | every connector route, 503; `GET /api/session` says `setUp: false` instead | — |
+
+**What the board API answers** (`wire/api.ts`, the `error` in its JSON). For the app to act on; what Jake reads is written where the app shows it.
+
+| id | Now | When | Where | Was |
+| --- | --- | --- | --- | --- |
+| api-lost | `the online board is missing` · `the online board is damaged` | the stored board is gone, older than the browser's, or unreadable | 410, with the newest kept copy | — |
+| api-newer | `the online board is newer` | someone saved since | 409, with their copy | — |
+| api-old-page | `this page is older than the online board. reload it` · `this page is newer than the online board. try again in a minute` | the page and the server are on different board formats | 422 | — |
+| api-copy-damaged | `that copy is damaged` · `no such copy` | a kept copy cannot be opened or put back | 422 · 404 | — |
+| api-too-big | `the board is over 4 MB` | a save over the limit | 413 | — |
+| api-refused | `not signed in` · `not from here` · `unavailable` | no cookie, or its sign-in ended; a write from another site; the store cannot be reached | 401 · 403 · 503 | — |
 
 ### 3.6 Files, snapshots, errors (data: plain, no jokes)
 
