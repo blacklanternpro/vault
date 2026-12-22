@@ -53,7 +53,7 @@ When several agents share a machine: run e2e under a lock (`flock /tmp/vault-e2e
 3. **A feature ships with its tests and its row in `docs/ACTIONS.md`** (mouse, key, command). No row, no merge.
 4. **Strings come from `docs/VOICE.md`.** A new string gets a row there in the same commit.
 5. **Anything that fails the §0 test or the speed budget is cut, not argued for.** Keypress to paint under 50 ms; the swap at 60 fps on a 1,000-item board.
-6. **Nothing merges to `main` without Jake's yes.** Every branch gets a preview (`vault-git-<branch>-jake1987king-1642s-projects.vercel.app`); Jake does a feel check there.
+6. **Nothing merges to `main` without Jake's yes.** Every branch gets a preview (`vault-git-<branch>-<team>.vercel.app`); Jake does a feel check there.
 7. **Commit as `BAD-FORM <blacklanternpro@users.noreply.github.com>`**, small and well described, ending with whatever attribution lines your session gives. The repo is public: never commit a secret, token or passphrase.
 8. **Don't extend the retiring shell.** Fix only what blocks a phase; build new things in new files.
 9. **The stylesheet shrinks.** The new home never ships more CSS than it replaces: the home's CSS stays under 1,600 lines.

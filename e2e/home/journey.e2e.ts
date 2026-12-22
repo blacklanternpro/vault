@@ -122,7 +122,7 @@ test('clicks on the tucked directory: a folder name focuses, a task name moves t
   await page.goto('/')
   const home = page.getByTestId('home')
   await row(page, 1).locator('[data-part="name"]').click()
-  await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+  await expect(page.getByTestId('prompt-path')).toHaveText('~/harbour $')
   await expect(home).toHaveAttribute('data-face', 'board')
   await row(page, 14).locator('[data-part="name"]').click()
   await expect(row(page, 14)).toHaveAttribute('data-cursor', '')
@@ -193,20 +193,20 @@ test.describe('an outside click on an open task card keeps what was typed', () =
   test('typed NEXT, then a click on a row: NEXT is kept', async ({ page }) => {
     await page.goto('/')
     await card(page, 4).click()
-    await page.getByTestId('drawer-next').fill('call marty')
+    await page.getByTestId('drawer-next').fill('call petra')
     await row(page, 14).locator('[data-part="name"]').click()
     await expect(page.getByTestId('drawer')).toHaveCount(0)
-    await expect(card(page, 4)).toContainText('call marty')
+    await expect(card(page, 4)).toContainText('call petra')
   })
 
   test('typed NEXT, then a click on another card: kept on the first task, and the second card opens', async ({ page }) => {
     await page.goto('/')
     await card(page, 4).click()
-    await page.getByTestId('drawer-next').fill('call marty')
+    await page.getByTestId('drawer-next').fill('call petra')
     await card(page, 14).click()
     await expect(page.getByTestId('drawer')).toContainText('NAV RESTRUCTURE')
     await expect(page.getByTestId('drawer-next')).toHaveValue('')
-    await expect(card(page, 4)).toContainText('call marty')
+    await expect(card(page, 4)).toContainText('call petra')
   })
 
   test('a rename typed in the head, then a click outside: the new name is kept', async ({ page }) => {
@@ -262,7 +262,7 @@ test('start, prompt and by survive a real edit at /classic/', async ({ context, 
     localStorage.setItem('vault:doc', JSON.stringify(env))
   })
   await page.goto('/classic/')
-  await page.getByTestId('shell-input').fill('rename estate-os/ledger "LEDGER EXPORT"')
+  await page.getByTestId('shell-input').fill('rename ledger/ledger "LEDGER EXPORT"')
   await page.getByTestId('shell-input').press('Enter')
   const nodes = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Array<{ id: number; title: string; start?: string; prompt?: string; by?: string }>)
   await expect.poll(async () => (await nodes()).find((n) => n.id === 24)?.title).toBe('LEDGER EXPORT')

@@ -1,4 +1,5 @@
 import { ACTIVE_CAP, BOARD_LANES, allLaneGroups, laneCount, laneGroups } from '../model/board'
+import { addressRefused } from '../model/bridge'
 import { briefOf, formatDuration } from '../model/brief'
 import { parseCapture } from '../model/capture'
 import { clipOf } from '../model/clip'
@@ -883,7 +884,7 @@ function wireHost(url: string): string {
   }
 }
 
-/** The bridge's state, one line. VOICE `bridge-off`, `bridge-connecting`, `bridge-on`, `bridge-offline`. */
+/** The bridge's state, one line. VOICE `bridge-off`, `bridge-connecting`, `bridge-on`, `bridge-offline`, `bridge-refused`. */
 export function wireLine(w: WireState): string {
   switch (w.status) {
     case 'off':
@@ -894,6 +895,8 @@ export function wireLine(w: WireState): string {
       return `bridge on · ${wireHost(w.url)}`
     case 'offline':
       return 'bridge offline · working locally'
+    case 'refused':
+      return addressRefused()
   }
 }
 
@@ -930,7 +933,7 @@ function cowork(ctx: Ctx, t: Target): Outcome {
   const node = nodeOf(ctx, t)
   const card = node && cardOf(ctx.doc, node.id)
   if (!card) return NOTHING
-  const text = coworkText(ctx.doc, card.id)
+  const text = coworkText(ctx.doc, card.id, ctx.now)
   return { copy: text, open: coworkLink(text), say: ok('copied. opening cowork. you press send.') }
 }
 

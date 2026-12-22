@@ -10,12 +10,12 @@ const tomorrow = '2026-12-11'
 function world(): Doc {
   return sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'A', status: 'pending', parent: 1 },
       { id: 3, title: 'B', status: 'active', parent: 1 },
       { id: 4, title: 'b1', status: 'done', parent: 3 },
       { id: 5, title: 'b2', status: 'rnd', parent: 3, loose: true },
-      { id: 6, title: 'estate-os', status: 'none', parent: null },
+      { id: 6, title: 'ledger', status: 'none', parent: null },
       { id: 7, title: 'C', status: 'pending', parent: 6, start: tomorrow },
       { id: 8, title: 'D', status: 'pending', parent: 6 },
     ],
@@ -27,7 +27,7 @@ const titles = (ns: { title: string }[]) => ns.map((n) => n.title)
 describe('lane groups', () => {
   it('groups cards by project in directory order and leaves out waiting rows', () => {
     const g = laneGroups(world(), 'pending', null, today)
-    expect(g.map((x) => x.project.title)).toEqual(['r1i', 'estate-os'])
+    expect(g.map((x) => x.project.title)).toEqual(['harbour', 'ledger'])
     expect(g.map((x) => titles(x.cards))).toEqual([['A'], ['D']])
   })
   it('honours project focus', () => {

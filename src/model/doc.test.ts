@@ -324,8 +324,8 @@ describe('start, prompt and by', () => {
   const base = () => sanitizeDoc({ nodes: [{ id: 1, title: 'P', status: 'none', parent: null }] })
 
   it('addNode stores due, next, start and by; an invalid start is dropped', () => {
-    const r = addNode(base(), { parent: 1, title: 't', due: '2026-12-12', next: 'call marty', start: '2026-12-11', by: 'claude' })
-    expect(byId(r.doc, r.id)).toMatchObject({ due: '2026-12-12', next: 'call marty', start: '2026-12-11', by: 'claude' })
+    const r = addNode(base(), { parent: 1, title: 't', due: '2026-12-12', next: 'call petra', start: '2026-12-11', by: 'claude' })
+    expect(byId(r.doc, r.id)).toMatchObject({ due: '2026-12-12', next: 'call petra', start: '2026-12-11', by: 'claude' })
     const bad = addNode(base(), { parent: 1, title: 't', start: '12/11' })
     expect(byId(bad.doc, bad.id)?.start).toBeUndefined()
   })
@@ -399,9 +399,9 @@ describe('addTrees', () => {
   it('a `before` that is not under the parent puts them last; a null parent makes folders', () => {
     const made = addTrees(seedDoc(), [{ title: 'A' }], 9, 2)
     expect(childrenOf(made.doc, 9).map((n) => n.title)).toEqual(['UPDATE BRANDING', 'DESIGN EXPLORATION', 'A'])
-    const top = addTrees(seedDoc(), [{ title: 'clients', status: 'none', kids: [{ title: 'R1I' }] }], null, 9)
+    const top = addTrees(seedDoc(), [{ title: 'clients', status: 'none', kids: [{ title: 'HARBOUR' }] }], null, 9)
     expect(childrenOf(top.doc, null).map((n) => n.title)).toEqual(['homepage', 'clients', 'brand', 'research', 'vault-worldwide', 'archive'])
-    expect(byId(top.doc, top.ids[1])).toMatchObject({ title: 'R1I', status: 'pending', parent: top.ids[0] })
+    expect(byId(top.doc, top.ids[1])).toMatchObject({ title: 'HARBOUR', status: 'pending', parent: top.ids[0] })
   })
   it('carries the fields a seed gives, kept as updateNode keeps them; normalizes once (a folder made a task gets a lane)', () => {
     const made = addTrees(

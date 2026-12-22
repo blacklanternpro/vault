@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { COWORK_MAX, GRILL, coworkLink, coworkText, thinBrief } from './cowork'
-import { sanitizeDoc } from './doc'
+import { logEvent, sanitizeDoc, updateNode } from './doc'
 import type { Doc } from './types'
 
 const full = (leftOff = 'nav labels half done'): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       {
         id: 2,
         title: 'NETWORK MAP',
@@ -31,7 +31,7 @@ const full = (leftOff = 'nav labels half done'): Doc =>
 const bare = (): Doc =>
   sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'NETWORK MAP', status: 'pending', parent: 1 },
     ],
     notes: [],
@@ -39,24 +39,53 @@ const bare = (): Doc =>
 
 describe('thinBrief', () => {
   it('writes the task, next, left off, subtasks and links', () => {
-    expect(thinBrief(full(), 2)).toBe('Task: r1i/NETWORK MAP\nNext: redraw the hero\nLeft off: nav labels half done\nSubtasks: 2 of 5 done\nLinks: repo, preview')
+    expect(thinBrief(full(), 2)).toBe('Task: harbour/NETWORK MAP\nNext: redraw the hero\nLeft off: nav labels half done\nSubtasks: 2 of 5 done\nLinks: repo, preview')
   })
   it('leaves out empty lines, never a dash', () => {
-    expect(thinBrief(bare(), 2)).toBe('Task: r1i/NETWORK MAP')
+    expect(thinBrief(bare(), 2)).toBe('Task: harbour/NETWORK MAP')
   })
 })
 
 describe('coworkText', () => {
-  it('ends with the grill-me text', () => {
+  it('is the full brief, a blank line, then the grill-me text', () => {
+    const doc = updateNode(full(), 2, { body: 'One line for every site.', start: '2026-12-20', due: '2026-12-24' })
+    const t = coworkText(doc, 2)
+    expect(t.startsWith('# NETWORK MAP\n')).toBe(true)
+    for (const part of ['One line for every site.', 'Starts: 2026-12-20', 'Due: 2026-12-24', '- [x] a', '- [ ] e', '- repo: https://github.com/x/y', 'redraw the hero', 'nav labels half done', '## Recent trail']) expect(t).toContain(part)
+    expect(t).toMatch(/[^\n]\n\n[^\n]*$/)
+    expect(t.endsWith(`\n\n${GRILL}`)).toBe(true)
+  })
+  it('asks nothing of VAULT: no reading it, no saving to it, no report to paste into it', () => {
+    expect(GRILL).toMatch(/^Grill me on this: one question at a time/)
+    expect(GRILL).toContain('in one block I can paste back into the card.')
     const t = coworkText(full(), 2)
-    expect(t.startsWith(thinBrief(full(), 2) + '\n\n')).toBe(true)
+    expect(t).not.toMatch(/vault/i)
+    expect(t).not.toContain('## Report back')
+  })
+  it('past the cap the trail goes first, and the description stays whole', () => {
+    const body = 'd'.repeat(COWORK_MAX - 1100)
+    let doc = updateNode(full(), 2, { body })
+    for (let i = 0; i < 8; i++) doc = logEvent(doc, 'note', `${i} ${'n'.repeat(190)}`, 2, 1000 + i)
+    const t = coworkText(doc, 2)
+    expect(t.length).toBeLessThanOrEqual(COWORK_MAX)
+    expect(t).not.toContain('## Recent trail')
+    expect(t).toContain(body)
     expect(t.endsWith(GRILL)).toBe(true)
   })
-  it('cuts the brief, not the instruction', () => {
+  it('then the description is cut with …, and everything after it stays', () => {
+    const t = coworkText(updateNode(full(), 2, { body: '🔥'.repeat(COWORK_MAX) }), 2)
+    expect(t.length).toBeLessThanOrEqual(COWORK_MAX)
+    expect(t.length).toBeGreaterThan(COWORK_MAX - 5)
+    expect(t).toContain('🔥…\n## Next action\nredraw the hero')
+    expect(t).toContain('- [ ] e')
+    expect(() => coworkLink(t)).not.toThrow()
+    expect(t.endsWith(GRILL)).toBe(true)
+  })
+  it('a card too long without its description loses its end, never the instruction', () => {
     const t = coworkText(full('x'.repeat(20000)), 2)
     expect(t.length).toBeLessThanOrEqual(COWORK_MAX)
-    expect(t.endsWith(GRILL)).toBe(true)
-    expect(t.startsWith('Task: r1i/NETWORK MAP')).toBe(true)
+    expect(t.endsWith(`\n\n${GRILL}`)).toBe(true)
+    expect(t.startsWith('# NETWORK MAP')).toBe(true)
   })
 })
 
@@ -70,11 +99,11 @@ describe('the cut', () => {
   it('never splits a surrogate pair: an emoji at the cut is dropped whole, and the link encodes', () => {
     const tail = `\n\n${GRILL}`
     const room = COWORK_MAX - tail.length
-    // `Task: r1i/` is 10 characters; pad the name so an emoji straddles the cut.
-    const name = 'x'.repeat(room - 10 - 1) + '🔥' + 'y'.repeat(50)
+    // `# ` is 2 characters; pad the name so an emoji straddles the cut.
+    const name = 'x'.repeat(room - 2 - 1) + '🔥' + 'y'.repeat(50)
     const doc = sanitizeDoc({
       nodes: [
-        { id: 1, title: 'r1i', status: 'none', parent: null },
+        { id: 1, title: 'harbour', status: 'none', parent: null },
         { id: 2, title: name, status: 'pending', parent: 1 },
       ],
       notes: [],

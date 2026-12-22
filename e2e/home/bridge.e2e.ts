@@ -63,7 +63,7 @@ test('a helper write lands at / as one undo step, and start, prompt and by survi
   expect(kept(fileNodes())).toEqual(KEPT)
 
   // The home writes back: its push keeps the fields too.
-  await page.evaluate(() => window.__vault!.exec('rename LEDGER "LEDGER EXPORT"'))
+  await page.evaluate(() => window.__vault!.exec('rename IMPORT "LEDGER EXPORT"'))
   await expect.poll(() => fileNodes().some((n) => n.title === 'LEDGER EXPORT'), { timeout: 20_000 }).toBe(true)
   expect(kept(fileNodes())).toEqual(KEPT)
 
@@ -203,4 +203,18 @@ test('a snapshot restored while the helper syncs reaches it as one change; Ctrl+
   await expect.poll(() => fileNodes().some((n) => n.id === 31), { timeout: 20_000 }).toBe(true)
   expect((await pageNodes(page)).some((n) => n.id === 31)).toBe(true)
   await expect(page.getByTestId('offer')).toHaveCount(0)
+})
+
+test('a helper not started for this address: the page says so and names the flag, never "offline"', async ({ page }) => {
+  const env = { app: 'vault', version: 1, savedAt: Date.now(), rev: 1, doc: board() }
+  agent = await startAgent({ seed: env, origins: ['http://localhost:5999'] })
+  await init(page, env, { enabled: true })
+  await page.goto('/')
+  const line = `bridge refused this address. start it with --origin ${new URL(page.url()).origin}`
+  await expect(page.getByTestId('home')).toContainText(line, { timeout: 20_000 })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('w')
+  await expect(page.getByTestId('sheet')).toContainText(line)
+  await expect(page.getByTestId('sheet')).not.toContainText('offline')
+  expect(agent.read().rev).toBe(1)
 })

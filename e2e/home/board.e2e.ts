@@ -58,7 +58,7 @@ test.describe('the board, open', () => {
     expect(await groupIds(lane(page, 'rnd'))).toEqual(['group-rnd-1', 'group-rnd-3'])
     expect(await groupIds(lane(page, 'active'))).toEqual(['group-active-1', 'group-active-2'])
     // The folder's name is on each card's foot, not a label above the group.
-    await expect(page.getByTestId('group-pending-1').getByTestId('card-14').locator('.bk-proj')).toHaveText('r1i')
+    await expect(page.getByTestId('group-pending-1').getByTestId('card-14').locator('.bk-proj')).toHaveText('harbour')
     await expect(page.getByTestId('group-pending-1').getByTestId('card-14')).toBeVisible()
     await expect(page.getByTestId('group-pending-2').getByTestId('card-24')).toBeVisible()
     await expect(page.getByTestId('count-pending')).toHaveText('4')
@@ -66,17 +66,17 @@ test.describe('the board, open', () => {
     await expect(lane(page, 'active').getByText('one slot free', { exact: true })).toHaveCount(1)
   })
 
-  test('cd r1i shows only r1i and no group names; cd ~ brings everything back', async ({ page }) => {
+  test('cd harbour shows only harbour and no group names; cd ~ brings everything back', async ({ page }) => {
     await page.goto('/')
     await expect(card(page, 24)).toBeVisible()
-    await hook(page, (v) => v.exec('cd r1i'))
-    await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+    await hook(page, (v) => v.exec('cd harbour'))
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/harbour $')
     await expect(card(page, 24)).toHaveCount(0)
     await expect(card(page, 31)).toHaveCount(0)
     await expect(card(page, 20)).toHaveCount(0)
     await expect(card(page, 14)).toBeVisible()
     await expect(page.locator('[data-testid="board"] [data-testid^="group-"]')).toHaveCount(0)
-    await expect(page.getByTestId('board')).not.toContainText('r1i/')
+    await expect(page.getByTestId('board')).not.toContainText('harbour/')
     await hook(page, (v) => v.exec('cd ~'))
     await expect(card(page, 24)).toBeVisible()
     await expect(page.getByTestId('group-pending-2')).toBeVisible()
@@ -115,7 +115,7 @@ test.describe('the board, open', () => {
 
   test('dropped between cards, a card lands above the one under the pointer', async ({ page }) => {
     await page.goto('/')
-    // PHONE APP (vault) dropped onto SALES DECK (r1i) in r&d: it joins r&d, still grouped under vault.
+    // PHONE APP (vault) dropped onto SALES DECK (harbour) in r&d: it joins r&d, still grouped under vault.
     await drag(page, card(page, 31), card(page, 15))
     await expect(lane(page, 'rnd').getByTestId('card-31')).toBeVisible()
     await expect(page.getByTestId('group-rnd-3').getByTestId('card-31')).toBeVisible()
@@ -188,7 +188,7 @@ test.describe('the board, fix wave', () => {
     await page.goto('/')
     const loose = card(page, 7)
     await expect(loose).toHaveAttribute('data-card', '7')
-    await expect(loose).toContainText('r1i/network map/')
+    await expect(loose).toContainText('harbour/network map/')
     await expect(loose).toContainText('hi-fi mockups')
     await expect(loose).toContainText('pulled out of its task')
     const look = await loose.evaluate((el) => {
@@ -267,7 +267,7 @@ test.describe('the board, fix wave', () => {
 
   test('a same-folder drop lands before the card under the pointer, and the target is outlined during the drag', async ({ page }) => {
     await page.goto('/')
-    // r1i in pending: redraw the hero 10, NAV RESTRUCTURE 14. Drag 14 onto the top half of 10.
+    // harbour in pending: redraw the hero 10, NAV RESTRUCTURE 14. Drag 14 onto the top half of 10.
     const order = () => page.getByTestId('group-pending-1').locator('[data-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card'))))
     expect(await order()).toEqual([10, 14])
     const from = (await card(page, 14).boundingBox())!
@@ -416,7 +416,7 @@ test.describe('the glass board', () => {
     await expect(c.locator('.bk-prog')).toHaveText('2 of 4')
     await expect(c.locator('.bk-seam i')).toHaveCount(4)
     await expect(c.locator('.bk-seam i[data-on]')).toHaveCount(2)
-    await expect(c.locator('.bk-proj')).toHaveText('r1i')
+    await expect(c.locator('.bk-proj')).toHaveText('harbour')
     expect(await c.locator('.bk-proj').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline')
     // No subtasks: said so, and no seam. Claude's card names Claude in the foot; nothing on a card is a pill.
     await expect(card(page, 24).locator('.bk-prog')).toHaveText('no subtasks')
@@ -462,9 +462,9 @@ test.describe('the glass board', () => {
     const top = async () => (await page.locator('.bk-lanes .bk-lh').first().boundingBox())!.y
     const before = await top()
     await expect(page.getByTestId('board-project')).toHaveCount(0)
-    await hook(page, (v) => v.exec('cd r1i'))
+    await hook(page, (v) => v.exec('cd harbour'))
     const name = page.getByTestId('board-project')
-    await expect(name).toHaveText('r1i')
+    await expect(name).toHaveText('harbour')
     await expect(name).toBeVisible()
     const drawn = await name.evaluate((el) => {
       const s = getComputedStyle(el)
@@ -493,9 +493,9 @@ test.describe('the glass board', () => {
     const today = page.getByTestId('done-day-0')
     await expect(today).toContainText('Today')
     // The newest on top; each tile says its folder, and its name to a screen reader.
-    await expect(today.locator('.bk-tile')).toHaveText(['estate-os', 'estate-os'])
+    await expect(today.locator('.bk-tile')).toHaveText(['ledger', 'ledger'])
     expect(await today.locator('.bk-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-tile')))).toEqual(['24', '20'])
-    await expect(page.getByTestId('tile-20')).toHaveAttribute('aria-label', /^Tenant Portal, estate-os, done today \d+:\d\d$/)
+    await expect(page.getByTestId('tile-20')).toHaveAttribute('aria-label', /^Tenant Portal, ledger, done today \d+:\d\d$/)
     // Tucked: the second tile sits a little under the first.
     const [a, b] = await today.locator('.bk-tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
     expect(b - a).toBeLessThan(24)
@@ -543,7 +543,7 @@ test.describe('the glass board', () => {
     await page.goto('/')
     await expect(page.getByTestId('board')).toHaveAttribute('data-glass', 'lite')
     expect(await card(page, 100).locator('.bk-pane').evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none')
-    await hook(page, (v) => v.exec('cd r1i'))
+    await hook(page, (v) => v.exec('cd harbour'))
     await expect(page.getByTestId('board')).toHaveAttribute('data-glass', 'full')
     expect(await card(page, 14).locator('.bk-pane').evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur(2px)')
   })

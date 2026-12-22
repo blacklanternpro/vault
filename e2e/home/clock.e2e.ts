@@ -9,7 +9,7 @@ import { plant, sample } from '../helpers/home'
  * stop books the seconds (rounded, as /classic/ rounds them) to the task's
  * `spent` as one undo step. A board swap (import, restore) books it to the
  * outgoing board first and stops it; so does deleting the task it runs on.
- * Sample ids: r1i 1, NETWORK MAP 4, NAV RESTRUCTURE 14.
+ * Sample ids: harbour 1, NETWORK MAP 4, NAV RESTRUCTURE 14.
  */
 
 const home = (page: Page) => page.getByTestId('home')
@@ -105,7 +105,7 @@ test('clock PATH on another task books the one running and moves the clock; the 
   await expect.poll(async () => (await nodeOf(page, 4))!.spent ?? 0).toBeGreaterThanOrEqual(120)
 
   // The `_` mark goes to the running task: the working folder and the line cleared, the cursor on it.
-  await exec(page, 'cd estate-os')
+  await exec(page, 'cd ledger')
   await page.getByRole('button', { name: 'Go to the running clock' }).click()
   await expect(card(page, 14)).toHaveAttribute('data-cursor', '1')
   await expect(card(page, 14)).toBeFocused()

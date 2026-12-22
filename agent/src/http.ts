@@ -29,7 +29,8 @@ import { bearerOf, tokenMatches } from './token.js'
  *   2. Origin: a request from a page must come from an allowed origin (by
  *      default only the Vite dev and preview servers; the live site only with
  *      --origin), else 403 naming the flag to add. Requests without an Origin
- *      (curl, scripts) pass this step.
+ *      (curl, scripts) pass this step. A refused page on this machine may read
+ *      one thing, from GET /health: { ok: false, refused: 'origin' }.
  *   3. OPTIONS (the CORS preflight) is answered here, without the token.
  *   4. Token: `Authorization: Bearer <token>`, compared in constant time, else
  *      401. /health answers without it, but only { app, version, authorized: false }.
@@ -116,6 +117,9 @@ function splitHost(host: string): [string, number | undefined] {
 const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1'])
 const WILDCARD = new Set(['0.0.0.0', '::'])
 
+/** An origin on this machine, whole: scheme, a loopback name, an optional port, nothing else. */
+const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i
+
 /** True when the Host header names this server: a loopback name or the bound address, at the bound port. */
 function hostAllowed(hostHeader: string | undefined, bound: AddressInfo | null): boolean {
   if (!hostHeader || !bound) return false
@@ -149,7 +153,14 @@ export function createBridge(opts: BridgeOptions): http.Server {
     // 2. Origin.
     const origin = req.headers.origin
     if (origin != null) {
-      if (!allowed.has(normalizeOrigin(origin))) throw new HttpError(403, `origin ${origin} is not allowed; start the bridge with --origin ${origin.replace(/\/+$/, '')}`)
+      if (!allowed.has(normalizeOrigin(origin))) {
+        // A page on this machine at an address we were not started for: let it read that it was refused, so
+        // the app can say so instead of "offline". Only a plain GET /health; its preflight stays refused.
+        if (method === 'GET' && parts.length === 1 && parts[0] === 'health' && LOOPBACK_ORIGIN.test(origin)) {
+          throw new HttpError(403, 'origin refused', { ok: false, refused: 'origin' }, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' })
+        }
+        throw new HttpError(403, `origin ${origin} is not allowed; start the bridge with --origin ${origin.replace(/\/+$/, '')}`)
+      }
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Vary', 'Origin')
       res.setHeader('Access-Control-Allow-Methods', METHODS)

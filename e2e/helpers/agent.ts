@@ -72,7 +72,7 @@ function envFor(dir: string, file: string): NodeJS.ProcessEnv {
   return { ...process.env, HOME: dir, USERPROFILE: dir, VAULT_FILE: file, NO_COLOR: '1' }
 }
 
-export async function startAgent(opts: { seed?: unknown; port?: number } = {}): Promise<Agent> {
+export async function startAgent(opts: { seed?: unknown; port?: number; origins?: string[] } = {}): Promise<Agent> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-e2e-agent-'))
   const file = path.join(dir, 'board', 'vault.json')
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -103,7 +103,7 @@ export async function startAgent(opts: { seed?: unknown; port?: number } = {}): 
     read: () => JSON.parse(fs.readFileSync(file, 'utf8')),
     start: async () => {
       if (child) return
-      const proc = spawn(TSX, [SERVE, file, String(port), token, ...APP_ORIGINS], { cwd: ROOT, env: envFor(dir, file), stdio: ['ignore', 'pipe', 'pipe'] })
+      const proc = spawn(TSX, [SERVE, file, String(port), token, ...(opts.origins ?? APP_ORIGINS)], { cwd: ROOT, env: envFor(dir, file), stdio: ['ignore', 'pipe', 'pipe'] })
       child = proc
       const ready = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`the agent bridge did not start in 20s:\n${out}`)), 20_000)

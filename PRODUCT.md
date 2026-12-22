@@ -21,18 +21,18 @@ The daily sit-down: open the board, see what's live, start one thing, finish one
 ## The surface
 
 1. **Home is three columns.** A 52px icon spine, the directory and the card board, with the prompt line along the foot. **It opens with the board open and the directory tucked** at 300px; clicking the tucked side swaps them. There is no toggle. The directory is all mono: `~/`, folders, tasks and subtasks branching sideways, a reverse-video cursor with `_`, the path to it drawn heavier. It is a full editor, tucked or open. Rows drag like files: onto a folder, above a row, onto a tucked pile or the done slot.
-2. **The board** has three live lanes — PENDING, R&D, ACTIVE — grouped by project, and a sunken **DONE** chute with today's count. **ACTIVE has a cap of 3, as a nudge**: a fourth still goes in, the head shows `4 of 3` in red and the line says `no. finish something.`. Tucked, the board shows ACTIVE as slim cards, R&D and pending as piles, done as a slot. Click a folder name, or `cd r1i`, and the board shows only that project. **DUSTED is `.dusted/`**, a hidden folder per folder (the spine's dusted button shows it).
+2. **The board** has three live lanes — PENDING, R&D, ACTIVE — grouped by project, and a sunken **DONE** chute with today's count. **ACTIVE has a cap of 3, as a nudge**: a fourth still goes in, the head shows `4 of 3` in red and the line says `no. finish something.`. Tucked, the board shows ACTIVE as slim cards, R&D and pending as piles, done as a slot. Click a folder name, or `cd harbour`, and the board shows only that project. **DUSTED is `.dusted/`**, a hidden folder per folder (the spine's dusted button shows it).
 3. **The task card slides over the board** from the right, from either side. It holds the next action, left-off note, due and start dates, description, subtasks, links, the saved prompt, the Cowork button and the trail.
 4. **`inbox/`** sits at the top of the directory: **drafts** (a pasted or pushed tree, dashed until filed — drag it onto a folder or press `m`, or drop it with `x`) and, from Phase 3, captured lines (`vault_capture`, filed with `m`) and **proposals** (Claude's automatic writes, `y` takes, `n` drops).
 5. **Paste a tree.** Paste any indented list, checklist or `tree` output and it becomes a draft in `inbox/`. `export --tree` prints the board back the same way — also the fallback for any Claude without the connector.
-6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch r1i/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do.
+6. **One prompt line** (find, palette and shell are the same line) runs one grammar: `ls`, `cd`, `mv`, `rm -r`, `done`, `start`, `touch harbour/NETWORK MAP !fri ^urgent > redraw the hero`, `man`. Plain words filter both sides; a verb runs; the right end of the line says what Enter will do.
 7. **Tonight** (three at most), dust and the **weekly review** (`what actually happened`) are in the new home. **Since last time** waits; rot and night mode come in Phase 4.
 8. **One sheet** slides in where the task card does: settings (a cog at the foot of the spine: export, import, snapshots, wire, time, review), snapshots, the wire switch, time by folder, the weekly review and the report paste. **Marks** make one action act on every marked row as one undo step; **yank and put** copy rows; the **session clock** books time to a task's `spent`.
 
 ## The Wire (what it is, not how it's built)
 
 1. **One home off the PC.** The board lives as one private JSON file in Vercel Blob next to the site, with a version check on every write. No database.
-2. **One door for Claude.** A remote MCP connector (`/api/mcp`), added to Claude once, so "vault it" (also "vault this", "put it in the vault", `/vault`) works in any chat, in Cowork and on the phone. Tools: the eleven existing `vault_*` tools plus `vault_push` (a whole tree in one call; matches existing names, so pushing twice updates), `vault_capture` (one line into `inbox/`) and `vault_status` (Tonight, due soon, stuck, rotting). The receipt: `→ r1i/ · NETWORK MAP · 4 subtasks · due Fri`.
+2. **One door for Claude.** A remote MCP connector (`/api/mcp`), added to Claude once, so "vault it" (also "vault this", "put it in the vault", `/vault`) works in any chat, in Cowork and on the phone. Tools: the eleven existing `vault_*` tools plus `vault_push` (a whole tree in one call; matches existing names, so pushing twice updates), `vault_capture` (one line into `inbox/`) and `vault_status` (Tonight, due soon, stuck, rotting). The receipt: `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri`.
 3. **vault-agent on the PC** becomes a client of the Wire and keeps `~/.vault/vault.json` as a local backup.
 4. **Automatic routes:** Claude Projects map to folders (names are Jake's call, still open); Claude Code hooks mirror task lists into subtasks; a 07:30 morning line and a Sunday review; later, commit messages like `vault:SITE/hero` tick subtasks.
 5. **Auth:** OAuth with a single passphrase login; the browser uses the same login. One person, one login — not accounts.
@@ -67,7 +67,7 @@ The category standard played straight — the craft of Linear, Things and Height
 - Persistence: versioned JSON in `localStorage` (`vault:doc`), snapshots in `vault:backups` (one per 10 minutes, last 30), an unreadable save set aside rather than overwritten, export/import to a `.json` file, two tabs in step, undo/redo for every change.
 - `agent/` — vault-agent: file store `~/.vault/vault.json` with a write counter (`rev`), HTTP bridge on :7331 (token and Host check from Phase 1, G3), MCP stdio server, CLI.
 - The Wire (Phase 3): `/api/doc` + Vercel Blob + login; `/api/mcp`.
-- Live: https://vault-lilac-six.vercel.app (`main` deploys to production). Every pushed branch gets a preview.
+- Live: `<app url>` (`main` deploys to production). Every pushed branch gets a preview.
 
 ## Capabilities and Constraints
 
@@ -114,7 +114,7 @@ The category standard played straight — the craft of Linear, Things and Height
 
 - Model: `src/model` (types, doc ops, store, shell grammar, brief, report, bridge client). Tests: `npm test`.
 - The retiring shell: `src/shell`, `src/index.css`. Browser tests: `e2e/`, `npm run e2e`.
-- The approved prototype: branch `proto/pivot`, `src/proto/` (live at https://vault-git-proto-pivot-jake1987king-1642s-projects.vercel.app/proto/).
+- The approved prototype: branch `proto/pivot`, `src/proto/` (live at `<app url>/proto/`).
 - vault-agent: `agent/`, its own tests.
 
 ## Product Principles

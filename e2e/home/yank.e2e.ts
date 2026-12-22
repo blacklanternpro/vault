@@ -4,8 +4,8 @@ import { plant, sample } from '../helpers/home'
 /*
  * Yank and put: `y` copies a row and what is in it (and puts its tree text on
  * the clipboard), `p` lands the copies after the cursor row, as one undo
- * step. Sample ids: r1i 1, SALES DECK 15 (subtasks 16–19, 16 ticked),
- * estate-os 2 (TENANT PORTAL 20, LEDGER IMPORT 24); 31 rows in all.
+ * step. Sample ids: harbour 1, SALES DECK 15 (subtasks 16–19, 16 ticked),
+ * ledger 2 (TENANT PORTAL 20, LEDGER IMPORT 24); 31 rows in all.
  */
 
 const home = (page: Page) => page.getByTestId('home')
@@ -39,7 +39,7 @@ test('y then p copies a task with its subtasks; the clipboard holds its tree', a
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('SALES DECK\n  [x] outline\n  [ ] pricing slide\n  [ ] case study\n  [ ] close')
   await rowName(page, 24).click()
   await page.keyboard.press('p')
-  await expect(say(page)).toHaveText('put 1 row → estate-os/')
+  await expect(say(page)).toHaveText('put 1 row → ledger/')
   await expect.poll(() => count(page)).toBe(36)
   await page.keyboard.press('Control+z')
   await expect.poll(() => count(page)).toBe(31)

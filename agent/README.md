@@ -73,7 +73,7 @@ Also next to it, `bridge-token`: the bridge's secret (see below).
 
 ```sh
 vault-agent serve                                               # http://127.0.0.1:7331
-vault-agent serve --origin https://vault-lilac-six.vercel.app   # also let the live site in
+vault-agent serve --origin <app url>                            # also let the live site in
 vault-agent token                                               # print the token and the app links again
 vault-agent token --rotate                                      # make a new token; old links stop working
 ```
@@ -86,7 +86,7 @@ per allowed origin:
 vault-agent bridge on http://127.0.0.1:7331
   file:     C:\Users\you\.vault\vault.json
   token:    C:\Users\you\.vault\bridge-token (new)
-  origins:  http://localhost:5173, http://localhost:4173, http://127.0.0.1:5173, http://127.0.0.1:4173
+  origins:  http://localhost:5173, http://localhost:4173, http://localhost:5180, http://127.0.0.1:5173, http://127.0.0.1:4173, http://127.0.0.1:5180
   max body: 5 MiB
   open the app with its token (one of):
     http://localhost:5173/#bridge-token=<43 characters>
@@ -138,12 +138,15 @@ request still carries the page's name in its `Host` header. The bridge only
 answers a `Host` of `localhost`, `127.0.0.1` or `[::1]` (or the address given
 with `--host`) at the port it is on; anything else gets `421`.
 
-**The live site is opt-in.** `https://vault-lilac-six.vercel.app` used to be
+**The live site is opt-in.** `<app url>` used to be
 allowed by default (audit 5). Now only the local dev and preview servers are.
 To use the bridge from the live site, start it with
-`--origin https://vault-lilac-six.vercel.app` (repeatable; `VAULT_ORIGINS`
+`--origin <app url>` (repeatable; `VAULT_ORIGINS`
 takes a comma-separated list too). A page from any other origin gets `403`
-whose error names the exact `--origin` flag to add, and no CORS headers.
+whose error names the exact `--origin` flag to add, and no CORS headers. One
+exception, so the app can say "refused" instead of "offline": a refused page on
+this machine (`localhost`, `127.0.0.1` or `[::1]`, any port) may read
+`{ ok: false, refused: 'origin' }` from `GET /health`, and nothing else.
 Chrome's Private Network Access preflight (a public https page asking to reach
 localhost) is answered only for allowed origins. Requests without an `Origin`
 (curl, scripts) skip this check but still need the token.

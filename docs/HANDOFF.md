@@ -42,7 +42,7 @@ Jake approved the glass board on the design canvas (Round 9) and said build it a
 
 The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](superpowers/plans/2026-12-10-slice-2.md) (slice 2: its "Global Constraints" hold the calls made for Jake). Where they disagree with the decisions further down, they win: the home opens on the board with the directory tucked (not "tree first"), there is no toggle, five signal colours (not one accent), and the task card slides over the board.
 
-**Where it is.** Slice 1 (`phase2/home`) is merged into `main` (10 Dec). Slice 2 is built on **`fix/sweep`**, on top of the sweep `0c474ca` (a page refuses an out-of-date helper; helper finishes count in `done today`; a late `copied.` stays quiet): commits `7d3ecc0` (the plan) to this one. The build did not push it; once pushed, its preview is `vault-git-fix-sweep-jake1987king-1642s-projects.vercel.app`. Nothing merges to `main` without Jake's yes.
+**Where it is.** Slice 1 (`phase2/home`) is merged into `main` (10 Dec). Slice 2 is built on **`fix/sweep`**, on top of the sweep `0c474ca` (a page refuses an out-of-date helper; helper finishes count in `done today`; a late `copied.` stays quiet): commits `7d3ecc0` (the plan) to this one. The build did not push it; once pushed, its preview is `vault-git-fix-sweep-<team>.vercel.app`. Nothing merges to `main` without Jake's yes.
 
 **What slice 2 built** (the old board's extras, now at the home):
 - **The sheet and the cog.** One 420px sheet slides in where the task card does (one or the other, never both); the cog at the foot of the spine (`,`, `settings`) opens it on export, import, snapshots, wire, time, review (the cog is time's and review's mouse path).
@@ -107,9 +107,9 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 | What | Where |
 | --- | --- |
 | The plan (source of truth for scope) | Claude Docs: [VAULT — Phase 2 build plan](https://claude.ai/artifact/RG53xfnrCoBXJaKAEqmA73). Sections: The bet · The Wire · Harden (audit findings 1–12) · The look · The surface: tree first · New tricks · Build order (Phases 1–4) · Calls |
-| Live app | https://vault-lilac-six.vercel.app (`main` auto-deploys to production) |
-| Prototype Jake approved (17 Nov) | Branch `proto/pivot`, page `/proto/` (`src/proto/`): https://vault-git-proto-pivot-jake1987king-1642s-projects.vercel.app/proto/ |
-| Branch previews | Every pushed branch gets `vault-git-<branch>-jake1987king-1642s-projects.vercel.app` |
+| Live app | `<app url>` (`main` auto-deploys to production) |
+| Prototype Jake approved (17 Nov) | Branch `proto/pivot`, page `/proto/` (`src/proto/`): `<app url>/proto/` |
+| Branch previews | Every pushed branch gets `vault-git-<branch>-<team>.vercel.app` |
 | Vercel | project `prj_5Dd8r2N2ChRJ6rUN1Di9pW6YbKlK`, team `team_6NahCTLDjZmfLULxSuxcyXtR` |
 
 ## Decisions already made (don't re-ask)
@@ -135,7 +135,7 @@ Built and reviewed 18 Nov, CI green. Jake said yes on 28 Nov and `phase1/all` wa
 | `g6-ci` | GitHub Actions on every push (checks · e2e + a11y + two writers · perf), real-agent two-writer tests, axe baseline, 1,000-item speed harness |
 | `g4-law` | LANGUAGE, PRODUCT, DESIGN, AGENTS, .cursorrules, README rewritten tree-first; new `docs/VOICE.md`, `docs/ACTIONS.md` (70 actions, parseable) |
 | `phase1/all` | all four merged; now on `main` |
-| `w0/wire-spike` | not for merge. Deployed on its own Vercel project `vault-wire-spike` (no Vercel login) at https://vault-wire-spike.vercel.app, MCP at `/api/mcp`; write-up `docs/WIRE_SPIKE.md` on that branch |
+| `w0/wire-spike` | not for merge. Deployed on its own Vercel project `vault-wire-spike` (no Vercel login) at `<app url>`, MCP at `/api/mcp`; write-up `docs/WIRE_SPIKE.md` on that branch |
 
 Open after Phase 1: keypress-to-paint is 2–3× over budget on FIND, tick and lane move (perf harness, soft for now); audit 6 (snapshots trimmed silently) is an `it.fails` test; `hostile import` e2e can time out on a 2-vCPU box under parallel load (green in CI); the spike's passphrase brake and stateless code/refresh replay must not be copied into Phase 3 (see WIRE_SPIKE §6, §8); dev on Vite's default :5173 shares an origin (and the bridge token) with any other Vite project.
 

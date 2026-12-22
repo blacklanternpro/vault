@@ -58,10 +58,10 @@ test.describe('the prompt line', () => {
     await open(page)
     await expect(page.locator('.prompt')).toContainText('jake@vault')
     await expect(page.getByTestId('prompt-path')).toHaveText('~/ $')
-    await type(page, 'cd r1i')
-    await expect(hint(page)).toHaveText('⏎ ~/r1i')
+    await type(page, 'cd harbour')
+    await expect(hint(page)).toHaveText('⏎ ~/harbour')
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/harbour $')
     await expect(input(page)).toHaveValue('')
   })
 
@@ -102,7 +102,7 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 14))?.status).toBe('pending')
   })
 
-  test('done hero and start ledger run the same way', async ({ page }) => {
+  test('done hero and start import run the same way', async ({ page }) => {
     await open(page)
     await type(page, 'done hero')
     await expect(hint(page)).toHaveText(/^⏎ done\. redraw the hero/)
@@ -110,7 +110,7 @@ test.describe('the prompt line', () => {
     await expect.poll(async () => (await nodeOf(page, 10))?.status).toBe('done')
     await expect(page.getByTestId('undo')).toBeVisible()
 
-    await input(page).fill('start ledger')
+    await input(page).fill('start import')
     await expect(hint(page)).toHaveText('⏎ LEDGER IMPORT → ACTIVE')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
@@ -130,7 +130,7 @@ test.describe('the prompt line', () => {
     await expect(page.getByTestId('drawer').locator('.dw-trail')).toContainText('→ DONE')
     await page.keyboard.press('Escape')
     // The fourth ACTIVE by command gets the same nudge as by key.
-    await type(page, 'start ledger')
+    await type(page, 'start import')
     await page.keyboard.press('Enter')
     await type(page, 'start phone')
     await expect(hint(page)).toHaveText('⏎ no. finish something.')
@@ -140,7 +140,7 @@ test.describe('the prompt line', () => {
 
   test('the offered undo still works after the tab was hidden and shown again', async ({ page }) => {
     await open(page)
-    await type(page, 'rm ledger')
+    await type(page, 'rm import')
     await page.keyboard.press('Enter')
     await expect.poll(async () => await nodeOf(page, 24)).toBeUndefined()
     await page.waitForTimeout(1100) // the last-seen stamp waits a second between stamps
@@ -192,7 +192,7 @@ test.describe('the prompt line', () => {
 
   test('after a Ctrl+Z the bare undo follows the stack, not the say: it names no change and Enter does exactly what it says', async ({ page }) => {
     await open(page)
-    await type(page, 'start ledger')
+    await type(page, 'start import')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
     await input(page).fill('mv nav a')
@@ -223,9 +223,9 @@ test.describe('the prompt line', () => {
 
   test('a bare undo inside a folder is still undo, never a task called undo', async ({ page }) => {
     await open(page)
-    await type(page, 'cd r1i')
+    await type(page, 'cd harbour')
     await page.keyboard.press('Enter')
-    await input(page).fill('start ledger')
+    await input(page).fill('start import')
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await nodeOf(page, 24))?.status).toBe('active')
     const before = await count(page)
@@ -238,10 +238,10 @@ test.describe('the prompt line', () => {
 
   test('inside a folder, words that match nothing offer the touch, and Enter makes it', async ({ page }) => {
     await open(page)
-    await type(page, 'cd r1i')
+    await type(page, 'cd harbour')
     await page.keyboard.press('Enter')
     await input(page).fill('zzz')
-    await expect(hint(page)).toHaveText('⏎ touch r1i/zzz')
+    await expect(hint(page)).toHaveText('⏎ touch harbour/zzz')
     // The create line matched nothing: every card dims, as the directory empties.
     await expect(card(page, 10)).toHaveAttribute('data-dim', '1')
     await expect(card(page, 14)).toHaveAttribute('data-dim', '1')
@@ -253,33 +253,33 @@ test.describe('the prompt line', () => {
 
   test("the create line makes the name exactly as typed: apostrophes, quotes and slashes", async ({ page }) => {
     await open(page)
-    await type(page, 'cd r1i')
+    await type(page, 'cd harbour')
     await page.keyboard.press('Enter')
     const parentOf = (title: string) =>
       page.evaluate((t) => (JSON.parse(localStorage.getItem('vault:doc')!).doc.nodes as Saved[]).find((n) => n.title === t)?.parent, title)
     for (const name of ["zzq it's here", 'zzq "hero" copy', 'zzq a/b test']) {
       await input(page).fill(name)
-      await expect(hint(page)).toHaveText(`⏎ touch r1i/${name}`)
+      await expect(hint(page)).toHaveText(`⏎ touch harbour/${name}`)
       await page.keyboard.press('Enter')
       await expect.poll(() => parentOf(name), name).toBe(1)
-      await expect(say(page)).toContainText(`touch r1i/${name}`)
+      await expect(say(page)).toContainText(`touch harbour/${name}`)
     }
   })
 
   test('Tab completes a path; ↑ and ↓ recall the lines run before', async ({ page }) => {
     await open(page)
-    await type(page, 'cd est')
+    await type(page, 'cd led')
     await page.keyboard.press('Tab')
-    await expect(input(page)).toHaveValue('cd estate-os/')
+    await expect(input(page)).toHaveValue('cd ledger/')
     await expect(input(page)).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('prompt-path')).toHaveText('~/estate-os $')
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/ledger $')
     await input(page).fill('cd ~')
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowUp')
     await expect(input(page)).toHaveValue('cd ~')
     await page.keyboard.press('ArrowUp')
-    await expect(input(page)).toHaveValue('cd estate-os/')
+    await expect(input(page)).toHaveValue('cd ledger/')
     await page.keyboard.press('ArrowDown')
     await expect(input(page)).toHaveValue('cd ~')
     await page.keyboard.press('ArrowDown')
@@ -414,7 +414,7 @@ test.describe('the right-click menu and the picker', () => {
     await expect(menu(page)).toHaveCount(0)
   })
 
-  test('m on a task opens the picker; typing narrows, Enter moves it under estate-os', async ({ page }) => {
+  test('m on a task opens the picker; typing narrows, Enter moves it under ledger', async ({ page }) => {
     await open(page)
     await nameOf(page, 14).click()
     await page.keyboard.press('m')
@@ -423,8 +423,8 @@ test.describe('the right-click menu and the picker', () => {
     await expect(pick).toBeFocused()
     // Never the row itself.
     await expect(picker(page).getByRole('option', { name: /NAV RESTRUCTURE/ })).toHaveCount(0)
-    await pick.fill('est')
-    await expect(picker(page).getByRole('option').first()).toHaveText(/estate-os\/$/)
+    await pick.fill('led')
+    await expect(picker(page).getByRole('option').first()).toHaveText(/ledger\/$/)
     await page.keyboard.press('Enter')
     await expect(picker(page)).toHaveCount(0)
     await expect.poll(async () => (await nodeOf(page, 14))?.parent).toBe(2)
@@ -438,7 +438,7 @@ test.describe('the right-click menu and the picker', () => {
     await expect(picker(page).getByRole('option')).toHaveCount(0)
     await expect(picker(page)).toContainText('_')
     await picker(page).getByRole('textbox').fill('')
-    await expect(picker(page).getByRole('option', { name: /^r1i/ })).toHaveCount(0)
+    await expect(picker(page).getByRole('option', { name: /^harbour/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(picker(page)).toHaveCount(0)
     expect((await nodeOf(page, 1))?.parent).toBe(null)

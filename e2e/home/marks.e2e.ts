@@ -5,9 +5,9 @@ import { plant, sample } from '../helpers/home'
  * Marks and batch: Ctrl+click, Shift+click and Space, J, K, Ctrl+A mark rows
  * and cards; the prompt line counts them; an action aimed at a marked row (a
  * key, the menu, a drag, a command that names one) acts on every marked row,
- * as one undo step, and the marks go. Esc clears them. Sample ids: r1i 1,
+ * as one undo step, and the marks go. Esc clears them. Sample ids: harbour 1,
  * NETWORK MAP 4, redraw the hero 10, NAV RESTRUCTURE 14, SALES DECK 15,
- * estate-os 2 (TENANT PORTAL 20, subtasks 21–23; LEDGER IMPORT 24), vault 3
+ * ledger 2 (TENANT PORTAL 20, subtasks 21–23; LEDGER IMPORT 24), vault 3
  * (THE NEW HOME 25, PHONE APP 31).
  */
 
@@ -142,11 +142,11 @@ test('Shift+click marks a range; the menu on a marked card acts on them all; a d
 test('a folder and its own child marked: the one confirm asks once with the true count; one Ctrl+Z puts it all back', async ({ page }) => {
   await openDir(page)
   const before = await count(page)
-  // estate-os (2, five rows inside), TENANT PORTAL inside it (20), and PHONE APP elsewhere (31).
+  // ledger (2, five rows inside), TENANT PORTAL inside it (20), and PHONE APP elsewhere (31).
   for (const id of [2, 20, 31]) await rowName(page, id).click({ modifiers: ['ControlOrMeta'] })
   await expect(marks(page)).toHaveText('3 marked · esc clears')
   await page.keyboard.press('x')
-  // With rows marked the confirm counts every row that goes: estate-os and its five, and PHONE APP.
+  // With rows marked the confirm counts every row that goes: ledger and its five, and PHONE APP.
   await expect(say(page)).toHaveText('this deletes 7 rows. sure?')
   await page.keyboard.press('y')
   for (const id of [2, 20, 31]) await expect(row(page, id)).toHaveCount(0)

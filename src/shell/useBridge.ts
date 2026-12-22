@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  addressRefused,
   bridgeHealth,
   intakeBridgeToken,
   pullDoc,
@@ -52,7 +53,8 @@ import { createBridgeSync, type Adoption } from './bridgeSync'
  * from before Phase 1) is dropped from view but never removed by position.
  */
 
-export type BridgeStatus = 'off' | 'connecting' | 'online' | 'offline'
+/** `refused`: the helper answers, but was not started for this page's address. */
+export type BridgeStatus = 'off' | 'connecting' | 'online' | 'offline' | 'refused'
 
 type Action = { label: string; run: () => void }
 
@@ -175,6 +177,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
     let stopped = false
     let authWarned = false
     let oldWarned = false
+    let addressWarned = false
     const url = settings.url
     const target = { url, token: settings.token }
 
@@ -182,6 +185,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       setStatus('online')
       authWarned = false
       oldWarned = false
+      addressWarned = false
       if (!wasOnline.current) {
         wasOnline.current = true
         notifyRef.current(`bridge on · ${hostOf(url)}`)
@@ -208,6 +212,14 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
       if (oldWarned) return
       oldWarned = true
       notifyRef.current(OLD_AGENT, undefined, true)
+    }
+
+    const wrongAddress = () => {
+      setStatus('refused')
+      wasOnline.current = false
+      if (addressWarned) return
+      addressWarned = true
+      notifyRef.current(addressRefused(), undefined, true)
     }
 
     let pending: { text: string; on: Doc; action?: Action } | null = null
@@ -259,6 +271,7 @@ export function useBridge({ doc, live, adopt, restore, redo, notify, retract }: 
     const contact = async () => {
       const outcome = await engine.run()
       if (stopped) return
+      if (outcome === 'refused') return wrongAddress()
       if (outcome === 'old') return outdated()
       if (outcome === 'auth') return refused()
       if (outcome === 'offline') return offline()

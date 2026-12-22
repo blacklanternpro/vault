@@ -85,6 +85,19 @@ describe('briefOf', () => {
     expect(text).not.toContain('other task moved')
   })
 
+  it('names the start only when there is one', () => {
+    expect(briefOf(tiny(), 6)).not.toContain('Starts:')
+    expect(briefOf(updateNode(tiny(), 6, { start: '2026-11-10', due: '2026-11-20' }), 6)).toContain('· Starts: 2026-11-10 · Due: 2026-11-20 ·')
+  })
+
+  it('leaves out the trail or the report when asked, and nothing else', () => {
+    const all = briefOf(tiny(), 2)
+    const less = briefOf(tiny(), 2, undefined, { trail: false, report: false })
+    expect(less).not.toContain('## Recent trail')
+    expect(less).not.toContain('## Report back')
+    expect(all.startsWith(less.slice(0, less.indexOf('## Done when')))).toBe(true)
+  })
+
   it('keeps the trail to the last eight lines', () => {
     let d = tiny()
     for (let i = 0; i < 12; i++) d = logEvent(d, 'note', `line ${i}`, 2, 1000 + i)

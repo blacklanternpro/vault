@@ -20,7 +20,7 @@ function board(): Doc {
       { id: 3, title: 'deck', status: 'rnd', parent: 1 },
       { id: 6, title: 'OTHER', status: 'none', parent: null },
     ],
-    notes: [{ id: 'na', date: '11.18.26', text: 'call marty' }],
+    notes: [{ id: 'na', date: '11.18.26', text: 'call petra' }],
     events: [{ at: 100, kind: 'created', node: 2, text: 'created' }],
   })
 }
@@ -260,10 +260,10 @@ describe('merge: notes and the trail', () => {
   it('notes added, edited and removed on either side all land', () => {
     const b = addNote(board(), 'second').doc
     const second = b.notes[1].id
-    const m = addNote(setNoteText(b, 'na', 'call marty today'), 'mine note').doc
+    const m = addNote(setNoteText(b, 'na', 'call petra today'), 'mine note').doc
     const t = addNote(removeNote(b, second), 'their note').doc
     const r = merge(b, m, t)
-    expect(r.doc.notes.map((n) => n.text)).toEqual(['call marty today', 'mine note', 'their note'])
+    expect(r.doc.notes.map((n) => n.text)).toEqual(['call petra today', 'mine note', 'their note'])
   })
 
   it('the same note edited on both sides keeps mine and records it', () => {

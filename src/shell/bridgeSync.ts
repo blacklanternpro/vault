@@ -16,7 +16,7 @@ import type { Doc } from '../model/types'
 
 export type Transport = {
   /** `GET /health`: there at all, keeping every field we write, and taking our token? Optional (a bare transport just pulls). */
-  health?: () => Promise<{ up: boolean; authorized: boolean; old?: boolean }>
+  health?: () => Promise<{ up: boolean; authorized: boolean; old?: boolean; refused?: boolean }>
   pull: () => Promise<PullResult>
   push: (doc: Doc, base: number) => Promise<PushResult>
 }
@@ -30,8 +30,8 @@ export type Adoption =
   | { kind: 'take'; before: Doc; rev: number; changes?: number; unsaved?: boolean }
   | { kind: 'merge'; before: Doc; rev: number; theirs: Doc; result: MergeResult }
 
-/** `old`: the helper is on an older board format; nothing was pulled or pushed. */
-export type Outcome = 'online' | 'offline' | 'auth' | 'old'
+/** `old`: the helper is on an older board format; `refused`: it does not let this page's address in. Either way nothing was pulled or pushed. */
+export type Outcome = 'online' | 'offline' | 'auth' | 'old' | 'refused'
 
 export type SyncDeps = {
   transport: Transport
@@ -90,6 +90,7 @@ export function createBridgeSync(deps: SyncDeps) {
     if (deps.transport.health) {
       const h = await deps.transport.health()
       if (!h.up) return 'offline'
+      if (h.refused) return 'refused'
       if (h.old) return 'old'
       if (!h.authorized) return 'auth'
     }

@@ -198,7 +198,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 - **Spine:** `_` tile (top of the vault; the clock's dot while one runs), find, inbox (a dot when a draft waits), tonight, dusted; at the foot the keys sheet, the settings cog (icon only; white while the settings sheet is open) and the old board. Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
 - **Directory:** see §3–4. `tonight/` and `inbox/` first. A Claude row ends in `← claude` in `claude`.
 - **Board:** lanes grouped by project, the folder name once above its group; the ACTIVE head `2 of 3`, red `4 of 3`; the done chute with today's count.
-- **Prompt line:** `~/r1i $` (path), the one input, the say at the right end with its `undo`. Left of the hint, a held offer (`restore mine`, `redo`) and the marked count keep their own quiet marks, which the next message does not replace. While the confirm is up it reads `this takes 14 things with it. sure?`.
+- **Prompt line:** `~/harbour $` (path), the one input, the say at the right end with its `undo`. Left of the hint, a held offer (`restore mine`, `redo`) and the marked count keep their own quiet marks, which the next message does not replace. While the confirm is up it reads `this takes 14 things with it. sure?`.
 - **Task card:** 420px, over the board. Plaque labels, sans body.
 - **Sheet:** 420px, in the task card's place and motion (§4). Mono title, mono rows; the timesheet is a real table; the report paste is a text area, a checklist and one `apply` button.
 

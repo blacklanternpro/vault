@@ -4,7 +4,7 @@
 
 The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](docs/superpowers/plans/2026-12-10-slice-2.md) (slice 2).
 
-**Status:** Phase 2: the new home at `/` (`src/home`). Slice 1 is on `main`; slice 2 (the sheet and the cog, export/import, snapshots, the wire switch, marks, yank/put, paste a tree, the session clock, time, the weekly review, the report paste) is built on `fix/sweep` and waits for Jake's feel check. The old five-lane board stays at `/classic/` until Jake says kill it. Live: https://vault-lilac-six.vercel.app.
+**Status:** Phase 2: the new home at `/` (`src/home`). Slice 1 is on `main`; slice 2 (the sheet and the cog, export/import, snapshots, the wire switch, marks, yank/put, paste a tree, the session clock, time, the weekly review, the report paste) is built on `fix/sweep` and waits for Jake's feel check. The old five-lane board stays at `/classic/` until Jake says kill it. Live: <app url>.
 
 ## Run it
 

@@ -5,13 +5,13 @@ import type { Doc, Node } from '../../src/model/types'
  * The new home's test board: the round-3 mock's folders and tasks.
  *
  * Ids (stable, every spec may rely on them):
- *   folders   r1i 1 · estate-os 2 · vault 3
- *   r1i       NETWORK MAP 4 (active, due in 3 days, tonight; subtasks 5–9, 5 and 6 ticked,
+ *   folders   harbour 1 · ledger 2 · vault 3
+ *   harbour   NETWORK MAP 4 (active, due in 3 days, tonight; subtasks 5–9, 5 and 6 ticked,
  *                            7 `hi-fi mockups` pulled loose into r&d)
  *             redraw the hero 10 (pending, by: 'claude'; subtasks 11–13)
  *             NAV RESTRUCTURE 14 (pending, due 2 days ago: the late one)
  *             SALES DECK 15 (r&d, due in 2 days, tonight; subtasks 16–19, 16 ticked)
- *   estate-os TENANT PORTAL 20 (active, due in 9 days; subtasks 21–23, 21 ticked)
+ *   ledger    TENANT PORTAL 20 (active, due in 9 days; subtasks 21–23, 21 ticked)
  *             LEDGER IMPORT 24 (pending)
  *   vault     THE NEW HOME 25 (r&d; subtasks 26–30, 26 27 29 ticked)
  *             PHONE APP 31 (pending)
@@ -34,7 +34,7 @@ export function sample(): Doc {
   const subs = (parent: number, first: number, list: Array<[string, boolean]>) =>
     list.forEach(([title, done], i) => task(first + i, parent, title, done ? 'done' : 'pending'))
 
-  folder(1, 'r1i')
+  folder(1, 'harbour')
   task(4, 1, 'NETWORK MAP', 'active', { due: inDays(3), tonight: true })
   subs(4, 5, [
     ['wireframes', true],
@@ -60,7 +60,7 @@ export function sample(): Doc {
     ['close', false],
   ])
 
-  folder(2, 'estate-os')
+  folder(2, 'ledger')
   task(20, 2, 'TENANT PORTAL', 'active', { due: inDays(9) })
   subs(20, 21, [
     ['tenant login', true],

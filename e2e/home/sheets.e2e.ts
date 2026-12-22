@@ -4,7 +4,7 @@ import { plant, sample } from '../helpers/home'
 /*
  * The timesheet and the weekly review, in the one sheet: `T` shows the month
  * by folder, `W` what actually happened. A line of the review opens its task
- * card, and closing that card puts focus back on the task. Sample ids: r1i 1,
+ * card, and closing that card puts focus back on the task. Sample ids: harbour 1,
  * NETWORK MAP 4, redraw the hero 10, NAV RESTRUCTURE 14 (late).
  */
 
@@ -29,9 +29,9 @@ test('T shows this month by folder; a bad month is refused', async ({ page, cont
 
   await page.keyboard.press('Shift+T')
   await expect(sheet(page)).toHaveAttribute('data-sheet', 'time')
-  const r1i = sheet(page).getByRole('row', { name: /r1i/ })
-  await expect(r1i).toContainText('1h 02m')
-  await expect(r1i).toContainText('1.03')
+  const harbour = sheet(page).getByRole('row', { name: /harbour/ })
+  await expect(harbour).toContainText('1h 02m')
+  await expect(harbour).toContainText('1.03')
   await expect(sheet(page).getByRole('columnheader')).toHaveText(['folder', 'this month', 'hours', 'all time'])
 
   await page.keyboard.press('Escape')
@@ -50,9 +50,9 @@ test('time nov names another month; this month holds none of it', async ({ page,
   await exec(page, 'time 2001-01')
   await expect(sheet(page)).toHaveAttribute('data-sheet', 'time')
   await expect(page.getByRole('heading', { name: 'time · jan 2001' })).toBeVisible()
-  const r1i = sheet(page).getByRole('row', { name: /r1i/ })
-  await expect(r1i).toContainText('—')
-  await expect(r1i).toContainText('1h 02m')
+  const harbour = sheet(page).getByRole('row', { name: /harbour/ })
+  await expect(harbour).toContainText('—')
+  await expect(harbour).toContainText('1h 02m')
 })
 
 test('W opens what actually happened; Enter on a row opens its task card, and closing it comes back', async ({ page, context }) => {

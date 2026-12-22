@@ -45,7 +45,7 @@ test.describe('the directory, open', () => {
     await expect(dir.locator('[data-place="tonight"]')).toBeVisible()
     await expect(dir.locator('[data-place="inbox"]')).toBeVisible()
     await expect(dir).toContainText('nothing waiting')
-    await expect(nameOf(page, 1)).toHaveText('r1i/')
+    await expect(nameOf(page, 1)).toHaveText('harbour/')
     await expect(row(page, 4)).toContainText('active')
     await expect(row(page, 4)).toContainText('2/4') // the loose one has its own card
     await expect(row(page, 14)).toContainText('2d late')
@@ -86,12 +86,12 @@ test.describe('the directory, open', () => {
     await openDir(page)
     await page.getByTestId('ghost-1').click()
     await expect(field(page)).toBeFocused()
-    await page.keyboard.type('NAV RESTRUCTURE !+3d ^urgent > call marty')
+    await page.keyboard.type('NAV RESTRUCTURE !+3d ^urgent > call petra')
     await page.keyboard.press('Enter')
     await expect(row(page, 32)).toContainText('NAV RESTRUCTURE')
     await expect(row(page, 32)).toContainText(`!${in3()}`)
     await expect(row(page, 32)).toContainText('^')
-    expect(await nodeOf(page, 32)).toMatchObject({ parent: 1, urgent: true, next: 'call marty' })
+    expect(await nodeOf(page, 32)).toMatchObject({ parent: 1, urgent: true, next: 'call petra' })
 
     await page.getByTestId('ghost-1').click()
     await page.keyboard.type('x !5/12')
@@ -264,7 +264,7 @@ test.describe('the directory, tucked', () => {
     await expect(row(page, 4)).toBeVisible()
 
     await nameOf(page, 1).click()
-    await expect(page.getByTestId('prompt-path')).toHaveText('~/r1i $')
+    await expect(page.getByTestId('prompt-path')).toHaveText('~/harbour $')
     await expect(home(page)).toHaveAttribute('data-face', 'board')
 
     await nameOf(page, 14).click()

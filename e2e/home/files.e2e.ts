@@ -29,7 +29,7 @@ test('Ctrl+S writes the file, from a text field too; import reads it back as one
   expect(download.suggestedFilename()).toMatch(/^vault-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
   await expect(say(page)).toHaveText(/^wrote vault-.+\.json · \d+ KB$/)
 
-  await page.evaluate(() => window.__vault!.exec('rm -r estate-os'))
+  await page.evaluate(() => window.__vault!.exec('rm -r ledger'))
   await expect(row(page, 2)).toHaveCount(0)
   await page.getByTestId('cog').click()
   await expect(page.getByTestId('sheet-export-file')).toContainText(/vault\.json · \d+ KB/)
@@ -41,7 +41,7 @@ test('Ctrl+S writes the file, from a text field too; import reads it back as one
   await expect(say(page)).toHaveText(/^read .+\.json · 31 rows · undo puts yours back$/)
   await expect(row(page, 2)).toBeVisible()
   await expect(sheet(page)).toHaveCount(0)
-  // Yours (31 rows less estate-os and its 5) went to snapshots first.
+  // Yours (31 rows less ledger and its 5) went to snapshots first.
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vault:backups')!)[0].doc.nodes.length)).toBe(25)
   await page.keyboard.press('Control+z')
   await expect(row(page, 2)).toHaveCount(0)

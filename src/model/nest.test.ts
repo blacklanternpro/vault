@@ -6,12 +6,12 @@ import type { Doc } from './types'
 function world(): Doc {
   return sanitizeDoc({
     nodes: [
-      { id: 1, title: 'r1i', status: 'none', parent: null },
+      { id: 1, title: 'harbour', status: 'none', parent: null },
       { id: 2, title: 'A', status: 'pending', parent: 1 },
       { id: 3, title: 'B', status: 'active', parent: 1 },
       { id: 4, title: 'b1', status: 'done', parent: 3 },
       { id: 5, title: 'b2', status: 'rnd', parent: 3, loose: true },
-      { id: 6, title: 'estate-os', status: 'none', parent: null },
+      { id: 6, title: 'ledger', status: 'none', parent: null },
       { id: 7, title: 'C', status: 'pending', parent: 6, start: '2026-12-11' },
       { id: 8, title: 'D', status: 'pending', parent: 6 },
     ],

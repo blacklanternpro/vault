@@ -31,7 +31,7 @@ const INDEX: Record<BoardLane, string> = { pending: '01', rnd: '02', active: '03
 const GLASS_BUDGET = 90
 
 /**
- * Where a loose card came from, lower-case as the mock draws it: `r1i/network map`;
+ * Where a loose card came from, lower-case as the mock draws it: `harbour/network map`;
  * focused on its folder (no folder names on the board), just `network map`.
  */
 function looseFrom(doc: Doc, n: Node, cwd: number | null): string {

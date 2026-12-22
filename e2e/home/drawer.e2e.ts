@@ -40,7 +40,7 @@ test('a click on a card opens the sheet, Esc closes it and gives focus back; Ent
   await expect(page.getByRole('dialog', { name: 'NETWORK MAP' })).toBeVisible()
   await expect.poll(async () => (await drawer(page).boundingBox())?.width).toBe(420)
   await expect.poll(() => focusInDrawer(page)).toBe(true)
-  await expect(drawer(page)).toContainText('r1i/')
+  await expect(drawer(page)).toContainText('harbour/')
   await expect(drawer(page)).toContainText('active')
 
   await page.keyboard.press('Escape')
@@ -68,9 +68,9 @@ test('next, due and start save through the registry; a bad date word is shown an
   await page.goto('/')
   await card(page, 14).click()
   const next = page.getByTestId('drawer-next')
-  await next.fill('call marty')
+  await next.fill('call petra')
   await next.blur()
-  await expect(card(page, 14)).toContainText('call marty')
+  await expect(card(page, 14)).toContainText('call petra')
 
   const due = page.getByTestId('drawer-due')
   await due.fill('+3d')
@@ -116,15 +116,16 @@ test('ticking and adding a subtask in the card shows at once in the directory', 
   await expect(drawer(page).getByText('kerning', { exact: true })).toBeVisible()
 })
 
-test('open in cowork copies the thin brief and the grill-me text and leaves the link to the root; it never sends', async ({ page }) => {
+test('open in cowork copies the full brief and the grill-me text and leaves the link to the root; it never sends', async ({ page }) => {
   await page.goto('/')
   await card(page, 4).click()
-  await expect(page.getByTestId('drawer-brief')).toContainText('Task: r1i/NETWORK MAP')
+  await expect(page.getByTestId('drawer-brief')).toContainText('Task: harbour/NETWORK MAP')
   await page.getByRole('button', { name: 'open in cowork' }).click()
   await expect(page.getByTestId('say')).toHaveText('copied. opening cowork. you press send.')
   const text = await clip(page)
-  expect(text.startsWith('Task: r1i/')).toBe(true)
-  expect(text.endsWith(GRILL.split('\n').at(-1)!)).toBe(true)
+  expect(text.startsWith('# NETWORK MAP\n')).toBe(true)
+  expect(text).toContain('- [ ] motion pass')
+  expect(text.endsWith(`\n\n${GRILL}`)).toBe(true)
   await expect(page.getByTestId('home')).toHaveAttribute('data-last-link', /^claude:\/\/cowork\/new\?q=/)
 
   await page.getByRole('button', { name: 'copy as brief' }).click()
@@ -355,11 +356,11 @@ test('the card as set on 12 Dec: a path, plain underlined words (no chips), sect
   await page.goto('/')
   await card(page, 4).click()
   const d = drawer(page)
-  await expect(d.locator('.dw-crumb')).toHaveText('r1i / active')
+  await expect(d.locator('.dw-crumb')).toHaveText('harbour / active')
   // What it is, in words: the lane, tonight (on), urgent (off), the folder. Underlined when it holds; nothing has a fill.
   const lane = d.locator('.dw-lane')
   await expect(lane).toHaveText('Active')
-  await expect(d.locator('.dw-proj')).toHaveText('r1i')
+  await expect(d.locator('.dw-proj')).toHaveText('harbour')
   const look = (sel: string) => d.locator(sel).evaluate((el) => ({ line: getComputedStyle(el).textDecorationLine, fill: getComputedStyle(el).backgroundColor }))
   expect(await look('.dw-lane')).toEqual({ line: 'underline', fill: 'rgba(0, 0, 0, 0)' })
   expect(await look('.dw-proj')).toEqual({ line: 'underline', fill: 'rgba(0, 0, 0, 0)' })
@@ -400,11 +401,11 @@ test('a note typed at the foot of the card lands on its trail and goes nowhere; 
   await expect(note).toHaveAttribute('placeholder', 'add a note…')
   await expect(add).toHaveText('add')
   await expect(add).toBeDisabled()
-  await note.fill('marty wants the legend moved left')
+  await note.fill('petra wants the legend moved left')
   await note.press('Enter')
   await expect(page.getByTestId('say')).toHaveText('NETWORK MAP noted')
   await expect(note).toHaveValue('')
-  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('marty wants the legend moved left')
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('petra wants the legend moved left')
   // The button does what Enter does.
   await note.fill('second thought')
   await add.click()
@@ -415,7 +416,7 @@ test('a note typed at the foot of the card lands on its trail and goes nowhere; 
   expect(await focusInDrawer(page)).toBe(true)
   await page.keyboard.press('Control+z')
   await expect(drawer(page).locator('.dw-trail')).not.toContainText('second thought')
-  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('marty wants the legend moved left')
+  await expect(drawer(page).locator('.dw-trail li').first()).toContainText('petra wants the legend moved left')
   await page.keyboard.press('Escape')
   await expect(drawer(page)).toHaveCount(0)
 

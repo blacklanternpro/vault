@@ -95,8 +95,41 @@ function parseEnvelope(raw: unknown): PullResult {
   return { doc: sanitizeDoc(raw), savedAt: 0, rev: 0 }
 }
 
-/** What `GET /health` told us. `old`: a vault-agent on an older board format than this page. */
-export type BridgeHealth = { up: boolean; authorized: boolean; old?: true }
+/**
+ * What `GET /health` told us. `old`: a vault-agent on an older board format
+ * than this page. `refused`: a vault-agent that does not let this page's
+ * address in.
+ */
+export type BridgeHealth = { up: boolean; authorized: boolean; old?: true; refused?: true }
+
+/** VOICE `bridge-refused`: the helper is up, but was not started for the address this page is open at. */
+export function addressRefused(origin = globalThis.location?.origin ?? ''): string {
+  return `bridge refused this address. start it with --origin ${origin}`
+}
+
+/** True for the one thing a refused page on this PC may read: `{ ok: false, refused: 'origin' }`. */
+async function saysRefused(r: Response): Promise<boolean> {
+  if (r.status !== 403) return false
+  try {
+    return ((await r.json()) as { refused?: unknown } | null)?.refused === 'origin'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * After a failed ask that carried the token: was it the address? A header
+ * makes the browser ask permission first, the helper refuses that, and the
+ * page sees only a failure. A bare ask needs no permission, so its answer can
+ * be read.
+ */
+async function refusedBare(url: BridgeTarget): Promise<boolean> {
+  try {
+    return await withTimeout(async (signal) => saysRefused(await fetch(`${base(url)}/health`, { signal })), 1500)
+  } catch {
+    return false
+  }
+}
 
 /**
  * Is the bridge there, does it take our token, and does it keep every field
@@ -105,11 +138,13 @@ export type BridgeHealth = { up: boolean; authorized: boolean; old?: true }
  * about it counts as authorized. `old`: a vault-agent whose board format
  * (`schema`) is behind this page's, or that names none (the helper from before
  * the format had a number): it would strip the newer fields from every copy it
- * writes, so nothing is sent to it or taken from it. Never throws.
+ * writes, so nothing is sent to it or taken from it. `refused`: it answers, but
+ * not to this address. Never throws.
  */
 export async function bridgeHealth(url: BridgeTarget): Promise<BridgeHealth> {
   try {
     const r = await withTimeout((signal) => fetch(`${base(url)}/health`, { headers: auth(url), signal }), 1500)
+    if (await saysRefused(r)) return { up: true, authorized: false, refused: true }
     if (r.status === 401 || r.status === 403) return { up: true, authorized: false }
     if (!r.ok) return { up: true, authorized: true }
     let body: unknown = null
@@ -122,6 +157,7 @@ export async function bridgeHealth(url: BridgeTarget): Promise<BridgeHealth> {
     const old = said.app === 'vault-agent' && !(typeof said.schema === 'number' && said.schema >= DOC_SCHEMA)
     return { up: true, authorized: said.authorized !== false, ...(old ? { old: true as const } : {}) }
   } catch {
+    if (typeof url !== 'string' && url.token && (await refusedBare(url))) return { up: true, authorized: false, refused: true }
     return { up: false, authorized: false }
   }
 }

@@ -136,11 +136,21 @@ export function slugOf(title: string): string {
 /** How many lines of the trail a brief carries. */
 const TRAIL_LINES = 8
 
+/** What a brief leaves out, or says instead. */
+export type BriefOptions = {
+  /** False: no "Recent trail". */
+  trail?: boolean
+  /** False: no "Report back", for a reader who is not the one doing the work. */
+  report?: boolean
+  /** Said under "Goal" instead of the task's description. */
+  body?: string
+}
+
 /**
  * A task as markdown, for an agent to work from. The headings are fixed so a
  * report can be matched back; `parseReport` reads the shape "Report back" asks for.
  */
-export function briefOf(doc: Doc, id: number, now = Date.now()): string {
+export function briefOf(doc: Doc, id: number, now = Date.now(), opts: BriefOptions = {}): string {
   const node = byId(doc, id)
   if (!node) return ''
   const project = projectOf(doc, id)
@@ -148,10 +158,10 @@ export function briefOf(doc: Doc, id: number, now = Date.now()): string {
   const out: string[] = []
   out.push(`# ${node.title.trim() || '_'}`)
   out.push(
-    `Task #${node.id} · Project: ${project && project.id !== id ? project.title.trim() || '_' : '—'} · Status: ${LANE_LABEL[laneOf(node.status)]} · Due: ${node.due ?? '—'} · Urgent: ${node.urgent ? 'yes' : 'no'}`,
+    `Task #${node.id} · Project: ${project && project.id !== id ? project.title.trim() || '_' : '—'} · Status: ${LANE_LABEL[laneOf(node.status)]} · ${node.start ? `Starts: ${node.start} · ` : ''}Due: ${node.due ?? '—'} · Urgent: ${node.urgent ? 'yes' : 'no'}`,
   )
   out.push('## Goal')
-  out.push(node.body?.trim() ? node.body.trim() : '(no description)')
+  out.push((opts.body ?? node.body)?.trim() || '(no description)')
   out.push('## Next action')
   out.push(node.next?.trim() || '—')
   out.push('## Subtasks')
@@ -165,15 +175,19 @@ export function briefOf(doc: Doc, id: number, now = Date.now()): string {
   else out.push('—')
   out.push('## Where I left off')
   out.push(node.leftOff?.trim() || '—')
-  out.push('## Recent trail')
-  const trail = trailOf(doc, id).slice(0, TRAIL_LINES)
-  if (trail.length) for (const e of trail) out.push(`- ${stampOf(e.at, now)} ${e.text}`)
-  else out.push('—')
+  if (opts.trail !== false) {
+    out.push('## Recent trail')
+    const trail = trailOf(doc, id).slice(0, TRAIL_LINES)
+    if (trail.length) for (const e of trail) out.push(`- ${stampOf(e.at, now)} ${e.text}`)
+    else out.push('—')
+  }
   out.push('## Done when')
   out.push('Every subtask above is ticked and the status is DONE.')
-  out.push('## Report back')
-  out.push(
-    'When you finish, reply with a "## Report" section listing each subtask you completed as "- [x] <exact subtask title>", anything new as "- [ ] <new subtask>", and a one-line "Left off:" note. Paste that report into VAULT (drawer → Paste report).',
-  )
+  if (opts.report !== false) {
+    out.push('## Report back')
+    out.push(
+      'When you finish, reply with a "## Report" section listing each subtask you completed as "- [x] <exact subtask title>", anything new as "- [ ] <new subtask>", and a one-line "Left off:" note. Paste that report into VAULT (drawer → Paste report).',
+    )
+  }
   return out.join('\n') + '\n'
 }

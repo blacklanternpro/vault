@@ -38,7 +38,7 @@ function rng(seed: number) {
   }
 }
 
-const FOLDERS = ['client-acme', 'client-northwind', 'bad-form-site', 'r1i-pitch', 'estate-os', 'vault-worldwide', 'research', 'brand', 'ops', 'nightshift', 'archive', 'side-quests']
+const FOLDERS = ['client-acme', 'client-northwind', 'bad-form-site', 'harbour-pitch', 'ledger', 'vault-worldwide', 'research', 'brand', 'ops', 'nightshift', 'archive', 'side-quests']
 const VERBS = ['BUILD', 'FIX', 'DESIGN', 'WRITE', 'REVIEW', 'SHIP', 'AUDIT', 'MIGRATE', 'SKETCH', 'PITCH', 'REFACTOR', 'TEST']
 const THINGS = ['HOMEPAGE', 'NAV', 'PRICING PAGE', 'ONBOARDING', 'INVOICE FLOW', 'SEARCH', 'DASHBOARD', 'BRAND KIT', 'API LAYER', 'SYNC', 'EXPORT', 'DIRECTORY', 'DRAWER', 'PALETTE', 'TRAIL', 'REPORT']
 const STEPS = ['check analytics', 'write the brief', 'wireframe it', 'first pass', 'second pass', 'get feedback', 'fix review notes', 'write tests', 'update docs', 'ship to preview', 'tell the client', 'tidy up']

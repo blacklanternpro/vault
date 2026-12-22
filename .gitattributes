@@ -1,0 +1,8 @@
+# LF everywhere, on every machine; Windows command files need CRLF to run.
+* text=auto eol=lf
+*.cmd eol=crlf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
