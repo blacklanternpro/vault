@@ -53,6 +53,8 @@ export type Choice = { mine: { rows: number; at: number; sample: boolean }; thei
 export type Online = {
   on: boolean
   status: OnlineStatus
+  /** The trouble that waits for Jake, from when it is found until it is cured: one at a time. */
+  stands: Standing | null
   /** When this browser and the online board last had the same new thing; null for never. */
   savedAt: number | null
   /** With `lost` and `damaged`: the newest copy kept. */
@@ -112,20 +114,30 @@ const alone = aloneInTabs('vault:online')
 const inView = () => document.visibilityState !== 'hidden'
 const isBlank = (doc: Doc) => doc.nodes.length === 0 && doc.notes.length === 0
 
-/** What the notice says. VOICE `online-trouble`. */
-const TROUBLE: Partial<Record<OnlineStatus, string>> = {
-  auth: 'online: this sign-in has ended. sign in again to sync',
-  lost: 'the online board is missing. yours is safe here',
-  damaged: 'the online board is damaged. yours is safe here',
-  big: 'too big to go online: over 4 MB. working locally',
-  'old-page': 'this page is older than the online board. reload it',
+/**
+ * What does not pass by itself: Jake has to do something, so it stands on the
+ * prompt line until it is cured, whatever happens meanwhile (`stands`). `act` is
+ * the word to press. VOICE `online-stands`.
+ */
+export const STANDING = {
+  lost: { text: 'the online board is missing. yours is safe here', act: 'look' },
+  damaged: { text: 'the online board is damaged. yours is safe here', act: 'look' },
+  auth: { text: 'online: this sign-in has ended. sign in again to sync', act: 'sign in' },
+  'old-page': { text: 'this page is older than the online board. reload it', act: 'reload' },
+  big: { text: 'too big to go online: over 4 MB. working locally', act: 'look' },
+} as const satisfies Partial<Record<OnlineStatus, { text: string; act: string }>>
+export type Standing = keyof typeof STANDING
+const isStanding = (s: OnlineStatus): s is Standing => s in STANDING
+/** Only these say it is over. With no answer (offline, starting up) it is still so, as far as anyone knows. */
+const CURED: readonly OnlineStatus[] = ['on', 'off', 'choose', 'not-set-up']
+
+/** What passes by itself is said once. VOICE `online-trouble`. */
+const PASSING: Partial<Record<OnlineStatus, string>> = {
   'new-page': 'this page is newer than the online board. working locally, trying again',
   offline: 'offline · working locally',
   away: "the online board isn't answering. working locally",
   'not-set-up': 'no online board is set up for this site. working locally',
 }
-/** Those Jake can do something about in the sheet. */
-const ANSWERABLE: readonly OnlineStatus[] = ['auth', 'lost', 'damaged']
 
 function lastContact(): number {
   try {
@@ -135,13 +147,13 @@ function lastContact(): number {
   }
 }
 
-type State = Pick<Online, 'status' | 'savedAt' | 'newest' | 'choice'>
+type State = Pick<Online, 'status' | 'stands' | 'savedAt' | 'newest' | 'choice'>
 type Engine = ReturnType<typeof createBridgeSync>
 
 export function useOnline(options: Options): Online {
   const { doc } = options
   const [settings, setSettingsState] = useState<OnlineSettings>(readOnlineSettings)
-  const [state, setState] = useState<State>({ status: settings.on ? 'connecting' : 'off', savedAt: null, newest: null, choice: null })
+  const [state, setState] = useState<State>({ status: settings.on ? 'connecting' : 'off', stands: null, savedAt: null, newest: null, choice: null })
   /** The latest options, for work that outlives a render. */
   const opt = useRef(options)
   opt.current = options
@@ -167,8 +179,9 @@ export function useOnline(options: Options): Online {
   const show = useCallback((next: Partial<State> & { status: OnlineStatus }) => {
     status.current = next.status
     setState((s) => {
-      const to = { newest: null, choice: null, ...next, savedAt: next.savedAt ?? s.savedAt }
-      return s.status === to.status && s.savedAt === to.savedAt && s.newest?.id === to.newest?.id && s.choice === to.choice ? s : to
+      const stands = isStanding(next.status) ? next.status : CURED.includes(next.status) ? null : s.stands
+      const to = { newest: null, choice: null, ...next, stands, savedAt: next.savedAt ?? s.savedAt }
+      return s.status === to.status && s.stands === to.stands && s.savedAt === to.savedAt && s.newest?.id === to.newest?.id && s.choice === to.choice ? s : to
     })
   }, [])
 
@@ -273,15 +286,10 @@ export function useOnline(options: Options): Online {
       if (told === now) return
       const was = told
       told = now
-      const text = TROUBLE[now]
-      if (!text) {
-        // Back again after words that said otherwise; the first time there is nothing to say.
-        if (now === 'on' && was && was !== 'choose') opt.current.notify('online again')
-        return
-      }
-      const act = ANSWERABLE.includes(now) ? { label: now === 'auth' ? 'sign in' : 'look', run: () => opt.current.look('online') } : undefined
-      noticeOn.current = act ? mine() : null
-      opt.current.notify(text, act, act !== undefined)
+      const text = PASSING[now]
+      if (text) opt.current.notify(text)
+      // Back again after words that said otherwise; the first time there is nothing to say.
+      else if (now === 'on' && was && was !== 'choose') opt.current.notify('online again')
     }
 
     const settle = (now: OnlineStatus, more: Partial<State> = {}) => {

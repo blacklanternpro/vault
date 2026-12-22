@@ -20,9 +20,15 @@
   color: #7d828c;
 }
 
+/* What is typed keeps its room, whatever is said beside it. */
+.home .pr input {
+  min-width: 9ch;
+}
+
 .pr-hint,
 .pr-say {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 55%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -51,6 +57,14 @@
   align-items: center;
   min-width: 0;
   max-width: 45%;
+}
+
+.pr-stands {
+  max-width: 55%;
+}
+
+.pr-held .pr-act {
+  flex: none;
 }
 
 .pr-held-text {

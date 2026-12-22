@@ -19,7 +19,8 @@ export type Edit =
   | { kind: 'new'; parent: number | null; before: number | null; lane?: Lane }
   | { kind: 'field'; id: number; field: 'due' | 'start' | 'next' | 'leftOff' | 'link' | 'body' | 'prompt' | 'note' }
 
-export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
+/** `keep`: about Jake's own board being at risk, so nothing that stands on the prompt line comes back over it. */
+export type Say = { text: string; code: 0 | 1 | 127; keep?: true; act?: { label: string; run: () => void } }
 
 /** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card; `report` names the one waiting in inbox/ that it shows (`id` null: it has no task), absent for a pasted one; `note` is the note read in full. */
 export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'online' } | { kind: 'claude' } | { kind: 'since' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string } | { kind: 'note'; note: string }

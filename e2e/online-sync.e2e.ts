@@ -58,6 +58,7 @@ async function join(page: Page, answer: 'put this board online' | 'take the onli
   await signIn(page)
   await page.getByRole('button', { name: answer }).click()
   await expect(say(page)).toContainText(answer.startsWith('put') ? 'this board is online' : 'took the online board')
+  await page.evaluate(() => window.__vault!.send({ type: 'sheet', sheet: null }))
 }
 
 test('a site with no online board says so in one line, and is never asked until the sheet opens', async ({ page, context }) => {
@@ -130,7 +131,8 @@ test('first connection: put this board online, then a second browser takes it, a
   await signIn(c)
   await c.getByRole('button', { name: 'put this board online' }).click()
   await expect.poll(onlineTitles).toEqual(['paddock', 'FENCES'])
-  expect((await snaps(c)).some((s) => s.includes('NETWORK MAP'))).toBe(true)
+  // Kept once the online board has taken this one: a moment after it is there to see.
+  await expect.poll(async () => (await snaps(c)).some((s) => s.includes('NETWORK MAP'))).toBe(true)
 })
 
 test('an online board that changes while the question stands is asked about again, never written over', async ({ context, page: _ }) => {
@@ -248,8 +250,10 @@ test('review focus 3: a code works once; a refresh sent again within a minute ge
   await client.close().catch(() => {})
 })
 
-for (const [how, word] of [['missing', 'missing'], ['empty', 'damaged'], ['damaged', 'damaged']] as const) {
-  test(`review focus 5: an online board that is ${how} is said to be, work goes on here, and this board puts it right`, async ({ context, page: _ }) => {
+const stands = (page: Page) => page.getByTestId('stands')
+
+for (const [how, word, first] of [['missing', 'missing', 'news'], ['missing', 'missing', 'work'], ['empty', 'damaged', 'news'], ['damaged', 'damaged', 'work']] as const) {
+  test(`review focus 5: an online board that is ${how} is said to be, work goes on here, and this board puts it right (${first} first)`, async ({ context, page: _ }) => {
     const page = await visit(context, sample())
     await join(page, 'put this board online')
     // A second save an hour on, so there is a kept copy behind the board.
@@ -258,17 +262,91 @@ for (const [how, word] of [['missing', 'missing'], ['empty', 'damaged'], ['damag
     await expect.poll(onlineTitles, { timeout: 10_000 }).toContain('SECOND SAVE')
     if (how === 'missing') await online.lose()
     else online.store.force('vault/board.json', how === 'empty' ? '' : '{"rev":2,"doc":{"nodes":[')
-    await look(page)
-    await exec(page, 'touch harbour/STILL WORKING')
-    await expect(page.getByTestId('offer')).toContainText(`the online board is ${word}. yours is safe here`, { timeout: 10_000 }).catch(async () => expect(say(page)).toContainText(`the online board is ${word}. yours is safe here`))
-    expect(titles(await boardOf(page))).toContain('STILL WORKING')
-    await open(page, 'online')
+    const said = `the online board is ${word}. yours is safe here`
+    const work = async () => {
+      await exec(page, 'touch harbour/STILL WORKING')
+      await expect(say(page)).toContainText('touch harbour/STILL WORKING')
+    }
+    if (first === 'work') await work()
+    await (await until(page, () => stands(page).count())).toBe(1)
+    // The receipt has its moment, and the news is there again after it.
+    if (first === 'news') {
+      await work()
+      await expect(stands(page)).toHaveCount(0)
+    }
+    await expect(stands(page)).toContainText(said, { timeout: 15_000 })
+    await expect.poll(async () => titles(await boardOf(page))).toContain('STILL WORKING')
+    await stands(page).getByRole('button', { name: 'look' }).click()
     await expect(page.getByTestId('online-state')).toHaveText(`${word} · yours is safe here`)
     await page.getByRole('button', { name: 'put this board back online' }).click()
     await expect(say(page)).toContainText('this board is back online · 33 rows')
+    await page.evaluate(() => window.__vault!.send({ type: 'sheet', sheet: null }))
+    await expect(stands(page)).toHaveCount(0)
     expect(await onlineTitles()).toEqual(expect.arrayContaining(['NETWORK MAP', 'SECOND SAVE', 'STILL WORKING']))
   })
 }
+
+for (const width of [1440, 390]) {
+  test(`what stands comes back after every receipt, is read out once, never stacks and leaves the find field its room (${width})`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const ctx = await browser.newContext({ viewport: { width, height: 844 } })
+    const page = await visit(ctx, sample())
+    await join(page, 'put this board online')
+    await page.evaluate(() => {
+      const said = document.querySelector('[data-testid="stands-said"]')!
+      const w = window as unknown as { told: string[] }
+      w.told = []
+      new MutationObserver(() => w.told.push(said.textContent ?? '')).observe(said, { childList: true, characterData: true, subtree: true })
+    })
+    // Signed out from elsewhere.
+    online.store.force('vault/auth.json', JSON.stringify({ ...(JSON.parse(online.store.files.get('vault/auth.json')!.text) as object), signIns: [] }))
+    await (await until(page, () => stands(page).count())).toBe(1)
+    const field = page.getByTestId('prompt-input')
+    for (const name of ['ONE', 'TWO']) {
+      await exec(page, `touch harbour/${name}`)
+      await expect(say(page)).toContainText(`touch harbour/${name}`)
+      await expect(stands(page)).toHaveCount(0)
+      expect((await field.boundingBox())!.width).toBeGreaterThan(60)
+      await expect(stands(page)).toContainText('online: this sign-in has ended', { timeout: 12_000 })
+      await expect(stands(page).getByRole('button', { name: 'sign in' })).toBeInViewport({ ratio: 1 })
+      await expect(say(page)).toHaveText('')
+      expect((await field.boundingBox())!.width).toBeGreaterThan(60)
+    }
+    // Typing has the line to itself.
+    await field.fill('network')
+    await expect(stands(page)).toHaveCount(0)
+    await field.fill('')
+    await expect(stands(page)).toHaveCount(1)
+    // A save this browser refuses is worse, and stays over it.
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'vault:doc') throw new DOMException('full', 'QuotaExceededError')
+        return set.call(this, key, value)
+      }
+    })
+    await exec(page, 'touch harbour/THREE')
+    await expect(say(page)).toContainText('not saved: this browser refused the write')
+    await page.waitForTimeout(9000)
+    await expect(say(page)).toContainText('not saved: this browser refused the write')
+    await expect(stands(page)).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(['online: this sign-in has ended. sign in again to sync'])
+    await ctx.close()
+  })
+}
+
+test('a lost board is still lost while the connection is away', async ({ context, page: _ }) => {
+  const page = await visit(context, sample())
+  await join(page, 'put this board online')
+  online.ahead(3_700_000)
+  await exec(page, 'touch harbour/SECOND SAVE')
+  await expect.poll(onlineTitles, { timeout: 10_000 }).toContain('SECOND SAVE')
+  await online.lose()
+  await (await until(page, () => stands(page).count())).toBe(1)
+  await context.setOffline(true)
+  await (await until(page, () => say(page).textContent())).toContain('offline · working locally')
+  await expect(stands(page)).toContainText('the online board is missing', { timeout: 12_000 })
+})
 
 test('a sign-in ended from another device: said once, work goes on, and signing in again sends what waited', async ({ browser }) => {
   const a = await visit(await browser.newContext(), sample())

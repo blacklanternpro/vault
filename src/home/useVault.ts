@@ -11,7 +11,7 @@ import { downloadText } from '../session/clipboard'
 import { createTurns } from '../session/turns'
 import { useBridge, type AdoptHow } from '../session/useBridge'
 import { useHistory, type Way } from '../session/useHistory'
-import { useOnline, type Online } from '../session/useOnline'
+import { STANDING, useOnline, type Online } from '../session/useOnline'
 import { useSession } from '../session/useSession'
 import { isoToday } from '../session/time'
 import { REPORT_GONE, batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
@@ -57,6 +57,8 @@ export type Vault = {
    * message replaces.
    */
   held: { text: string; act: { label: string; run: () => void } } | null
+  /** Trouble online that waits for him (useOnline.ts `STANDING`): on the prompt line until it is cured. Never with `held`, which is worse. */
+  stands: { text: string; act: { label: string; run: () => void } } | null
   /** The PC helper's bridge as the wire sheet tells it (whether a token is saved, never the token). */
   wire: WireState
   /** The online board, as its sheets tell it. */
@@ -245,7 +247,7 @@ export function useVaultSession(): Vault {
       if (d === lastSaved.current) return true
       const saved = save(d)
       if (!saved) {
-        send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
+        send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1, keep: true } })
         return false
       }
       lastSaved.current = d
@@ -457,7 +459,7 @@ export function useVaultSession(): Vault {
   /** Puts an answered report back in inbox/, and says so when this browser will not keep it. */
   const unanswer = useCallback(
     (report: Report) => {
-      if (!putBack(report)) send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
+      if (!putBack(report)) send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1, keep: true } })
     },
     [putBack, send],
   )
@@ -702,9 +704,16 @@ export function useVaultSession(): Vault {
 
   // VOICE `held-save`.
   const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
+  // One standing thing at a time, the worst: a save that is held comes first.
+  const trouble = holdSave ? null : online.stands
+  const stands = useMemo(() => {
+    if (!trouble) return null
+    const { text, act } = STANDING[trouble]
+    return { text, act: { label: act, run: () => (act === 'reload' ? window.location.reload() : send({ type: 'sheet', sheet: { kind: 'online' } })) } }
+  }, [trouble, send])
 
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire, online, since, inbox }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire, online, since, inbox],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, stands, wire, online, since, inbox }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, stands, wire, online, since, inbox],
   )
 }

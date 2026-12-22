@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { plant, sample } from '../helpers/home'
+import { letGo, plant, sample } from '../helpers/home'
 
 /*
  * The join: the first five minutes on the sample board, mouse then keys,
@@ -78,6 +78,7 @@ test('the first five minutes: mouse, keys, undo and reload', async ({ page }) =>
   // 3. Drag the task onto the tucked board's r&d pile; then open the board: it sits in r&d under acme/.
   await row(page, landing).locator('[data-part="name"]').dragTo(page.getByTestId('pile-rnd'))
   await expect(row(page, landing).locator('.dr-meta').first()).toHaveText('r&d')
+  await letGo(page)
   await clickGround(page, 'board')
   await expect(home).toHaveAttribute('data-face', 'board')
   await expect(page.getByTestId(`group-rnd-${acme}`).locator('.bk-proj')).toHaveText('acme')

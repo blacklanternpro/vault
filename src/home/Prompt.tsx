@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Reading } from '../model/prompt'
 import { completePath, pathOf } from '../model/shell'
 import { matches } from './keys'
-import { useVault } from './useVault'
+import { useVault, type Vault } from './useVault'
 import type { Say } from './state'
 import './prompt.css'
 
@@ -14,11 +14,18 @@ import './prompt.css'
  * Left of that, marks no message replaces: a held save, the bridge's offer
  * (`restore mine`, `redo`), which stays until answered or the board changes,
  * and how many rows are marked, while any are.
+ *
+ * Trouble online that waits for Jake stands where the last message does. A
+ * receipt shows over it for its moment, then it is back, with its button. One
+ * thing stands at a time, the worst: a held save, then this, then the offer.
  */
 
 /** The lines run this session, oldest first (never saved). */
 const recall: string[] = []
 const RECALL = 50
+
+/** How long a receipt covers what stands (VOICE §1). */
+const MOMENT_MS = 8000
 
 type Tone = 'quiet' | 'go' | 'wr'
 
@@ -42,10 +49,32 @@ function hintOf(r: Reading): { text: string; tone: Tone } | null {
 }
 
 export function Prompt() {
-  const { doc, ui, exec, send, run, ctx, canUndo, canRedo, reading, read, held } = useVault()
+  const { doc, ui, exec, send, run, ctx, canUndo, canRedo, reading, read, held, stands: trouble } = useVault()
   const field = useRef<HTMLInputElement>(null)
   const back = useRef<number | null>(null)
   const [choices, setChoices] = useState<string[] | null>(null)
+
+  /** The message whose moment is over: what stands shows in its place. */
+  const [past, setPast] = useState<Say | null>(null)
+  // Not beside the sheet that says it, with more to press.
+  const stands = ui.sheet?.kind === 'online' ? null : trouble
+  const news = stands?.text
+  // News goes first, over whatever was said before it.
+  useLayoutEffect(() => {
+    if (news) setPast(ctx().ui.say)
+  }, [news, ctx])
+  const { say } = ui
+  useEffect(() => {
+    if (!news || !say || say.keep) return
+    const over = () => {
+      // Not from under the pointer or the keys on their way to its button.
+      if (document.querySelector('.pr [data-testid="undo"]:is(:hover, :focus)')) t = window.setTimeout(over, 1000)
+      else setPast(say)
+    }
+    let t = window.setTimeout(over, MOMENT_MS)
+    return () => window.clearTimeout(t)
+  }, [say, news])
+  const covered = say !== null && (say.keep === true || say !== past)
 
   const told =
     reading.kind === 'command' && reading.ok ? historyHint(ui.line, { undo: canUndo, redo: canRedo }) : null
@@ -171,7 +200,7 @@ export function Prompt() {
           </button>
         </span>
       )}
-      {ui.offer && (
+      {ui.offer && !held && !trouble && (
         <span className="pr-held pr-offer" data-testid="offer" role="status" title={ui.offer.text}>
           <span className="pr-held-text">{ui.offer.text}</span>
           {ui.offer.act && (
@@ -194,8 +223,12 @@ export function Prompt() {
       ) : ui.confirm ? (
         <Confirm count={ui.confirm.count} rows={ui.confirm.rows} answer={(text) => run('rm-r-folder', { id: ui.confirm!.id, text })} />
       ) : (
-        <Said say={ui.say} />
+        <Said say={stands && !covered ? null : say} stands={covered ? null : stands} />
       )}
+      {/* Read out once, when it comes: what is drawn comes and goes with the receipts. */}
+      <span className="bk-sr" role="status" data-testid="stands-said">
+        {trouble?.text}
+      </span>
     </footer>
   )
 }
@@ -218,7 +251,7 @@ function Confirm({ count, rows, answer }: { count: number; rows?: boolean; answe
 }
 
 /** The last thing said. When the text already ends in its action word (`gone. undo`), that word is the button. */
-function Said({ say }: { say: Say | null }) {
+function Said({ say, stands }: { say: Say | null; stands: Vault['stands'] }) {
   const text = say?.text ?? ''
   const act = say?.act
   const tone = say && say.code !== 0 ? 'wr' : 'quiet'
@@ -235,6 +268,16 @@ function Said({ say }: { say: Say | null }) {
         {inline && button}
       </span>
       {!inline && button}
+      {stands && (
+        <span className="pr-held pr-stands" data-testid="stands" data-tone="wr" title={stands.text}>
+          <span className="pr-held-text" aria-hidden="true">
+            {stands.text}
+          </span>
+          <button type="button" className="pr-act" onClick={stands.act.run}>
+            {stands.act.label}
+          </button>
+        </span>
+      )}
     </>
   )
 }

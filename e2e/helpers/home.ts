@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import type { Doc, Node } from '../../src/model/types'
 
 /*
@@ -103,6 +103,14 @@ export async function plant(ctx: BrowserContext, doc: Doc): Promise<void> {
 
 /** Waits out the moment between a change and its save (useVault's SAVE_AFTER_MS), so what is read from the disk next is all there. */
 export const settled = (page: Page): Promise<void> => page.waitForTimeout(250)
+
+/**
+ * The browser has let go of a drag. It ends one a moment after the drop, and drops every
+ * press until then before the page hears of it: a hand is never that quick, a test is.
+ */
+export async function letGo(page: Page): Promise<void> {
+  await expect(page.locator('[data-dragging]')).toHaveCount(0)
+}
 
 /** The home's test hook (on while localStorage vault:test is 1; `plant` sets it). */
 type VaultHook = {
