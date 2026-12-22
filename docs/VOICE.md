@@ -60,7 +60,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 ## 3. Full table — every message class
 
-`Was` is today's string in the retiring shell (`src/shell`, `src/model`), where there is one. Phase 2 replaces it with `Now`.
+`Was` is what the old five-lane board said (it went on 22 Dec 2026), where it said anything: a record, not a string in use.
 
 ### 3.1 State (raw seams)
 
@@ -218,17 +218,17 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | wire-status | `bridge on · localhost:7331 · token saved` (the state line, then the token line) | `wire status` | prompt line | — |
 | usage-wire | `wire on — or wire off, wire status` | `wire` with words it does not take | prompt output | — |
 | nothing-to-restore | `nothing to restore.` | `restore mine` or `M` with no `restore mine` standing on the prompt line | prompt line | — |
-| token-saved | `bridge token saved` · `bridge token saved. turn the bridge on in the menu to connect` | the app read `#bridge-token=` from the link | prompt line | — |
+| token-saved | `bridge token saved` · `bridge token saved. press w to turn the bridge on` | the app read `#bridge-token=` from the link | prompt line | — |
 | token-missing | `bridge refused: no token. run vault-agent token (or serve) for the link` | 401 with no stored token | notice | — |
 | token-wrong | `bridge refused: wrong token. run vault-agent token (or serve) for the link` | 401 with a stored token | notice | — |
 | agent-old | `bridge refused: vault-agent is older than this page. restart it from the latest code` | `/health` names an older board format, or none | notice | — |
 | token-server | `missing or wrong bridge token. Run vault-agent token on this PC and open the link it prints …` | the helper's own 401 body (for scripts and curl, not the app) | HTTP response | — |
-| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
-| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
-| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
-| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| merged | `merged 3 changes from vault-agent (rev 41) · restore mine` | both sides changed, and the merge needed no choice | the prompt line, its own mark; stays until answered or the board changes | `An agent changed the board first; took their version` |
+| merged-back | `merged 3 changes from vault-agent (rev 41) · 1 you deleted came back · restore mine` | the merge kept a row you deleted because the agent changed it | the prompt line, its own mark; stays until answered or the board changes | — |
+| conflict | `you and vault-agent both changed NETWORK MAP. kept yours; theirs is in snapshots · restore mine` (`… and 2 more` when several) | the same field changed on both sides; yours wins, theirs is snapshotted | the prompt line, its own mark; stays until answered or the board changes | — |
+| took-theirs | `took vault-agent's copy (rev 41). yours is in snapshots · restore mine` | you changed nothing locally since the last agreed copy (or, on first contact, this tab had nothing saved), so theirs is taken whole after a snapshot | the prompt line, its own mark; stays until answered or the board changes | — |
 | restored-mine | `restored yours (21:12). theirs is in snapshots` | `restore mine` | prompt line | — |
-| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | notice (/classic/); at the home: the prompt line, its own mark; stays until answered or the board changes | — |
+| undid-adoption | `undid vault-agent's change · redo` | an undo that crosses an adopted outside copy (G1, landing) | the prompt line, its own mark; stays until answered or the board changes | — |
 | stale-refused | `write refused: rev 41 is newer. merging` | a 409 from a versioned write | prompt line, transient | — |
 
 The app strings say `token (or serve)` because both `vault-agent token` and `vault-agent serve` print the link that hands the app its token. *(The app's current text names only `serve`; G1/G3 should align it to the strings above.)*
@@ -327,7 +327,6 @@ The app strings say `token (or serve)` because both `vault-agent token` and `vau
 | find field placeholder | `find, or : a command` | `Search, or > a command, or p: s: ! to filter` |
 | prompt | `$` | `$` |
 | help | `?` → sheet titled `man vault` | `Keyboard shortcuts` |
-| old board | `classic` (spine link to `/classic/`) | — |
 | drawer sections | `description` · `next` · `left off` · `due` · `starts` · `subtasks` · `links` · `handoff` · `prompt` · `trail` (lower-case mono, see §4.3) | `NEXT` · `LEFT OFF` · `DESCRIPTION` · `SUBTASKS` · `LINKS` · `HANDOFF` · `TRAIL` |
 | confirm answers | `y` · `n` | — |
 | proposal answers | `y` · `n` | `Apply` · `Dismiss` |
@@ -348,7 +347,6 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
 | spine: settings (the cog, icon only) | `Settings` | same |
-| spine: old board (link to `/classic/`) | `Open the old board` | same |
 | tucked directory's ground | `Open the directory` | same |
 | tucked board's ground | `Open the board` | same |
 | directory pane | `Directory` | same |

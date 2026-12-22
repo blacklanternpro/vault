@@ -65,10 +65,7 @@ components:
 
 The rules are in [`docs/LANGUAGE.md`](docs/LANGUAGE.md); the design they follow is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md) ("Call 1", approved 10 Dec). This file is the values. Exact CSS for the layout is the reference mock, [`round3-live.dc.html`](docs/superpowers/specs/mocks/round3-live.dc.html); the build is `src/home/*.css` (1,600 lines at most). Strings: [`docs/VOICE.md`](docs/VOICE.md). Actions: [`docs/ACTIONS.md`](docs/ACTIONS.md).
 
-Two builds live in this repo during Phase 2:
-
-- **The new home** at `/`: new files beside the old screen. Every value above and in §1–§8 is for it. It is **day only**; night is Phase 4.
-- **The retiring shell** at `/classic/`: `src/shell/*` and `src/index.css`. Its values are listed in §9 so nobody ports them by accident. Don't refactor it; don't add to it.
+The build is **day only**; night is Phase 4.
 
 ## 1. North star
 
@@ -160,7 +157,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 
 ## 4. Layout (desktop, ~1440)
 
-- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet, the settings cog and the link to `/classic/` sit at the foot.
+- **Spine:** 52px, `night`, padding `14px 8px`, buttons 36px (the `_` tile 30px), 6px apart; the keys sheet and the settings cog sit at the foot.
 - **Directory:** tucked 300px, open `100% − 292px`. Columns open: 52px, then the folder column 132 to 240px and the task column 318 to 460px, each as wide as its longest line on screen (counted in characters, `src/home/columns.ts`, plus 30px for the least of the rule after it and the cursor's own room). A search never moves them; on a narrower window the task column gives way before the subtasks lose 220px. Tucked 0 / 96 / 150px. Subtasks fold away tucked.
 - **Board:** open `100% − 300px`, tucked 292px. Card 88px tall, slim card 40px, free slot 88px, done slot 44px. Tucked: ACTIVE as slim cards plus the free slot, R&D and pending as piles (the top card, then edges of the rest at 7px steps), done as a slot.
 - **The swap:** `0.6s cubic-bezier(.22,.8,.2,1)` on width, with subtasks unfolding as the directory widens. The tucked side's ground is a click target; it is off while a drag is on, and anything live on the tucked side sits above it.
@@ -192,7 +189,7 @@ Rules: caps are names; numbers beside names are `tabular-nums`; size plaques by 
 
 ## 7. Components
 
-- **Spine:** `_` tile (top of the vault; the clock's dot while one runs), find, inbox (a dot when a report or a draft waits), tonight, dusted; at the foot the keys sheet, the settings cog (icon only; white while the settings sheet is open) and the old board. Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
+- **Spine:** `_` tile (top of the vault; the clock's dot while one runs), find, inbox (a dot when a report or a draft waits), tonight, dusted; at the foot the keys sheet and the settings cog (icon only; white while the settings sheet is open). Inline SVG line icons, 20px, `icon` at rest, white on `raised` at hover. Every button has a sentence-case `aria-label` ([`docs/VOICE.md`](docs/VOICE.md) §4).
 - **Directory:** see §3–4. `tonight/` and `inbox/` first. A row Claude wrote ends in one `←` in `claude`, a character's gap after its last word; its name, stems and status words are drawn like any other's. `^` and a late word are `late` on every row.
 - **Board:** lanes grouped by project, the folder name once above its group; the ACTIVE head `2 of 3`, red `4 of 3`; the done chute with today's count.
 - **Prompt line:** `~/harbour $` (path), the one input, the say at the right end with its `undo`. Left of the hint, a held offer (`restore mine`, `redo`) and the marked count keep their own quiet marks, which the next message does not replace. While the confirm is up it reads `this takes 14 things with it. sure?`.
@@ -228,27 +225,4 @@ Measured on the built app over the picture's brightest parts (snow, sky): card n
 
 Do: put a word on a ground it clears (§2.1) · set the whole directory in mono · say who wrote it with the `←`, never with a colour on the name · put status ink on the word only · keep soft depth for cards · hold the reduced-motion block for every new transition · measure before you set a value.
 
-Don't: add a sixth colour · use yellow for anything but search marks · set a word in `line` · put a shadow on the spine, directory or prompt line · colour a card by status · add a progress bar · add a toggle between the two sides · let opening the task card move a lane · port a rule from `index.css` without a reason.
-
-## 9. The retiring shell's values (`src/shell`, `src/index.css`) — reference, don't port
-
-Kept at `/classic/` until Jake kills it. Values as shipped:
-
-| Thing | Retiring value | New home |
-| --- | --- | --- |
-| ground | `#f2f3f6` | `#e7e9ed` |
-| surface | `#ffffff` | `#fffffe` |
-| ink | `#151515` | `#16181d` |
-| ink-2, ink-3 | `#666a70`, `#83878e` (3.61 on white, a word at 3.25 on the ground) | `quiet` `#565b66`; there is no ink-3 |
-| accent | `#0b6ef3`, deep `#0a5cdd` | `claude` `#0b5fe0` |
-| urgent | `#d92c20` | `late` `#c4291d` |
-| status inks | rnd `#7a4ddb`, done `#157f4a` | rnd `#6b3fd4`, active `#0b6337` |
-| night | shipped in `src/index.css` | Phase 4 |
-| radii | 8 slab/control, 6 mark, 5 row, 4 tick, 50% | cards 12, slim 10, inner 6 |
-| type | display 32/32, headline 17/22, title 15.5/20, body 13.5/20 | §3 |
-| layout | top bar 69px, five lanes of 196px, drawer 286px over the board | §4 |
-| mono | `ui-monospace, SFMono-Regular, Menlo, Consolas` | JetBrains Mono Variable |
-| icons | inline SVG, 1.3–1.8px stroke | spine only; characters elsewhere |
-| motion | drawer arrival 170 ms; lane slide; leash | §6 |
-| shadow | airborne `0 8px 20px rgb(21 21 21 / .13)`; focus halo | cards only; focus is a `claude` outline |
-| retired with it | five lanes, the leash and jacks, the fold cue, filter chips, the `+ New` button, the notes tape, the Tonight shelf's dim, the top bar, the tree/board segment | |
+Don't: add a sixth colour · use yellow for anything but search marks · set a word in `line` · put a shadow on the spine, directory or prompt line · colour a card by status · add a progress bar · add a toggle between the two sides · let opening the task card move a lane.

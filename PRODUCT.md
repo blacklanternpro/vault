@@ -63,7 +63,7 @@ The category standard played straight — the craft of Linear, Things and Height
 
 ## Operating Context
 
-- React 19 + Vite 8 + TypeScript, Tailwind v4 in the retiring shell. Model: `src/model`, pure functions with tests.
+- React 19 + Vite 8 + TypeScript, plain CSS. Model: `src/model`, pure functions with tests.
 - Persistence: versioned JSON in `localStorage` (`vault:doc`), snapshots in `vault:backups` (at most one per 10 minutes: the newest 10, then one a day for 14 days, then one a week for 8 weeks), an unreadable save set aside rather than overwritten, export/import to a `.json` file, two tabs in step, undo/redo for every change.
 - `agent/` — vault-agent: file store `~/.vault/vault.json` with a write counter (`rev`), HTTP bridge on :7331 (token and Host check from Phase 1, G3), MCP stdio server, CLI.
 - The Wire (Phase 3): `/api/doc` + Vercel Blob + login; `/api/mcp`.
@@ -97,11 +97,11 @@ The category standard played straight — the craft of Linear, Things and Height
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | G1 merge, not overwrite · G3 lock the PC bridge · G6 tests that run themselves (CI on every push) · G4 this law · W0 the Wire spike | merged to `main` 28 Nov; the W0 phone test is still Jake's to run |
-| 2 | The new home, in new files beside the old screen. **Slice 1** (the plan `2026-12-10-new-home.md`): the spine, directory, board, swap, prompt line, task card, start date, saved prompt and Cowork button. **Slice 2** (the plan `2026-12-10-slice-2.md`): the sheet and the cog, export/import, snapshots, the wire switch, marks and batch, yank/put, paste a tree and inbox drafts, the session clock, time by folder, the weekly review, the report paste. The old board stays at `/classic/` | slice 1 and slice 2 built: slice 1 on `main`, slice 2 on `fix/sweep`, waiting for Jake's feel check |
+| 2 | The new home, in new files beside the old screen. **Slice 1** (the plan `2026-12-10-new-home.md`): the spine, directory, board, swap, prompt line, task card, start date, saved prompt and Cowork button. **Slice 2** (the plan `2026-12-10-slice-2.md`): the sheet and the cog, export/import, snapshots, the wire switch, marks and batch, yank/put, paste a tree and inbox drafts, the session clock, time by folder, the weekly review, the report paste. The old board went on 22 Dec | slice 1 and slice 2 built: slice 1 on `main`, slice 2 on `fix/sweep`, waiting for Jake's feel check |
 | 3 | The Wire: W1 home (`/api/doc`, Blob, login) · W2 door (`/api/mcp`, push/capture/status) · W3 board side (the switch, proposals, signed trail), then the skill, Project routes, hooks, the morning line | |
 | 4 | Salt: the voice sheet everywhere, the deletion pass (the stylesheet ends smaller), then the second-wave tricks | |
 
-`src/shell/Studio.tsx` (~1,120 lines) and `src/index.css` (~4,430 lines) are retired, not refactored. The old board stays at `/classic` until Jake says kill it.
+The old five-lane board went on 22 Dec 2026, on Jake's yes: `/classic/` sends you to `/`, and its last commit is tagged `classic-last`.
 
 ## Brand Commitments
 
@@ -113,7 +113,7 @@ The category standard played straight — the craft of Linear, Things and Height
 ## Evidence on Hand
 
 - Model: `src/model` (types, doc ops, store, shell grammar, brief, report, bridge client). Tests: `npm test`.
-- The retiring shell: `src/shell`, `src/index.css`. Browser tests: `e2e/`, `npm run e2e`.
+- The app: `src/home`, on `src/session` (undo, the bridge, the reports inbox, the clock). Browser tests: `e2e/`, `npm run e2e`.
 - The approved prototype: branch `proto/pivot`, `src/proto/` (live at `<app url>/proto/`).
 - vault-agent: `agent/`, its own tests.
 
@@ -133,4 +133,4 @@ The category standard played straight — the craft of Linear, Things and Height
 - Contrast is a floor: a word holds 4.5:1 on the ground it is set on (the field, a sheet, the dark strips); a meaningful mark holds 3:1; `line` never carries a word (values and ratios in `DESIGN.md`).
 - Screen readers get full sentences (`aria-label="Delete SITE REDESIGN"`); the terse voice is for what is drawn.
 - `prefers-reduced-motion` holds every animation, the swap and the caret blink to nothing; the same change arrives instantly.
-- `e2e/a11y.e2e.ts` checks the old board and `e2e/home/a11y.e2e.ts` the home (axe on both faces, with the task card and the menu open, and a keyboard-only walk through spine, directory, board and prompt line). The home has no baseline of known debts: it starts clean.
+- `e2e/home/a11y.e2e.ts` checks it (axe on both faces, with the task card, the menu and each sheet open; nothing moving under reduced motion; and a keyboard-only walk through spine, directory, board and prompt line). There is no baseline of known debts: any serious violation fails.

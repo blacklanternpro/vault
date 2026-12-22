@@ -4,7 +4,7 @@
 
 The design is [`docs/superpowers/specs/2026-12-10-vault-core-design.md`](docs/superpowers/specs/2026-12-10-vault-core-design.md); the build plans are [`docs/superpowers/plans/2026-12-10-new-home.md`](docs/superpowers/plans/2026-12-10-new-home.md) (slice 1) and [`docs/superpowers/plans/2026-12-10-slice-2.md`](docs/superpowers/plans/2026-12-10-slice-2.md) (slice 2).
 
-**Status:** Phase 2: the new home at `/` (`src/home`). Slice 1 is on `main`; slice 2 (the sheet and the cog, export/import, snapshots, the wire switch, marks, yank/put, paste a tree, the session clock, time, the weekly review, the report paste) is built on `fix/sweep` and waits for Jake's feel check. The old five-lane board stays at `/classic/` until Jake says kill it. Live: <app url>.
+**Status:** Phase 2: the new home at `/` (`src/home`). Slice 1 is on `main`; slice 2 (the sheet and the cog, export/import, snapshots, the wire switch, marks, yank/put, paste a tree, the session clock, time, the weekly review, the report paste) is built on `fix/sweep` and waits for Jake's feel check. The old five-lane board is gone (22 Dec 2026): `/classic/` sends you to `/`, and its last commit is tagged `classic-last`. Live: <app url>.
 
 ## Run it
 
@@ -16,7 +16,7 @@ npm run dev        # http://localhost:5173
 ## Test it
 
 ```
-npm test                   # model and shell tests (vitest)
+npm test                   # model, session and home tests (vitest)
 npm run lint               # oxlint
 npm run build              # tsc -b, then vite build
 npm run e2e                # browser tests on :4174 (first time: npx playwright install chromium)
@@ -37,12 +37,10 @@ npm --prefix agent test    # vault-agent
 
 ```
 src/model/   the graph: pure operations, store, shell grammar, brief, report, bridge client — with tests
-src/home/    the new home at /: spine, directory, board, prompt line, task card, the sheet
+src/home/    the app at /: spine, directory, board, prompt line, task card, the sheet
 src/session/ what a tab holds: undo, the bridge, the reports inbox, the session clock, time words
-src/shell/   the retiring five-lane board, at /classic/
 agent/       vault-agent: file store, HTTP bridge on :7331, MCP stdio server, CLI
 e2e/         Playwright browser tests
-speck/       the archived SPECK language (unused)
 ```
 
 ## Your data

@@ -13,7 +13,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 - **focus**: where the key works, as `ui.zone` in `src/home/state.ts` reads it — `tree` (the directory has the keys), `board` (the board has them), `field` (tree, board or task card), `drawer` (the task card), `any` (anywhere except a text field: the prompt line, a menu, a sheet, the picker or the confirm takes every key; undo and redo pass an open sheet), `all` (anywhere), `inbox` (the keys are on a line in `inbox/`: a report or a draft) and `notice` (an offer stands on the prompt line: `restore mine`, `redo`).
 - **command**: the shell/palette line, in backticks. Capitals are placeholders (`PATH`, `DEST/`, `NAME`).
 - **phase**: when it must work in the new home — `P1` (Phase 1), `P2` (Phase 2: the new home, slices 1 and 2), `P3` (the Wire: captured lines and proposals in `inbox/`), `P4` (second wave). A `P1`–`P3` row the home has not built yet is listed in `LATER` (`src/home/actions.ts`); the table test holds every such row to the registry or `LATER`.
-- **today**: what the retiring shell (`src/shell`, kept at `/classic`) already has — `yes` (all three ways), `part` (one or two), `no`.
+- **today**: what the old five-lane board had when it went (22 Dec 2026), kept as a record — `yes` (all three ways), `part` (one or two), `no`.
 - **undo**: `y` (one Ctrl+Z takes it back; a batch is one step), `n` (not undoable — never used for something that changes the board), `-` (changes no board data).
 - Conflicts with today's keys, and calls this file makes that the plan didn't, are marked in **notes**; the calls are also listed under "Calls" at the end.
 
@@ -91,7 +91,7 @@ There is exactly **one** markdown table in this file, below. The parser can rely
 | snapshots | restore a snapshot | action | cog → snapshots · type `snapshots` on the prompt line, Enter | `S` | any | `snapshots` | P2 | part | y | the sheet lists them newest first; Enter restores the row, `restore N` the Nth. The board it replaces is snapshotted first |
 | ls-a | show .dusted/ | action | click dusted in the spine | `a` | field | `ls -a` | P2 | no | - | from the prototype |
 | ulimit | set the ACTIVE cap | action | click `n/3` on the ACTIVE head or rail slot | `=` then a number | field | `ulimit active 3` | P4 | no | y | `ulimit active 0` turns it off. The cap itself (3, a nudge) ships in P2. `=` (call: G4) |
-| theme | night / day | action | at /classic/ until Phase 4 (⋯ → night) | `I` | any | `theme night` | P4 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
+| theme | night / day | action | — (the old board had it; Phase 4) | `I` | any | `theme night` | P4 | part | - | `theme day`, `theme auto`. `I` = invert (call: G4) |
 | help | keys and man pages | action | click `?` in the spine · right-click → man | `?` | any | `man VERB` | P2 | part | - | `help` lists verbs; `man vault` is the whole sheet |
 | settings | the short list | action | click the cog at the foot of the spine | `,` | any | `settings` | P2 | no | - | opens the sheet on export, import, snapshots, wire, time, review. A list, never a settings app |
 | wire | the Wire / bridge switch | action | cog → wire, then the switch in the sheet | `w` | any | `wire on` | P2 | part | - | `wire off`, `wire status`. `w` opens the sheet; the switch is in it, never a bare toggle. Until Phase 3 it switches the PC helper's bridge |
@@ -113,7 +113,7 @@ The same rules as `LANGUAGE.md` §7.2, restated for builders:
 7. **any:** `/`, `:`, `?`, `,`, `T`, `W`, `E`, `S`, `w` and `Ctrl+V` (paste a tree) work whenever no text field has focus. The single keys open things (find, the prompt, the sheets) or copy (`E`, the cursor row as a tree); `Ctrl+V` adds a draft to `inbox/` and is undoable. `u` (undo) is a field key.
 8. **Esc** backs out one level: confirm or menu → text field → drawer or sheet → marks → find/filter → cursor.
 9. A key that changes data never fires from a text field and never asks, except `rm -r` on a non-empty folder.
-10. **A focused control keeps its own keys.** Enter and Space on a focused link or button (a spine icon, a link in the task card, `open the old board`) do what that control does; they act on the cursor only from a directory row's name or a board card. `Tab` and `Shift+Tab` indent and outdent only while focus is inside the directory, and only when the cursor row can move; anywhere else, and when it cannot, they move focus.
+10. **A focused control keeps its own keys.** Enter and Space on a focused link or button (a spine icon, a link in the task card) do what that control does; they act on the cursor only from a directory row's name or a board card. `Tab` and `Shift+Tab` indent and outdent only while focus is inside the directory, and only when the cursor row can move; anywhere else, and when it cannot, they move focus.
 
 ## Grammar (the shell and the palette)
 
@@ -163,7 +163,7 @@ touch harbour/NETWORK MAP !fri ^urgent > redraw the hero
 
 ### Paste a tree / export --tree
 
-What `paste` reads and `export --tree` prints: an indented list (tabs or spaces), `-`/`*`/numbered bullets, `[ ]`/`[x]` ticks, or `tree` output with box-drawing stems. Top level becomes tasks, deeper lines subtasks; a single top line ending in `/` names the folder. The parser is `src/model/draft.ts`; a draft keeps 500 lines; one line is not a tree. A draft waits in `inbox/` as a note (its id starts `draft-`, its text the draft as tree text), so the save file, the helper and `/classic/` carry it as they carry any note.
+What `paste` reads and `export --tree` prints: an indented list (tabs or spaces), `-`/`*`/numbered bullets, `[ ]`/`[x]` ticks, or `tree` output with box-drawing stems. Top level becomes tasks, deeper lines subtasks; a single top line ending in `/` names the folder. The parser is `src/model/draft.ts`; a draft keeps 500 lines; one line is not a tree. A draft waits in `inbox/` as a note (its id starts `draft-`, its text the draft as tree text), so the save file and the helper carry it as they carry any note.
 
 ## Calls (made in this file, for Jake to see)
 
