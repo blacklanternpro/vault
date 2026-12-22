@@ -19,12 +19,8 @@ export default defineConfig({
     // The agent package (agent/) has its own vitest run: `npm run agent:test`.
     exclude: [...configDefaults.exclude, 'agent/**'],
   },
-  server: {
-    // Bind on all interfaces (not just localhost) so the dev server is
-    // reachable from outside the container/VM, e.g. via Cloud Agent port
-    // forwarding.
-    host: true,
-    port: 5173,
-    strictPort: true,
-  },
+  // This machine only: the dev server and the preview hold a live board, and
+  // neither has a login. Nothing on the network can reach them.
+  server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  preview: { host: '127.0.0.1' },
 })
