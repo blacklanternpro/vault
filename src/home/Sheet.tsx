@@ -75,6 +75,9 @@ const SETTING_VALUE: Partial<Record<string, (v: Vault) => ReactNode>> = {
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
+/** What the keys walk: a disabled button (nothing left to apply) cannot take focus, so it is no stop. */
+const ROWS = '[data-row]:not(:disabled)'
+
 /**
  * The sheet's list keys (ACTIONS focus rule 6): ↑↓ or `j`/`k` move among its
  * rows (from outside them, to the first or the last), `x` closes it. True when
@@ -89,7 +92,7 @@ export function sheetKey(box: HTMLElement, key: string, close: () => void): bool
     close()
     return true
   }
-  const rows = [...box.querySelectorAll<HTMLElement>('[data-row]')]
+  const rows = [...box.querySelectorAll<HTMLElement>(ROWS)]
   const at = rows.indexOf(document.activeElement as HTMLElement)
   ;(rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(Math.max(at + dir, 0), rows.length - 1)] ?? box).focus()
   return true
@@ -105,7 +108,7 @@ export function SheetFrame(p: { kind: Kind; name: string; title: string; childre
   useEffect(() => {
     const el = box.current
     if (!el || el.contains(document.activeElement)) return
-    ;(el.querySelector<HTMLElement>('[data-row]') ?? el).focus()
+    ;(el.querySelector<HTMLElement>(ROWS) ?? el).focus()
   }, [])
 
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -317,16 +320,20 @@ function planLine(r: PlanRow): string {
 }
 
 /**
- * The agent's reply pasted in, the plan it amounts to as a checklist (every
- * row ticked to start), and one button that applies what is ticked as one
- * undo step. The text is only ever read as ticks, new lines and a left-off
- * note: a command in it is shown as a line that was not applied.
+ * The agent's reply (pasted in, or already there from a report waiting in
+ * inbox/), the plan it amounts to as a checklist (every row ticked to start),
+ * and one button that applies what is ticked as one undo step. The text is
+ * only ever read as ticks, new lines and a left-off note: a command in it is
+ * shown as a line that was not applied. A waiting report can be dismissed
+ * here too; with no task to apply it to, it is its words and that button.
  */
 function ReportView({ view }: { view: SheetView }) {
-  const { doc, run } = useVault()
-  const id = view.kind === 'report' ? view.id : -1
+  const { doc, run, inbox } = useVault()
+  const id = (view.kind === 'report' ? view.id : null) ?? -1
+  const key = view.kind === 'report' ? view.report : undefined
   const task = byId(doc, id)
-  const [text, setText] = useState('')
+  const [left] = useState(() => inbox.find((l) => l.kind === 'report' && l.id === key))
+  const [text, setText] = useState(left?.kind === 'report' ? left.report.text : '')
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
   const parsed = useMemo(() => parseReport(text), [text])
   const plan = useMemo(() => (task ? matchReport(doc, id, parsed) : { rows: [], already: [] }), [doc, id, task, parsed])
@@ -338,14 +345,29 @@ function ReportView({ view }: { view: SheetView }) {
       else next.add(key)
       return next
     })
+  const dismiss = key !== undefined && (
+    <button type="button" className="sh-apply" data-row="1" onClick={() => run('dismiss-report', { text: key })}>
+      dismiss
+    </button>
+  )
+  if (!task) {
+    return (
+      <SheetFrame kind="report" name={SHEET_NAME.report} title={'report \u00b7 no task'}>
+        <pre className="sh-words" data-testid="report-words">
+          {text}
+        </pre>
+        {dismiss}
+      </SheetFrame>
+    )
+  }
   return (
-    <SheetFrame kind="report" name={SHEET_NAME.report} title={`report \u00b7 ${task?.title.trim() || '_'}`}>
+    <SheetFrame kind="report" name={SHEET_NAME.report} title={`report \u00b7 ${task.title.trim() || '_'}`}>
       <textarea
         className="sh-report"
         data-testid="report-input"
         aria-label="Report"
         rows={7}
-        autoFocus
+        autoFocus={key === undefined}
         value={text}
         placeholder={'## Report\n- [x] subtask you finished\n- [ ] something new\nLeft off: where you got to'}
         onChange={(e) => setText(e.target.value)}
@@ -378,12 +400,13 @@ function ReportView({ view }: { view: SheetView }) {
           // The task card comes back after the apply: hand it the focus first, so closing it has somewhere to return to; a refusal keeps the sheet, and the focus in it.
           const from = document.activeElement
           focusTaskOf(id)
-          run('report', { id, rows: chosen })
+          run('report', { id, rows: chosen, ...(key !== undefined && { report: key }) })
           if (from instanceof HTMLElement) setTimeout(() => from.isConnected && from.focus())
         }}
       >
         {chosen.length ? `apply ${chosen.length}` : 'apply'}
       </button>
+      {dismiss}
     </SheetFrame>
   )
 }
@@ -426,7 +449,7 @@ export function SideSheet() {
 
   if (!view) return null
   const View = VIEWS[view.kind]
-  if (View) return <View key={view.kind === 'report' ? `report-${view.id}` : view.kind} view={view} />
+  if (View) return <View key={view.kind === 'report' ? `report-${view.report ?? view.id}` : view.kind} view={view} />
   return (
     <SheetFrame key={view.kind} kind={view.kind} name={SHEET_NAME[view.kind]} title={view.kind}>
       <SheetEmpty />

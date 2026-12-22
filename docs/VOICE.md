@@ -48,8 +48,9 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | review-heading | `what actually happened` | the weekly review sheet | sheet heading |
 | report-head | `report · NETWORK MAP` | the report sheet's title: the task it is for | sheet heading |
 | report-rows | `tick wireframes` · `add QA pass` · `add QA pass, done` · `left off: nav labels half done` | the plan, one row per change, every row ticked to start | report sheet checklist |
-| report-asides | `already there: a · b` · `not applied: a · b` | report lines the task already has; every other line of the text, which is never run | report sheet, quiet |
+| report-asides | `already there: a · b` (`left off: nav labels half done` when the note is already so) · `not applied: a · b` | report lines the task already has; every other line of the text, which is never run | report sheet, quiet |
 | report-apply | `apply 3` (`apply` when none is ticked) | the count of ticked rows; one undo step | report sheet button |
+| report-dismiss | `dismiss` | a report that was waiting in `inbox/`: it goes, and nothing on the board changes | report sheet button, after `apply` |
 | report-placeholder | `## Report` / `- [x] subtask you finished` / `- [ ] something new` / `Left off: where you got to` | the empty report field | report sheet field |
 | rot | `left to rot since 2 Oct` | a row untouched for four weeks | row, card meta, review |
 
@@ -142,7 +143,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | unknown | `frob: not a thing.` | unknown verb | prompt output | `unknown command "frob"; try help` |
 | no-path | `wiref: no such row` | a path segment matches nothing | prompt output | `no such path: wiref` |
 | ambiguous | `si: which one? SITE REDESIGN, SIGNAGE` | a prefix matches several | prompt output | `ambiguous "si": …` |
-| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several drafts' names | prompt output | — |
+| which-one | `which one? NAV LABELS, NAV RESTRUCTURE` · `which one? site, sales` | a loose name (`mv na a`) matches several cards; `inbox/NAME` (`rm inbox/s`) the start of several lines' names | prompt output | — |
 | which-folder | `which folder? cd into one first.` | a new task with no folder in scope (the foot of a lane, `o` on nothing); a put with no row and no folder in scope | prompt line | — |
 | tree-only | `tree only. v` | a tree-only action (indent, outdent, fold) on the board | prompt line | — |
 | not-a-link | `not a link. http or https only.` | `@` / `link` with anything but http(s) | prompt line, prompt output | — |
@@ -183,7 +184,6 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
 | receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
 | proposal | `← claude · tick "wireframes" in SITE REDESIGN · y n` | an automatic write waits in `inbox/` | `inbox/` row |
-| proposal-report | `← claude · report for SITE REDESIGN: 2 ticked, 1 added · y n` | a report arrives | `inbox/` row (was `1 report waiting for X — Review`) |
 | take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
 | drop-proposal | `dropped. undo` | `n` on a proposal | prompt line |
 | take-all | `took 5 proposals` | `take all` | prompt line |
@@ -199,6 +199,9 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | untitled | `untitled` | the name of a pasted tree with no one top line `name/` holding the rest: its head `untitled/`, the filing picker's `+ new folder untitled/`, and the folder it becomes there | `inbox/`, the filing picker, the directory |
 | report-applied | `report: 2 ticked, 1 added · undo` | a report applied | prompt line (keeps `report.ts` summary) |
 | report-empty | `report: nothing to apply` | a report that matched nothing | prompt line |
+| report-line | `report · NETWORK MAP · 2h` · `report · no task · 3d` (`now`, `4m`, `2h`, `3d`; tucked, no age) | a report an agent left waits: the task it is for, or none (it named no task, or that task is gone), and how long ago | `inbox/` |
+| report-dismissed | `report dismissed. put it back` | `x` on its line, `dismiss` in its sheet, `rm inbox/NAME`. `put it back` is the way back: no row changed, so undo is not | prompt line |
+| report-gone | `that report is no longer waiting.` | it was applied or dismissed in another tab while its sheet stood open here (the sheet closes), or just before the press | prompt line |
 
 ### 3.5 Sync: the local bridge (Phase 1) and the Wire (Phase 3) — data: plain, no jokes
 
@@ -340,7 +343,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
+| spine: inbox | `Go to the inbox`; while anything waits, `Go to the inbox, 3 waiting` (every line, reports and drafts; and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
@@ -396,6 +399,7 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | claude mark on a row | `←` in blue | `Claude wrote this` | directory row, after its last word |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
 | a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
+| a report in inbox/ | `report · NETWORK MAP · 2h` (`report-line`; reverse video while the keys are on it), `x` on hover or focus | the line is its words; the `x` is `Dismiss the report for NETWORK MAP` · `Dismiss the report with no task` | directory, `inbox/` |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |

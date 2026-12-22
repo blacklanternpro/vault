@@ -135,7 +135,7 @@ Layout: the spine, then the directory and the board (one open, one tucked), the 
 1. **All mono**, hard thin lines, branching sideways like a printed `tree`: `~/`, folders, tasks, subtasks, each level in its own column.
 2. The path from `~/` to the cursor is drawn heavier. The cursor is a soft wash with an ink rule under it, the name heavier, ending in `_`.
 3. Folders end in `/`; subtasks carry `[ ]` / `[x]`; a row Claude wrote ends in `←`. Marks: `^` urgent (red), `!` due.
-4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds drafts (a pasted tree, dashed until filed); captured lines and proposals come with the Wire in Phase 3.
+4. **`tonight/`** (three at most, shown as links) and **`inbox/`** sit at the top. `inbox/` holds the reports agents left (a line each, until applied or dismissed) and drafts (a pasted tree, dashed until filed); captured lines and proposals come with the Wire in Phase 3.
 5. **`.dusted/`** is hidden until the spine's dusted button (`a`) shows it. DUSTED is not a lane.
 6. **Tucked**, it keeps folders and task names only; subtasks fold away. A name too long for the strip ends in an ellipsis; nothing runs under its edge, and an empty `tonight/` or `inbox/` says just `nothing`. It still edits: rename, add, delete and drag all work in the narrow strip. A click on a folder name focuses the board; a click anywhere else on the strip opens the directory.
 7. It is a full editor: add, rename, move, reorder, status, due, delete, all by mouse, key or command (`docs/ACTIONS.md`). A new or renamed row is a text field in place.

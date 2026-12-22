@@ -191,3 +191,10 @@ describe('applyPlan', () => {
     expect(byId(reverted, 2)?.leftOff).toBe('old note')
   })
 })
+
+it('a left-off note the task already has is nothing to do, so a report applied twice changes nothing', () => {
+  const report = parseReport('- [ ] QA pass\nLeft off: waiting on copy')
+  const once = applyPlan(tiny(), 2, matchReport(tiny(), 2, report).rows, 1)
+  const again = matchReport(once.doc, 2, report)
+  expect(again).toEqual({ rows: [], already: ['QA pass', 'left off: waiting on copy'] })
+})

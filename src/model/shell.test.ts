@@ -821,3 +821,25 @@ describe('report', () => {
     expect(HOME_HELP).toContain("report path        paste an agent's report; see the plan, then apply it")
   })
 })
+
+describe('reports waiting in inbox/', () => {
+  const waiting = [
+    { id: 'r1', name: 'SITE REDESIGN' },
+    { id: 'r2', name: 'SITE REDESIGN' },
+    { id: 'r3', name: 'no task' },
+  ]
+  const run = (line: string, doc = seedDoc()) => runShell(line, { doc, cwd: null, home: true, waiting })
+  it('open and rm inbox/NAME name a report by its task; several for one task, the oldest', () => {
+    expect(run('open inbox/site').call).toEqual({ verb: 'open-report', report: 'r1' })
+    expect(run('rm inbox/site').call).toEqual({ verb: 'dismiss-report', report: 'r1' })
+    expect(run('open inbox/no task').call).toEqual({ verb: 'open-report', report: 'r3' })
+    expect(run('open inbox/zzz')).toMatchObject({ ok: false, code: 1 })
+  })
+  it('a draft and a report that both fit are refused; a report is never filed, a draft never opened', () => {
+    const d = addDraft(seedDoc(), parseTree('site/\n  HERO\n  NAV')!)
+    expect(run('rm inbox/s', d.doc)).toMatchObject({ ok: false, text: 'which one? SITE REDESIGN, site' })
+    expect(run('rm inbox/site', d.doc).call).toEqual({ verb: 'discard-draft', draft: d.id })
+    expect(run('mv inbox/no brand/').call).toBeUndefined()
+    expect(run('open inbox/site', d.doc).call).toEqual({ verb: 'open-report', report: 'r1' })
+  })
+})

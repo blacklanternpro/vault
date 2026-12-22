@@ -164,7 +164,10 @@ export function matchReport(doc: Doc, taskId: number, report: Report): Plan {
       plan.already.push(title)
     }
   }
-  if (report.leftOff) plan.rows.push({ kind: 'leftOff', text: report.leftOff })
+  if (report.leftOff) {
+    if (byId(doc, taskId)?.leftOff?.trim() === report.leftOff) plan.already.push(`left off: ${report.leftOff}`)
+    else plan.rows.push({ kind: 'leftOff', text: report.leftOff })
+  }
   return plan
 }
 

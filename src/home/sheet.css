@@ -80,6 +80,8 @@
 .sh-plan-row input::before { content: '[ ]'; }
 .sh-plan-row input:checked::before { content: '[x]'; }
 .home .sh-plan-row input:focus-visible { outline: none; }
+/* A report with no task: its words as they came, to read or copy. */
+.sh-words { margin: 0; padding: 0 8px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .home .sh-apply { height: 30px; margin: 12px 0 0 8px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 4px; background: none; font: 13px var(--mono); }
 .home .sh-apply:hover:not(:disabled), .home .sh-apply:focus-visible { background: var(--ink); color: #ffffff; }
 .home .sh-apply:disabled { border-color: var(--edge); color: var(--quiet); }

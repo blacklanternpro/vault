@@ -1,6 +1,5 @@
 import { memo, type ReactNode } from 'react'
 import { byId } from '../model/doc'
-import { isDraft } from '../model/draft'
 import { useClock } from './Clock'
 import { useVault, type Vault } from './useVault'
 
@@ -10,8 +9,8 @@ import { useVault, type Vault } from './useVault'
  * dusted; at the foot, the keys sheet, settings (the cog) and the old board.
  * An icon is white while its place is active: dusted from the state; find,
  * inbox and tonight from where focus sits (home.css, :has()); the cog while
- * the settings sheet is open (sheet.css). The inbox carries a dot while a
- * draft waits there; the `_` mark, the clock's dot while one runs (a click
+ * the settings sheet is open (sheet.css). The inbox carries a dot while
+ * anything waits there; the `_` mark, the clock's dot while one runs (a click
  * then goes to the running task).
  */
 
@@ -26,10 +25,10 @@ function toPlace(place: 'inbox' | 'tonight') {
   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="dir"] [data-place="${place}"]`)?.focus())
 }
 
-/** The spine reads two things (`dusted`, whether a draft waits): it is drawn again only when one changes. */
+/** The spine reads two things (`dusted`, how many lines wait in inbox/): it is drawn again only when one changes. */
 export function Spine() {
-  const { doc, ui, run, exec, send, ctx } = useVault()
-  return <Icons dusted={ui.dusted} waiting={doc.notes.some(isDraft)} run={run} exec={exec} send={send} ctx={ctx} />
+  const { ui, inbox, run, exec, send, ctx } = useVault()
+  return <Icons dusted={ui.dusted} waiting={inbox.length} run={run} exec={exec} send={send} ctx={ctx} />
 }
 
 type Verbs = Pick<Vault, 'run' | 'exec' | 'send' | 'ctx'>
@@ -69,7 +68,7 @@ function Top({ run, exec, send, ctx }: Verbs) {
   )
 }
 
-const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { dusted: boolean; waiting: boolean } & Verbs) {
+const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { dusted: boolean; waiting: number } & Verbs) {
   const openTree = () => send({ type: 'face', face: 'tree' })
   return (
     <nav className="spine" data-testid="spine" aria-label="Main">
@@ -84,7 +83,7 @@ const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { d
         type="button"
         className="spine-btn"
         data-to="inbox"
-        aria-label={waiting ? 'Go to the inbox, drafts waiting' : 'Go to the inbox'}
+        aria-label={waiting ? `Go to the inbox, ${waiting} waiting` : 'Go to the inbox'}
         onClick={() => {
           run('jump-inbox')
           toPlace('inbox')
@@ -94,7 +93,7 @@ const Icons = memo(function Icons({ dusted, waiting, run, exec, send, ctx }: { d
           <path d="M3 11.5 5 4.5h10l2 7v4H3z" />
           <path d="M3 11.5h4l1 2h4l1-2h4" />
         </Icon>
-        {waiting && <span className="spine-dot" aria-hidden="true" />}
+        {waiting > 0 && <span className="spine-dot" aria-hidden="true" />}
       </button>
       <button
         type="button"
