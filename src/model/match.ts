@@ -3,14 +3,14 @@ import { levenshtein } from './report.js'
 /*
  * Name matching for what Claude sends, two ways.
  *
- * Forgiving (`findBest`), for naming a row that is there: agents quote titles
- * back with a typo, a different case, or only the first few words; it takes
- * those and refuses the rest, naming the nearest thing it saw.
+ * Forgiving (`findBest`), for reading: agents quote titles back with a typo,
+ * a different case, or only the first few words; it takes those and refuses
+ * the rest, naming the nearest thing it saw.
  *
- * Strict (`sameName`, `isTypo`, `pairUp`), for filing: the same tree pushed
- * twice must find its own rows, and a near miss must never file work under
- * the wrong name. A row too many can be seen and dropped; work filed under
- * the wrong task cannot.
+ * Strict (`sameName`, `isTypo`, `findSure`, `pairUp`), for writing: the same
+ * tree pushed twice must find its own rows, and a near miss must never file
+ * work under the wrong name. A row too many can be seen and dropped; work
+ * filed under the wrong task cannot.
  */
 
 export function normalizeText(s: string): string {
@@ -27,7 +27,7 @@ export function rank(query: string, title: string): Rank {
   const t = normalizeText(title)
   if (!q || !t) return { tier: 9, value: Number.MAX_SAFE_INTEGER }
   if (q === t) return { tier: 0, value: 0 }
-  const full = levenshtein(q, t)
+  const full = levenshtein(q, t, 2)
   if (full <= 2) return { tier: 1, value: full }
   if (q.length >= MIN_PARTIAL && t.startsWith(q)) return { tier: 2, value: t.length - q.length }
   if (t.length >= MIN_PARTIAL && q.startsWith(t)) return { tier: 2, value: q.length - t.length }
@@ -35,8 +35,13 @@ export function rank(query: string, title: string): Rank {
   return { tier: 9, value: closeness(q, t) }
 }
 
+/** How much of a name a miss is measured on: the nearest one is only a hint, and must not take a minute to find. */
+const CLOSE_CHARS = 48
+
 /** How far off a miss is: the whole title, its opening, or any one word — whichever is nearest. */
-function closeness(q: string, t: string): number {
+function closeness(query: string, title: string): number {
+  const q = query.slice(0, CLOSE_CHARS)
+  const t = title.slice(0, CLOSE_CHARS)
   let best = levenshtein(q, t)
   if (t.length > q.length) best = Math.min(best, levenshtein(q, t.slice(0, q.length)) + 1)
   for (const word of t.split(' ')) best = Math.min(best, levenshtein(q, word) + 1)
@@ -95,18 +100,67 @@ const TYPO_MIN = 8
 
 /**
  * One or two typos apart, and nothing that reads as another name: the numbers
- * agree (`phase 1` is not `phase 2`), and a word that differs is three letters
- * or longer and starts the same (`option a` is not `option b`, `import` is not
- * `export`).
+ * agree (`phase 1` is not `phase 2`), and a word that differs starts the same
+ * (`import` is not `export`), is three letters or longer, and under five has no
+ * letter swapped for another (`mpa` is `map`; `mary` is not `mark`).
  */
 export function isTypo(a: string, b: string): boolean {
-  const x = normalizeText(a)
-  const y = normalizeText(b)
-  if (x.length < TYPO_MIN || y.length < TYPO_MIN || levenshtein(x, y, 2) > 2) return false
+  return typoOf(normalizeText(a), normalizeText(b))
+}
+
+/** `isTypo`, on texts already normalized. */
+function typoOf(x: string, y: string): boolean {
+  if (x.length < TYPO_MIN || y.length < TYPO_MIN || Math.abs(x.length - y.length) > 2) return false
   if ((x.match(/\d+/g) ?? []).join() !== (y.match(/\d+/g) ?? []).join()) return false
   const xs = x.split(' ')
   const ys = y.split(' ')
-  return xs.length === ys.length && xs.every((w, i) => w === ys[i] || (Math.min(w.length, ys[i].length) >= 3 && w[0] === ys[i][0]))
+  // The distance last: it is the slow part, and most pairs never get to it.
+  return xs.length === ys.length && xs.every((w, i) => w === ys[i] || isTypoWord(w, ys[i])) && levenshtein(x, y, 2) <= 2
+}
+
+function isTypoWord(a: string, b: string): boolean {
+  if (a[0] !== b[0]) return false
+  const short = Math.min(a.length, b.length)
+  return short >= 5 || (short >= 3 && (a.length !== b.length || [...a].sort().join('') === [...b].sort().join('')))
+}
+
+/** The most rows an answer names when it cannot tell which is meant. */
+const NAMED = 5
+
+/** `title` begins with these very words, whole: `phase 1` does not open `phase 10`. */
+function opens(query: string, title: string): boolean {
+  return query.length >= MIN_PARTIAL && title.startsWith(query) && !/^[\p{L}\p{N}]/u.test(title.slice(query.length))
+}
+
+/** `findSure` without the nearest miss, which is the slow part: for many queries over many items. */
+export function sureOf<T>(query: string, items: readonly T[], titleOf: (item: T) => string): Found<T> {
+  const key = nameKey(query)
+  const q = normalizeText(query)
+  if (!key) return {}
+  const same: T[] = []
+  const typos: T[] = []
+  const longer: T[] = []
+  for (const item of items) {
+    const t = normalizeText(titleOf(item))
+    if (nameKey(t) === key) same.push(item)
+    else if (typoOf(q, t)) typos.push(item)
+    else if (opens(q, t)) longer.push(item)
+  }
+  const hits = [same, typos, longer].find((list) => list.length) ?? []
+  return hits.length > 1 ? { ambiguous: hits.slice(0, NAMED) } : hits.length ? { hit: hits[0] } : {}
+}
+
+/**
+ * The one item a query names surely enough to write to: by its name, else a
+ * typo of it, else its first words, and each only when a single item fits.
+ * Two of one name are a question here, not a pick.
+ */
+export function findSure<T>(query: string, items: readonly T[], titleOf: (item: T) => string): Found<T> {
+  const sure = sureOf(query, items, titleOf)
+  if (sure.hit !== undefined || sure.ambiguous) return sure
+  const near = findBest(query, items, titleOf)
+  const closest = near.hit ?? near.ambiguous?.[0] ?? near.closest
+  return closest === undefined ? {} : { closest }
 }
 
 /**
@@ -132,9 +186,11 @@ export function pairUp<W extends { title: string }, R extends { title: string }>
     const same = byName.get(nameKey(want.title))?.filter((row) => free.has(row)) ?? []
     if (same.length) take(want, choose(want, same))
   }
-  for (const want of wants) {
-    if (out.has(want)) continue
-    const fits = [...free].filter((row) => isTypo(want.title, row.title))
+  const left = wants.filter((want) => !out.has(want))
+  const texts = new Map(left.length ? [...free].map((row) => [row, normalizeText(row.title)]) : [])
+  for (const want of left) {
+    const text = normalizeText(want.title)
+    const fits = [...free].filter((row) => typoOf(text, texts.get(row)!))
     if (fits.length === 1) take(want, fits[0])
   }
   return out

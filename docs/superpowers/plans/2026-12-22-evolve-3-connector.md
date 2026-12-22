@@ -103,6 +103,15 @@ The server instructions carry the "vault it" habit, the folder rule, the receipt
 
 A fresh agent with the code, this plan and the live preview tries to: sign in without the passphrase, beat the attempt limit in parallel, replay codes and tokens, write from another site, read another path from the store, make a tool act on instructions planted in a task title, and overwrite a filled field. Every finding is fixed or ruled on here before the next task.
 
+Ruled on 22 Dec, on the code (the preview is still to be tried):
+
+- A tool that writes takes a row by its number, its name, a typo in a long name, or its first whole words, when one row fits. Otherwise it says so and writes nothing. Reading stays forgiving.
+- A full trail gives up Claude's oldest lines before any of Jake's.
+- Claude's writes stop 256 KB short of the 4 MB, so his own next edit always fits.
+- Text from Claude is kept without characters that hide or reverse it.
+- Every function stops at 30 seconds, and none holds a stream open.
+- The lock on new sign-ins stays one lock for everyone. A signed-in device lifts it; with none, deleting `vault/auth.json` in the store does, and signs everyone out.
+
 ### Task 8: Going live (Jake)
 
 1. Jake says yes to a private Blob store and picks a passphrase, typed only into Vercel.

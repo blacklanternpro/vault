@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, byId, childrenOf, claim, logEvent, removeNode, sanitizeDoc, setStatus, trailOf, updateNode } from './doc'
+import { addNode, byId, childrenOf, claim, depthOf, logEvent, MAX_DEPTH, removeNode, sanitizeDoc, setStatus, trailOf, updateNode } from './doc'
 import { merge } from './merge'
-import type { Doc, Lane, Node } from './types'
+import { MAX_EVENTS, type Doc, type Lane, type Node } from './types'
 import { answerAsk, applyReport, asksOf, tidy, isOwnNote, mayFill, proposalsOf, push, readCard, report, statusOf, writeOne, type AskField, type PushTask, type PushTree } from './verbs'
 
 /** 22 Dec 2026, a Tuesday, at noon. */
@@ -417,6 +417,82 @@ describe('report and single fields', () => {
     expect(byId(answer(out.doc, 'next', true), 2)!.next).toBeUndefined()
     expect(writeOne(board(), 6, 'next', '', AT)).toMatchObject({ how: 'done', waiting: [] })
     expect(() => writeOne(board(), 1, 'next', 'x', AT)).toThrow('No task #1')
+  })
+})
+
+describe('a report finds the row it means, or says it did not', () => {
+  const rows = (...nodes: Partial<Node>[]): Doc =>
+    sanitizeDoc({ nodes: [{ id: 1, title: 'harbour', status: 'none', parent: null }, { id: 2, title: 'kiln', status: 'none', parent: null }, { id: 3, title: 'Launch', status: 'pending', parent: 1 }, ...nodes.map((n, i) => ({ id: i + 4, status: 'pending', parent: 3, ...n }))], notes: [], events: [] })
+  const states = (doc: Doc) => childrenOf(doc, 3).map((n) => `${n.status === 'done' ? 'x' : '_'} ${n.title}`)
+
+  it('a line that is ticked already ticks no neighbour', () => {
+    const doc = rows({ title: 'phase 1' }, { title: 'phase 2', status: 'done' }, { title: 'hero copy', status: 'done' }, { title: 'hero copy mobile' })
+    expect(report(doc, 'Launch', { done: ['phase 2', 'hero copy'] }, AT).doc).toBe(doc)
+  })
+
+  it('new lines are added, not taken for a neighbour', () => {
+    const { doc, receipt } = report(rows({ title: 'phase 1' }), 'Launch', { done: ['phase 2'], todo: ['phase 3', 'phase 1 review'] }, AT)
+    expect(states(doc)).toEqual(['_ phase 1', 'x phase 2', '_ phase 3', '_ phase 1 review'])
+    expect(receipt.text).toBe('→ harbour/ · LAUNCH · 3 subtasks added')
+  })
+
+  it('a done line that could be a longer one ticks nothing, and the receipt says so; its number ticks it', () => {
+    const doc = rows({ title: 'hero copy mobile' }, { title: 'legend' })
+    const out = report(doc, 'Launch', { done: ['hero copy', 'legend'] }, AT)
+    expect(states(out.doc)).toEqual(['_ hero copy mobile', 'x legend'])
+    expect(out.receipt.text).toBe('→ harbour/ · LAUNCH · 1 ticked · not ticked: hero copy')
+    expect(states(report(doc, 'Launch', { done: ['#4'] }, AT).doc)).toEqual(['x hero copy mobile', '_ legend'])
+    // A number that is no line of this task is not a title either.
+    expect(report(doc, 'Launch', { done: ['#1', '#99'] }, AT)).toMatchObject({ doc, receipt: { text: '→ harbour/ · LAUNCH · not ticked: #1, #99' } })
+  })
+
+  it('the task: never a near one, and of two with one name in two folders it asks which', () => {
+    const doc = rows({ title: 'CI', parent: 1 }, { title: 'Invoice', parent: 1 }, { title: 'Invoice', parent: 2 })
+    for (const ref of ['CD', 'Launch plan', 'aunch', 'voice']) expect(() => report(doc, ref, { note: 'x' }, AT), ref).toThrow(/^No task matches/)
+    expect(() => report(doc, 'invoice', { note: 'x' }, AT)).toThrow("'invoice' could be Invoice (#5, harbour/) or Invoice (#6, kiln/); use the id")
+    expect(report(doc, '#6', { note: 'x' }, AT).receipt.text).toBe('→ kiln/ · INVOICE · noted')
+    // Last month's finished one is not in question.
+    expect(report(setStatus(doc, 5, 'done'), 'invoice', { note: 'x' }, AT).receipt.landed[0].id).toBe(6)
+  })
+
+  it('under a row as deep as the board goes it adds nothing', () => {
+    const doc = sanitizeDoc({ nodes: Array.from({ length: MAX_DEPTH + 1 }, (_, i) => ({ id: i + 1, title: `d${i}`, status: 'pending', parent: i || null })), notes: [], events: [] })
+    expect(depthOf(doc, MAX_DEPTH + 1)).toBe(MAX_DEPTH)
+    expect(() => report(doc, `#${MAX_DEPTH + 1}`, { todo: ['one more'] }, AT)).toThrow(/as deep as the board goes/)
+    expect(report(doc, `#${MAX_DEPTH}`, { todo: ['one more'] }, AT).doc.nodes.at(-1)!.parent).toBe(MAX_DEPTH)
+  })
+})
+
+describe('what Claude writes leaves room for what Jake wrote', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`)
+
+  it('a full trail gives up Claude’s oldest lines, never his notes or his hours', () => {
+    let doc = board()
+    doc = sanitizeDoc({ ...doc, events: [...many(MAX_EVENTS - 50).map((text, i) => ({ at: i + 1, kind: 'note', text: `session ${text}`, node: 2 })), ...many(50).map((text, i) => ({ at: 5000 + i, kind: 'created', text: `claude: ${text}`, node: 2 }))] })
+    const his = (d: Doc) => d.events.filter((e) => !e.text.startsWith('claude: '))
+    const after = land(doc, ...many(30).map((title) => ({ title, subtasks: many(3) }))).doc
+    expect(after.events).toHaveLength(MAX_EVENTS)
+    expect(his(after)).toEqual(his(doc))
+    expect(after.events.at(-1)!.at).toBe(AT)
+    // One line at a time, as the helper writes, too; and with none of Claude's left, the oldest goes.
+    expect(his(logEvent(doc, 'ticked', 'agent: ticked "x"', 2, AT)).filter((e) => !e.text.startsWith('agent: '))).toEqual(his(doc))
+    const full = sanitizeDoc({ ...doc, events: many(MAX_EVENTS).map((text, i) => ({ at: i + 1, kind: 'note', text })) })
+    expect(logEvent(full, 'note', 'new', 2, AT).events).toHaveLength(MAX_EVENTS)
+  })
+
+  it('a long text is on the row whole and on the trail in short', () => {
+    const { doc } = report(board(), 'PRESS KIT', { leftOff: 'w'.repeat(8000) }, AT)
+    expect(byId(doc, 5)!.leftOff).toHaveLength(8000)
+    expect(doc.events.every((e) => e.text.length < 700)).toBe(true)
+  })
+
+  it('no character that hides, or that turns a line round', () => {
+    const { doc } = push(board(), tree([{ title: 'pay \u202eliam\u202c the\u200b crew', prompt: 'go\n\tnow\u{e0041}\u{e0042}\u001b[2J', body: 'a\u2066b', next: 'x\ufeff y' }], true, 'qu\u200bay'), AT)
+    const [folder, task] = doc.nodes.slice(-2)
+    expect([folder.title, task.title, task.prompt, task.body, task.next]).toEqual(['quay', 'pay liam the crew', 'go\n\tnow[2J', 'ab', 'x y'])
+    expect(() => land(board(), { title: '\u200b\u202e' })).toThrow(/needs a name/)
+    // What people do type stays: joined emoji, and scripts that need a joiner.
+    expect(land(board(), { title: '👩‍🚀 می‌خواهم' }).doc.nodes.at(-1)!.title).toBe('👩‍🚀 می‌خواهم')
   })
 })
 

@@ -3,12 +3,14 @@ import {
   boardCards,
   byId,
   cardOf,
+  depthOf,
   hostOf,
   isIsoDate,
   isSafeUrl,
   kindOf,
   linesOf,
   logEvent,
+  MAX_DEPTH,
   progressOf,
   projectOf,
   projectsOf,
@@ -17,8 +19,8 @@ import {
   updateNode,
 } from '../../src/model/doc.js'
 import { isLane, LANES, type Doc, type EventKind, type Lane, type Node } from '../../src/model/types.js'
-import { findBest, normalizeText } from '../../src/model/match.js'
-import { applyReport, cardText, findRow, writeOne, type AskField, type CardText, type Reported, type Waiting, type Written } from '../../src/model/verbs.js'
+import { findBest, findSure, normalizeText, sameName } from '../../src/model/match.js'
+import { applyReport, cardText, couldBe, fieldValue, findRow, heading, writeOne, type AskField, type CardText, type Reported, type Waiting, type Written } from '../../src/model/verbs.js'
 import { briefOf, statusLabel } from './brief.js'
 import { parseReport } from './report.js'
 import type { FileStore } from './store.js'
@@ -72,8 +74,8 @@ function idOf(ref: Ref): number | null {
   return m ? Number(m[1]) : null
 }
 
-/** The task (or loose/nested subtask) a reference means. */
-export function resolveTask(doc: Doc, ref: Ref): Node {
+/** The task (or loose/nested subtask) a reference means. `sure`, for a tool that writes: a near title is refused (src/model/match.ts). */
+export function resolveTask(doc: Doc, ref: Ref, sure = false): Node {
   const id = idOf(ref)
   if (id != null) {
     const node = byId(doc, id)
@@ -83,13 +85,13 @@ export function resolveTask(doc: Doc, ref: Ref): Node {
   }
   const title = String(ref).trim()
   if (!title) throw new AgentError('Give a task id or title')
-  const found = findRow(doc, title)
+  const found = findRow(doc, title, sure)
   if (found.hit) return found.hit
-  if (found.ambiguous) throw new AgentError(`'${title}' could be ${found.ambiguous.map(label).join(' or ')}; use the id`)
+  if (found.ambiguous) throw new AgentError(`'${title}' could be ${couldBe(doc, found.ambiguous)}; use the id`)
   throw new AgentError(`No task matches '${title}'${found.closest ? `; closest: ${label(found.closest)}` : ''}`)
 }
 
-export function resolveProject(doc: Doc, ref: Ref): Node {
+export function resolveProject(doc: Doc, ref: Ref, sure = false): Node {
   const id = idOf(ref)
   if (id != null) {
     const node = byId(doc, id)
@@ -100,7 +102,7 @@ export function resolveProject(doc: Doc, ref: Ref): Node {
   const name = String(ref).trim()
   if (!name) throw new AgentError('Give a project name or id')
   const projects = projectsOf(doc)
-  const found = findBest(name, projects, (n) => n.title)
+  const found = (sure ? findSure : findBest)(name, projects, (n) => n.title)
   if (found.hit) return found.hit
   if (found.ambiguous) throw new AgentError(`'${name}' could be ${found.ambiguous.map(label).join(' or ')}; use the id`)
   const have = projects.length ? ` Projects: ${projects.map((p) => p.title).join(', ')}.` : ' There are no projects yet.'
@@ -115,7 +117,7 @@ export function parseLane(value: string): Lane {
   throw new AgentError(`'${value}' is not a status; use one of ${LANES.join(', ')}`)
 }
 
-/** The subtask of `task` that `query` names: by id, or by forgiving title match among the open ones first. */
+/** The subtask of `task` that `query` names: by id, or by a title sure enough to write to. Of two with one name, the open one. */
 export function resolveSubtask(doc: Doc, task: Node, query: string): { node: Node; alreadyDone: boolean } {
   const lines = linesOf(doc, task.id).map((l) => l.node)
   if (!lines.length) throw new AgentError(`${label(task)} has no subtasks yet; add one with vault_add_subtask`)
@@ -125,17 +127,11 @@ export function resolveSubtask(doc: Doc, task: Node, query: string): { node: Nod
     if (!node) throw new AgentError(`#${id} is not a subtask of ${label(task)}`)
     return { node, alreadyDone: node.status === 'done' }
   }
-  const open = lines.filter((n) => n.status !== 'done')
-  const found = findBest(query, open, (n) => n.title)
-  if (found.hit) return { node: found.hit, alreadyDone: false }
+  const found = findSure(query, lines, (n) => n.title)
+  const hit = lines.find((n) => n.status !== 'done' && sameName(n.title, query)) ?? found.hit
+  if (hit) return { node: hit, alreadyDone: hit.status === 'done' }
   if (found.ambiguous) throw new AgentError(`'${query}' could be ${found.ambiguous.map(label).join(' or ')}; use the id`)
-  const done = findBest(
-    query,
-    lines.filter((n) => n.status === 'done'),
-    (n) => n.title,
-  )
-  if (done.hit) return { node: done.hit, alreadyDone: true }
-  const closest = found.closest ?? done.closest
+  const { closest } = found
   throw new AgentError(`No open subtask of ${label(task)} matches '${query}'${closest ? `; closest: ${label(closest)}` : ''}`)
 }
 
@@ -207,7 +203,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
   function tick(args: { id: Ref; subtask: string }): ToolResult<{ task: { id: number; title: string }; subtask: { id: number; title: string }; progress: { done: number; total: number } }> {
     const at = clock()
     const { result } = store.update((doc) => {
-      const task = resolveTask(doc, args.id)
+      const task = resolveTask(doc, args.id, true)
       const { node, alreadyDone } = resolveSubtask(doc, task, args.subtask)
       if (alreadyDone) throw new AgentError(`"${node.title}" (#${node.id}) is already ticked on ${label(task)}`)
       let next = setLane(doc, node.id, 'done')
@@ -226,11 +222,12 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
   }
 
   function addSubtask(args: { id: Ref; title: string; done?: boolean }): ToolResult<{ task: { id: number; title: string }; subtask: { id: number; title: string; done: boolean }; progress: { done: number; total: number } }> {
-    const title = args.title.trim()
-    if (!title) throw new AgentError('A subtask needs a title')
+    if (!args.title.trim()) throw new AgentError('A subtask needs a title')
+    const title = heading(args.title, 'The subtask')
     const at = clock()
     const { result } = store.update((doc) => {
-      const task = resolveTask(doc, args.id)
+      const task = resolveTask(doc, args.id, true)
+      if (depthOf(doc, task.id) >= MAX_DEPTH) throw new AgentError(`${label(task)} is as deep as the board goes; add it to the task above`)
       const twin = linesOf(doc, task.id).find((l) => normalizeText(l.node.title) === normalizeText(title))
       if (twin) throw new AgentError(`${label(task)} already has "${twin.node.title}" (#${twin.node.id}${twin.node.status === 'done' ? ', ticked' : ''})`)
       const added = addNode(doc, { parent: task.id, title, status: args.done ? 'done' : 'pending', by: 'claude' })
@@ -251,7 +248,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
   /** One field of one task, through the trust rule. `said` words what was done; a change that waits is worded here. */
   function write<T>(ref: Ref, field: AskField, value: string, data: (task: Node) => T, said: (task: Node, how: Written['how']) => string): ToolResult<T & Field> {
     const { result } = store.update((doc) => {
-      const task = resolveTask(doc, ref)
+      const task = resolveTask(doc, ref, true)
       const out = writeOne(doc, task.id, field, value, clock(), 'agent')
       const [ask] = out.waiting
       const [no] = out.refused
@@ -304,7 +301,7 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     const linkLabel = args.label?.trim() || hostOf(url)
     const at = clock()
     const { result } = store.update((doc) => {
-      const task = resolveTask(doc, args.id)
+      const task = resolveTask(doc, args.id, true)
       const had = task.links ?? []
       const twin = had.find((l) => l.url === url)
       // A link that is there keeps the label it has, unless the row is claude's own.
@@ -332,9 +329,9 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     let unsure = 0
     const { result } = store.update((doc) => {
       there = unsure = 0
-      const task = resolveTask(doc, args.id)
+      const task = resolveTask(doc, args.id, true)
       const out = applyReport(doc, task.id, { done: parsed.done, todo: parsed.todo, leftOff: parsed.leftOff }, at, 'agent')
-      unsure = out.skipped.filter((s) => s.reason.startsWith('could be')).length
+      unsure = out.unsure.length
       there = out.skipped.length - unsure
       const { ticked, added, waiting, refused } = out
       const skipped = [...out.skipped, ...parsed.ignored.map((line) => ({ line, reason: 'not a `- [ ]`, `- [x]` or `Left off:` line' }))]
@@ -359,18 +356,19 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
   }
 
   function createTask(args: { project: Ref; title: string; status?: string; next?: string; due?: string }): ToolResult<CardText> {
-    const title = args.title.trim()
-    if (!title) throw new AgentError('A task needs a title')
+    if (!args.title.trim()) throw new AgentError('A task needs a title')
+    const title = heading(args.title, 'The task')
+    const nextStep = fieldValue('next', args.next ?? '')
     const lane = args.status ? parseLane(args.status) : 'pending'
     const due = args.due?.trim() || undefined
     if (due && !isIsoDate(due)) throw new AgentError(`'${args.due}' is not a date; use YYYY-MM-DD`)
     const at = clock()
     const { result } = store.update((doc) => {
-      const project = resolveProject(doc, args.project)
+      const project = resolveProject(doc, args.project, true)
       const made = addNode(doc, { parent: project.id, title, status: lane, by: 'claude' })
       let next = made.doc
       const patch: { next?: string; due?: string } = {}
-      if (args.next?.trim()) patch.next = args.next.trim()
+      if (nextStep) patch.next = nextStep
       if (due) patch.due = due
       if (Object.keys(patch).length) next = updateNode(next, made.id, patch)
       next = note(next, 'created', `created "${title}" in ${project.title}`, made.id, at)

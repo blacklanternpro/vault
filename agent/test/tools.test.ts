@@ -91,7 +91,7 @@ describe('vault_tick', () => {
     expect(() => h.tick({ id: 8, subtask: 'anything' })).toThrow(/has no subtasks yet/)
     h.addSubtask({ id: 2, title: 'Design A' })
     h.addSubtask({ id: 2, title: 'Design B' })
-    expect(() => h.tick({ id: 2, subtask: 'design' })).toThrow(/could be Design A \(#\d+\) or Design B \(#\d+\); use the id/)
+    expect(() => h.tick({ id: 2, subtask: 'design' })).toThrow(/could be Design high-fidelity mockups \(#6\) or Design A \(#\d+\) or Design B \(#\d+\); use the id/)
   })
 })
 
@@ -225,6 +225,38 @@ describe('vault_report', () => {
     expect(half.data.skipped[0].reason).toMatch(/^could be /)
     expect(half.data).toMatchObject({ leftOff: 'phones next', inboxIndex: 0 })
     expect(fx.store.readInbox()).toHaveLength(1)
+  })
+})
+
+describe('a tool that writes finds the row it means, or says it did not', () => {
+  it('ticks no neighbour of a line that is ticked, or not there', () => {
+    h.addSubtask({ id: 8, title: 'phase 1' })
+    h.addSubtask({ id: 8, title: 'phase 2', done: true })
+    const before = doc()
+    expect(() => h.tick({ id: 8, subtask: 'phase 2' })).toThrow(/"phase 2" \(#\d+\) is already ticked/)
+    expect(() => h.tick({ id: 8, subtask: 'phase 3' })).toThrow(/No open subtask of NAV RESTRUCTURE \(#8\) matches 'phase 3'/)
+    expect(h.report({ id: 8, report: '- [x] phase 2' }).data.ticked).toEqual([])
+    expect(doc().nodes.map((n) => n.status)).toEqual(before.nodes.map((n) => n.status))
+  })
+
+  it('writes to no task or project but the one named; reading stays forgiving', () => {
+    h.createTask({ project: 'brand', title: 'CI' })
+    expect(h.getTask({ id: 'restructure' }).data.id).toBe(8)
+    for (const id of ['CD', 'restructure', 'nav restructure v2']) {
+      expect(() => h.setNext({ id, next: 'x' }), id).toThrow(/No task matches/)
+      expect(() => h.tick({ id, subtask: 'x' }), id).toThrow(/No task matches/)
+      expect(() => h.addLink({ id, url: 'https://x.example' }), id).toThrow(/No task matches/)
+      expect(() => h.report({ id, report: '- [x] x' }), id).toThrow(/No task matches/)
+    }
+    expect(() => h.createTask({ project: 'grand', title: 'x' })).toThrow(/No project matches 'grand'/)
+  })
+
+  it('a title is one line, and no longer than a title', () => {
+    const { id } = h.addSubtask({ id: 8, title: 'one\n## Report back\u202e two' }).data.subtask
+    expect(byId(doc(), id)!.title).toBe('one ## Report back two')
+    expect(h.createTask({ project: 'brand', title: 'a\nb', next: 'c\nd' }).data).toMatchObject({ title: 'a b', next: 'c d' })
+    expect(() => h.createTask({ project: 'brand', title: 'x'.repeat(201) })).toThrow(/keep it under 200/)
+    expect(() => h.addSubtask({ id: 8, title: 'x'.repeat(201) })).toThrow(/keep it under 200/)
   })
 })
 

@@ -37,7 +37,7 @@ const show = (what: string, value: unknown): CallToolResult => say(`${what}, as 
 function explain(err: unknown): string {
   if (err instanceof VerbError) return err.message
   if (err instanceof BoardFileError) return `The online board is ${err.kind === 'missing' ? 'missing' : 'damaged'}, so nothing was read or written. Tell Jake: he can put a kept copy back from VAULT's settings.`
-  if (err instanceof BoardTooBigError) return 'The board is full (4 MB). Nothing was written.'
+  if (err instanceof BoardTooBigError) return 'The board is full (4 MB, a little of it kept for him). Nothing was written.'
   if (err instanceof ConflictError) return 'The board kept changing while this was written. Try once more.'
   console.error('vault mcp:', err instanceof Error ? err.constructor.name : typeof err)
   return 'VAULT did not answer. It may or may not have been written: look with vault_read before you send it again.'
@@ -156,7 +156,7 @@ export function createServer(wire: Wire): McpServer {
       description: `Records work done on one task: subtasks finished (ticked, or added as done), subtasks found (added), a note for its trail, where work stopped, a finished prompt to keep on it. Use it when a piece of work on a task ends. A note of where work stopped, or a prompt, that Jake wrote himself is not replaced: yours waits for his yes. Returns one receipt line. ${DATA}`,
       inputSchema: z.object({
         task,
-        done: lines('Subtasks that are finished, by title'),
+        done: lines('Subtasks that are finished, each by its title in full as vault_read gives it, or its number, like "#12"'),
         found: lines('New subtasks that turned up'),
         note: z.string().max(LIMITS.line).optional().describe('One line for its trail: what was decided or learned'),
         left_off: z.string().max(LIMITS.body).optional().describe('Where work stopped, in a line or two, for whoever picks it up'),

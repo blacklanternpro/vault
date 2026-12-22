@@ -21,6 +21,7 @@ import {
 } from './auth.js'
 import { AuthStateError, isSignedIn, redeemCode, rotateRefresh, tryPassphrase } from './authState.js'
 import { notSetUp, type Wire } from './env.js'
+import { readText } from './http.js'
 import { authorizePage, errorPage, PAGE_HEADERS } from './page.js'
 
 /*
@@ -105,8 +106,10 @@ async function fetchCimd(clientId: string, fetchImpl: typeof fetch): Promise<Cli
     throw new AuthError('invalid_client', 'could not fetch the client metadata document')
   }
   if (!res.ok) throw new AuthError('invalid_client', `client metadata document answered ${res.status}`)
-  const text = await res.text()
-  if (text.length > MAX_CIMD_BYTES) throw new AuthError('invalid_client', 'client metadata document too large')
+  const text = await readText(res, MAX_CIMD_BYTES).catch(() => {
+    throw new AuthError('invalid_client', 'could not fetch the client metadata document')
+  })
+  if (text === null) throw new AuthError('invalid_client', 'client metadata document too large')
   let doc: { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown }
   try {
     doc = JSON.parse(text)
@@ -132,8 +135,8 @@ async function register(req: Request, wire: Wire): Promise<Response> {
   if (req.method !== 'POST') return oauthError('invalid_request', 'POST a JSON client registration', 405)
   let body: { redirect_uris?: unknown; client_name?: unknown; grant_types?: unknown; response_types?: unknown }
   try {
-    const text = await req.text()
-    if (text.length > 8192) return oauthError('invalid_client_metadata', 'registration too large')
+    const text = await readText(req, 8192)
+    if (text === null) return oauthError('invalid_client_metadata', 'registration too large')
     body = JSON.parse(text) ?? {}
   } catch {
     return oauthError('invalid_client_metadata', 'body is not JSON')
@@ -231,8 +234,8 @@ async function authorizePost(req: Request, wire: Wire): Promise<Response> {
 
 async function readForm(req: Request): Promise<URLSearchParams> {
   const type = req.headers.get('content-type') ?? ''
-  const text = await req.text()
-  if (text.length > 16 * 1024) throw new AuthError('invalid_request', 'body too large')
+  const text = await readText(req, 16 * 1024)
+  if (text === null) throw new AuthError('invalid_request', 'body too large')
   if (type.includes('application/json')) {
     const obj = JSON.parse(text) as Record<string, unknown>
     return new URLSearchParams(Object.entries(obj).map(([k, v]) => [k, String(v)]))
