@@ -20,6 +20,8 @@ test.beforeEach(async ({ context }) => {
 })
 
 test('Ctrl+S writes the file, from a text field too; import reads it back as one undo step', async ({ page }) => {
+  // Listening from the start: Playwright only begins to catch file pickers some time after the first listener is on.
+  page.on('filechooser', () => {})
   await page.goto('/')
   await expect(home(page)).toBeVisible()
 
