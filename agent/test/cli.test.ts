@@ -54,7 +54,7 @@ describe('vault-agent', () => {
     expect(await run(['report', '2'], '## Report\n- [x] add motion prototypes\nLeft off: nearly there\n')).toBe(0)
     expect(out.join('')).toContain('ticked 1, added 0, skipped 0, left off waits for a yes')
     expect(fx.store.read().doc.nodes.find((n) => n.id === 2)?.leftOff).toBe('Hero section half drawn')
-    expect(fx.store.readInbox()).toHaveLength(1)
+    expect(fx.store.readInbox()).toEqual([])
     expect(await run(['report'])).toBe(1)
     expect(await run(['tick', '2'])).toBe(1)
   })

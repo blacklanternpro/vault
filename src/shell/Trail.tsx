@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Event } from '../model/types'
-import { relTime } from './time'
+import { relTime } from '../session/time'
 
 const SHOWN = 8
 

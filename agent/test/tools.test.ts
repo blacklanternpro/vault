@@ -166,7 +166,7 @@ describe('vault_set_status / set_next / left_off / add_link', () => {
 describe('vault_report', () => {
   const REPORT = ['## Report', '- [x] Create wireframes', '- [x] Design high-fidelity mockup', '- [x] Review current homepage analytics', '- [x] Wrote the hero copy', '- [ ] Check contrast on the CTA', '- [ ] add motion prototypes', 'Some prose.', 'Left off: pricing table half done', ''].join('\n')
 
-  it('applies ticks, additions and the left-off note in one write, and files the report in the inbox', () => {
+  it('applies ticks, additions and the left-off note in one write, and does not file what has landed', () => {
     const eventsBefore = doc().events.length
     const r = h.report({ id: 'site redesign', report: REPORT })
     expect(r.data.ticked).toEqual([
@@ -184,8 +184,8 @@ describe('vault_report', () => {
     ])
     expect(r.data.leftOff).toBe('pricing table half done')
     expect(r.data.progress).toEqual({ done: 5, total: 8 })
-    expect(r.data.inboxIndex).toBe(0)
-    expect(r.text).toContain('Report applied to SITE REDESIGN (#2): ticked 2, added 2, skipped 3, left off waits for a yes. 5/8 done. Delivered to the VAULT inbox (#0).')
+    expect(r.data.inboxIndex).toBeNull()
+    expect(r.text).toContain('Report applied to SITE REDESIGN (#2): ticked 2, added 2, skipped 3, left off waits for a yes. 5/8 done.\n')
 
     const after = doc()
     expect(byId(after, 5)?.status).toBe('done')
@@ -196,17 +196,34 @@ describe('vault_report', () => {
     expect(fresh.map((e) => e.kind)).toEqual(['ticked', 'ticked', 'created', 'created', 'report'])
     expect(fresh.every((e) => e.text.startsWith('agent: ') && e.node === 2 && e.at === NOW)).toBe(true)
     expect(fresh.at(-1)?.text).toBe('agent: report: ticked 2, added 2, left off waits for a yes')
-    expect(fx.store.readInbox()).toEqual([{ id: expect.any(String), at: NOW, taskId: 2, text: REPORT.trim() }])
+    expect(fx.store.readInbox()).toEqual([])
     expect(fs.existsSync(fx.store.backupFile)).toBe(true)
   })
 
-  it('still delivers a report with nothing it could apply', () => {
+  it('files a report with nothing it could apply, for the person to read', () => {
     const r = h.report({ id: 8, report: 'Looked at it, nothing to tick yet.' })
+    expect(r.text).toContain('Not applied to')
+    expect(r.text).toContain('It waits in the VAULT inbox (#0).')
+    expect(fx.store.readInbox()).toEqual([{ id: expect.any(String), at: NOW, taskId: 8, text: 'Looked at it, nothing to tick yet.' }])
     expect(r.data).toMatchObject({ ticked: [], added: [], leftOff: null, inboxIndex: 0 })
     expect(r.data.skipped).toHaveLength(1)
     expect(lastEvent(8).kind).toBe('report')
     expect(() => h.report({ id: 8, report: '   ' })).toThrow(/empty/)
     expect(() => h.report({ id: 'nope', report: '- [x] x' })).toThrow(/No task matches 'nope'/)
+    expect(fx.store.readInbox()).toHaveLength(1)
+  })
+
+  it('files nothing when all of it was on the board already, and files one with a line it could not place', () => {
+    h.report({ id: 2, report: '- [x] Create wireframes' })
+    const again = h.report({ id: 2, report: '- [x] Create wireframes' })
+    expect(again.data).toMatchObject({ ticked: [], added: [], inboxIndex: null })
+    expect(fx.store.readInbox()).toEqual([])
+
+    h.addSubtask({ id: 2, title: 'check the hero, day' })
+    h.addSubtask({ id: 2, title: 'check the hero, dim' })
+    const half = h.report({ id: 2, report: '- [x] check the hero\nLeft off: phones next' })
+    expect(half.data.skipped[0].reason).toMatch(/^could be /)
+    expect(half.data).toMatchObject({ leftOff: 'phones next', inboxIndex: 0 })
     expect(fx.store.readInbox()).toHaveLength(1)
   })
 })

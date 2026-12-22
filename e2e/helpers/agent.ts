@@ -174,9 +174,10 @@ export async function openAppWithBridge(page: Page, agent: Agent, opts: { seedLo
       sessionStorage.setItem('e2e:bridge-init', '1')
       localStorage.clear()
       if (seedLocal) localStorage.setItem('vault:doc', seedLocal)
+      localStorage.setItem('vault:test', '1')
       localStorage.setItem('vault:bridge', JSON.stringify({ enabled: true, url, token }))
     },
     { url: agent.url, token: agent.token, seedLocal: opts.seedLocal },
   )
-  await page.goto(`/classic/#bridge-token=${encodeURIComponent(agent.token)}`)
+  await page.goto(`/#bridge-token=${encodeURIComponent(agent.token)}`)
 }

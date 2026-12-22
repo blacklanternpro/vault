@@ -4,7 +4,7 @@ import type { Doc } from './types.js'
 
 /*
  * What to do on one contact with the agent bridge. Pure: the shell does the
- * talking (src/shell/bridgeSync.ts); this decides.
+ * talking (src/session/bridgeSync.ts); this decides.
  *
  * The browser keeps `agreed`: the last doc both sides had, and the server rev
  * it was at. Every contact (first, every poll, every reconnect, every local

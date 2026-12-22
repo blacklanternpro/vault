@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test'
-import { seedDoc } from '../src/model/seed'
-import { openAppWithBridge, startAgent, type Agent } from './helpers/agent'
+import { seedDoc } from '../../src/model/seed'
+import { openAppWithBridge, startAgent, type Agent } from '../helpers/agent'
+import '../helpers/home'
 
 /** The sample board saved as this browser's own, so first contact pushes it (a never-saved sample is not pushed to an empty bridge). */
 const savedSeed = () => JSON.stringify({ app: 'vault', version: 1, savedAt: Date.now(), doc: seedDoc() })
@@ -33,10 +34,8 @@ test.afterEach(async () => {
 const BROWSER_EDIT = 'BROWSER EDIT'
 const AGENT_EDIT = 'agent edit from the cli'
 
-async function sh(page: Page, line: string) {
-  await page.getByTestId('shell-input').fill(line)
-  await page.getByTestId('shell-input').press('Enter')
-}
+const sh = (page: Page, line: string) => page.evaluate((l) => window.__vault!.exec(l), line)
+const cardOf = (page: Page, title: string) => page.getByTestId('lane-pending').locator(`[data-testid^="card-"][title="${title}"]`)
 
 const fileTitles = () => {
   try {
@@ -53,7 +52,7 @@ const pageTitles = (page: Page) =>
 
 /** Waits until the browser has pushed its board to the empty agent file, i.e. first contact is done. */
 async function firstContact(page: Page) {
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('home')).toBeVisible()
   await expect.poll(() => fileTitles().includes('SITE REDESIGN'), { timeout: 20_000, message: 'the browser never pushed its board to the agent' }).toBe(true)
 }
 
@@ -70,8 +69,10 @@ async function bothEditsEverywhere(page: Page) {
   await expect
     .poll(async () => (await pageTitles(page)).filter((t) => t === BROWSER_EDIT || t === AGENT_EDIT).sort(), { timeout: 15_000, message: 'the page should hold both edits' })
     .toEqual([AGENT_EDIT, BROWSER_EDIT].sort())
-  await expect(page.getByTestId('directory')).toContainText(AGENT_EDIT)
-  await expect(page.getByTestId('lane-pending')).toContainText(BROWSER_EDIT)
+  // On screen, not only in storage: the task's card, and the subtask in the open directory.
+  await expect(cardOf(page, BROWSER_EDIT)).toBeVisible()
+  await page.evaluate(() => window.__vault!.send({ type: 'face', face: 'tree' }))
+  await expect(page.getByTestId('dir')).toContainText(AGENT_EDIT)
 }
 
 test('control: one writer at a time, the real agent and the page end up with both edits', async ({ page }) => {
@@ -105,7 +106,7 @@ test('audit 2: an agent write inside the browser’s push window survives, and s
   held = () => {}
 
   await sh(page, `touch homepage/${BROWSER_EDIT}`)
-  await expect(page.getByTestId('lane-pending')).toContainText(BROWSER_EDIT)
+  await expect(cardOf(page, BROWSER_EDIT)).toBeVisible()
   await pushed // the browser's push (based on the rev before the agent's write) is on its way
   await agentAddsSubtask(AGENT_EDIT)
   const release = held as (() => void) | null
@@ -126,7 +127,7 @@ test('audit 1: a late reconnect keeps what both sides did while the bridge was d
   await page.waitForTimeout(7_500)
 
   await sh(page, `touch homepage/${BROWSER_EDIT}`)
-  await expect(page.getByTestId('lane-pending')).toContainText(BROWSER_EDIT)
+  await expect(cardOf(page, BROWSER_EDIT)).toBeVisible()
   // The agent works on the file directly (CLI/MCP need no bridge) while the bridge is down.
   await agentAddsSubtask(AGENT_EDIT)
 

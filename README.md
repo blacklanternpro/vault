@@ -38,6 +38,7 @@ npm --prefix agent test    # vault-agent
 ```
 src/model/   the graph: pure operations, store, shell grammar, brief, report, bridge client — with tests
 src/home/    the new home at /: spine, directory, board, prompt line, task card, the sheet
+src/session/ what a tab holds: undo, the bridge, the reports inbox, the session clock, time words
 src/shell/   the retiring five-lane board, at /classic/
 agent/       vault-agent: file store, HTTP bridge on :7331, MCP stdio server, CLI
 e2e/         Playwright browser tests

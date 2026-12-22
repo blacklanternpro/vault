@@ -14,8 +14,8 @@ import { LinkMark } from './HandoffGlyph'
 /* night shift */
 import { DueChip } from './DueChip'
 import { Pennant } from './NightGlyph'
-import { daysSince } from './time'
-import { STALE_DAYS } from './trail'
+import { daysSince } from '../session/time'
+import { STALE_DAYS } from '../session/trail'
 import { afterDelete, shoveLane, vimKey, vimTarget } from './vim'
 
 type BoardProps = {

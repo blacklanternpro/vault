@@ -1,7 +1,7 @@
 import { nameKey } from '../model/match'
 import { LANE_LABEL, type Lane } from '../model/types'
 import { answerAsk, FIELD_WORD, type AskField, type Proposal } from '../model/verbs'
-import { dateOf, dayMonth } from '../shell/time'
+import { dateOf, dayMonth } from '../session/time'
 import type { Ctx, Outcome, Target } from './actions'
 import { inboxLines, lineName, type InboxLine } from './inbox'
 

@@ -7,15 +7,15 @@ import { runShell, type ShellResult } from '../model/shell'
 import { askToPersist, backupsStamp, listBackups, load, noteExport, onDisk, readDoc, save, snapshot, subscribe, writeSeen, type Backup, type SavedAround } from '../model/store'
 import { planTab } from '../model/tabs'
 import type { Doc } from '../model/types'
-import { downloadText } from '../shell/clipboard'
-import { useBridge } from '../shell/useBridge'
-import { useHistory } from '../shell/useHistory'
-import { useSession } from '../shell/useSession'
-import { isoToday } from '../shell/time'
+import { downloadText } from '../session/clipboard'
+import { useBridge } from '../session/useBridge'
+import { useHistory, type Way } from '../session/useHistory'
+import { useSession } from '../session/useSession'
+import { isoToday } from '../session/time'
 import { REPORT_GONE, batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
 import { setClock } from './Clock'
 import { performCall, previewCall } from './commands'
-import { inboxLines, lineName, type InboxLine } from './inbox'
+import { inboxLines, lineName, type InboxLine, type Report } from './inbox'
 import { setMarks } from './marks'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
@@ -159,7 +159,9 @@ const NO_PASTE: Say = { text: 'no clipboard access. press ctrl+v instead', code:
 /** Called once, in Home. */
 export function useVaultSession(): Vault {
   const [boot] = useState(load)
-  const history = useHistory(boot.doc)
+  /** Undo or redo went over the step that applied a report from inbox/ (set below, once the reports exist). */
+  const crossed = useRef<(report: Report, way: Way) => void>(() => {})
+  const history = useHistory<Report>(boot.doc, (report, way) => crossed.current(report, way))
   const doc = history.doc
   const today = useToday()
   const [holdSave, setHoldSave] = useState(Boolean(boot.holdSave))
@@ -373,6 +375,19 @@ export function useVaultSession(): Vault {
   const { reports, current: reportsNow, answer, putBack } = useReports(bridge.inbox, bridge.dismissInbox)
   const inbox = useMemo(() => inboxLines(doc, reports), [doc, reports])
 
+  /** Puts an answered report back in inbox/, and says so when this browser will not keep it. */
+  const unanswer = useCallback(
+    (report: Report) => {
+      if (!putBack(report)) send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
+    },
+    [putBack, send],
+  )
+  // Undone, its words are no longer on the board, so it waits in inbox/ again; redone, it is applied again and leaves (as `apply` does, only once the board that holds it is saved).
+  crossed.current = (report, way) => {
+    if (way === 'undo') unanswer(report)
+    else if (!holdSave && write(history.ref.current)) answer(report)
+  }
+
   /** The say `wire on` put up (`bridge connecting · HOST`): once the bridge has answered, or not, it is brought up to date. */
   const connecting = useRef<Say | null>(null)
   useEffect(() => {
@@ -407,11 +422,11 @@ export function useVaultSession(): Vault {
     [history.ref, reportsNow, today],
   )
 
-  /** Puts a doc on the undo stack; true when it changed anything. */
+  /** Puts a doc on the undo stack (`report`: the one it applied); true when it changed anything. */
   const put = useCallback(
-    (next: Doc | undefined): boolean => {
+    (next: Doc | undefined, report?: Report): boolean => {
       if (!next || next === history.ref.current) return false
-      commit(next)
+      commit(next, undefined, undefined, report)
       return true
     },
     [commit, history.ref],
@@ -489,7 +504,7 @@ export function useVaultSession(): Vault {
       if (out.paste) readClipboard().then((text) => pasted.current(text), () => send({ type: 'say', say: NO_PASTE }))
       // The board the change is made from, with no undo step of its own: undo of the change comes back to it.
       if (out.booked) amend(out.booked)
-      const changed = out.swap ? swap(out.doc) : put(out.doc)
+      const changed = out.swap ? swap(out.doc) : put(out.doc, out.answered)
       if (out.clock !== undefined) setSession(out.clock)
       // Applied: only once the board that holds it is on disk (until then it waits on, and a second apply finds it all already there). Dismissed: at once.
       if (out.answered && (!changed || (!holdSave && write(history.ref.current)))) answer(out.answered)
@@ -512,13 +527,16 @@ export function useVaultSession(): Vault {
       if (out.open) follow(out.open)
       if (out.answered && !changed && out.say) {
         const report = out.answered
-        const run = () => send({ type: 'say', say: putBack(report) ? null : { text: 'not saved: this browser refused the write. export now', code: 1 } })
+        const run = () => {
+          send({ type: 'say', say: null })
+          unanswer(report)
+        }
         send({ type: 'say', say: { ...out.say, act: { label: 'put it back', run } } })
         return
       }
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [amend, answer, back, copyThenSay, history.ref, holdSave, put, putBack, sayWithUndo, send, setSession, setSettings, swap, write],
+    [amend, answer, back, copyThenSay, history.ref, holdSave, put, sayWithUndo, send, setSession, setSettings, swap, unanswer, write],
   )
 
   /** While rows are marked, a BATCH action from a key, or aimed at a marked row, acts on every marked row. */

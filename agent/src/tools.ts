@@ -48,7 +48,8 @@ export type ReportOutcome = Pick<Reported, 'ticked' | 'added' | 'skipped' | 'wai
   /** The left-off line the report gave; `waiting` says when it needs the person's yes. */
   leftOff: string | null
   progress: { done: number; total: number }
-  inboxIndex: number
+  /** Where it waits in the inbox; null when it landed on the board, so there is nothing left to answer. */
+  inboxIndex: number | null
 }
 
 /** What a single-field tool did: written, already so, asked for in the person's inbox (`waiting`), or turned down by them before (`refused`). */
@@ -326,22 +327,29 @@ export function createHandlers(store: FileStore, clock: () => number = Date.now)
     if (!text) throw new AgentError('The report is empty')
     const parsed = parseReport(text)
     const at = clock()
+    /** Lines already on the board, and lines that could be either of two subtasks. */
+    let there = 0
+    let unsure = 0
     const { result } = store.update((doc) => {
+      there = unsure = 0
       const task = resolveTask(doc, args.id)
       const out = applyReport(doc, task.id, { done: parsed.done, todo: parsed.todo, leftOff: parsed.leftOff }, at, 'agent')
+      unsure = out.skipped.filter((s) => s.reason.startsWith('could be')).length
+      there = out.skipped.length - unsure
       const { ticked, added, waiting, refused } = out
       const skipped = [...out.skipped, ...parsed.ignored.map((line) => ({ line, reason: 'not a `- [ ]`, `- [x]` or `Left off:` line' }))]
       const left = out.leftOff === 'waits' ? ', left off waits for a yes' : out.leftOff === 'refused' ? ', left off turned down before' : parsed.leftOff ? ', left off noted' : ''
       let next = note(out.doc, 'report', `report: ticked ${ticked.length}, added ${added.length}${left}`, task.id, at)
       next = touch(next, task.id, at)
       const progress = progressOf(next, task.id)
-      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, waiting, refused, leftOff: parsed.leftOff ?? null, progress, inboxIndex: -1 }
+      const outcome: ReportOutcome = { task: { id: task.id, title: task.title }, ticked, added, skipped, waiting, refused, leftOff: parsed.leftOff ?? null, progress, inboxIndex: null }
       return { doc: next, result: outcome }
     })
-    const inbox = store.appendInbox({ text, taskId: result.task.id, at })
-    result.inboxIndex = inbox.index
+    // Applied: it is on the board, so it does not wait too. Filed when nothing of it could land, or a line could not be placed: the person decides.
+    const landed = result.ticked.length + result.added.length + there > 0 || result.leftOff !== null
+    if (!landed || unsure) result.inboxIndex = store.appendInbox({ text, taskId: result.task.id, at }).index
     const lines = [
-      `Report applied to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.waiting.length ? ', left off waits for a yes' : result.refused.length ? ', left off turned down before' : result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done. Delivered to the VAULT inbox (#${inbox.index}).`,
+      `${landed ? 'Report applied' : 'Not applied'} to ${result.task.title} (#${result.task.id}): ticked ${result.ticked.length}, added ${result.added.length}, skipped ${result.skipped.length}${result.waiting.length ? ', left off waits for a yes' : result.refused.length ? ', left off turned down before' : result.leftOff ? ', left off noted' : ''}. ${result.progress.done}/${result.progress.total} done.${result.inboxIndex === null ? '' : ` It waits in the VAULT inbox (#${result.inboxIndex}).`}`,
     ]
     for (const t of result.ticked) lines.push(`  ticked:  ${t.title} (#${t.id})`)
     for (const a of result.added) lines.push(`  added:   ${a.title} (#${a.id})${a.done ? ' [done]' : ''}`)

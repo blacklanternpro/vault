@@ -1,7 +1,7 @@
 import { memo, type DragEvent, type MouseEvent } from 'react'
 import { daysUntil } from '../model/doc'
 import { dueWord } from '../model/dates'
-import { dateOf } from '../shell/time'
+import { dateOf } from '../session/time'
 import { ByClaude } from './ByClaude'
 import { ClockMark, useClockOn } from './Clock'
 import { endDrag, startDrag } from './drag'

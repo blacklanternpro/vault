@@ -1,5 +1,5 @@
 import { daysUntil } from '../model/doc'
-import { dueLabel, dueTone } from './time'
+import { dueLabel, dueTone } from '../session/time'
 
 /**
  * The date on a card's meta line. It warms as the day comes: quiet past a week

@@ -6,7 +6,7 @@ import { addNode, byId, highId, logEvent, removeNode, trailOf, withSeq } from '.
 import { merge } from '../model/merge'
 import { seedDoc } from '../model/seed'
 import type { Doc } from '../model/types'
-import { useHistory, type DocHistory } from './useHistory'
+import { useHistory, type DocHistory, type Way } from './useHistory'
 
 /*
  * The undo stack as it behaves today (audit 12: nothing covered undo
@@ -413,5 +413,34 @@ describe('useHistory', () => {
     act(() => void t.h.undo())
     expect(byId(t.h.doc, id)).toBeUndefined()
     expect(t.h.doc.nodes.at(-1)).toMatchObject({ id: id + 1, title: 'mine' })
+  })
+})
+
+describe('a mark on a step', () => {
+  it('is told each time undo or redo crosses that step, and no other, though another writer’s change came in between', () => {
+    const told: string[] = []
+    let h: DocHistory<string> | null = null
+    function Probe() {
+      h = useHistory<string>(seedDoc(), (mark: string, way: Way) => told.push(`${way} ${mark}: ${titles(h!.ref.current).includes('two')}`))
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(createElement(Probe)))
+    act(() => h!.commit(plus(h!.doc, 'one')))
+    act(() => h!.commit(plus(h!.doc, 'two'), undefined, undefined, 'M'))
+    act(() => void h!.receive(plus(h!.doc, 'theirs')))
+    act(() => void h!.undo())
+    expect(told).toEqual([])
+    // The board has already moved when it is told.
+    act(() => void h!.undo())
+    expect(told).toEqual(['undo M: false'])
+    act(() => void h!.undo())
+    act(() => void h!.redo())
+    expect(told).toHaveLength(1)
+    act(() => void h!.redo())
+    expect(told).toEqual(['undo M: false', 'redo M: true'])
+    act(() => void h!.undo())
+    expect(told).toHaveLength(3)
+    act(() => root.unmount())
   })
 })

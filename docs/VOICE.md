@@ -210,7 +210,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 
 ### 3.5 Sync: the local bridge (Phase 1) and the Wire (Phase 3) — data: plain, no jokes
 
-**Phase 1 — the local bridge (what ships now, G1 + G3).** The bridge can't tell who wrote a change, so every string names `vault-agent`, never `claude`, and an outside copy that isn't merged goes to **snapshots**, not `inbox/`. These are the strings in `src/model/sync.ts` (`adoptMessage`), `src/shell/useBridge.ts` and `agent/src/http.ts`; keep them in step.
+**Phase 1 — the local bridge (what ships now, G1 + G3).** The bridge can't tell who wrote a change, so every string names `vault-agent`, never `claude`, and an outside copy that isn't merged goes to **snapshots**, not `inbox/`. These are the strings in `src/model/sync.ts` (`adoptMessage`), `src/session/useBridge.ts` and `agent/src/http.ts`; keep them in step.
 
 | id | Now | When | Where | Was |
 | --- | --- | --- | --- | --- |

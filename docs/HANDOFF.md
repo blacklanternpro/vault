@@ -54,7 +54,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 - **Paste a tree, inbox drafts, copy as tree.** `Ctrl+V` of any list makes a draft in `inbox/` (`m` files it, `x` drops it, `i` jumps there; nothing in it runs); `E` / `export --tree` copies the board as a tree.
 - **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` (rounded to the second, as `/classic/` books it) as one undo step. Deleting the task it runs on (or its folder) books the time first and stops it (`clock off`); undo brings the task back with its time.
 - **Time by folder and the weekly review.** `T` / `time nov`, `W` / `review`, in the sheet.
-- **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step. A report an agent posts to the PC helper waits as a line in `inbox/` (22 Dec) until it is applied or dismissed, and stays on the helper until then.
+- **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step. A report an agent posts to the PC helper waits as a line in `inbox/` (22 Dec) until it is applied or dismissed, and stays on the helper until then. Undoing an applied one puts it back. One `vault-agent report` applied itself does not wait there; one it could not apply does.
 - Letter keys typed with Shift match by the typed character, and a verb refuses words it does not take, so a search stays a search.
 
 **`/classic/` is kept**, untouched (no file under `src/shell/` or `src/index.css` changed in slice 2), reading and writing the same saved board, until Jake says kill it.
@@ -74,7 +74,7 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 **One message place, and the offer that stays (call 5).** The home has one message place, the prompt line's right end, and a newer message replaces the last. An offer that must not be lost — the bridge's `restore mine`, and `redo` after undoing the helper's change — gets its own mark there, left of the hint, and stays until answered or until the board changes; the next message does not replace it. A held save (`not saving: … · save over it`) keeps its own late-red mark the same way.
 
 **For Jake, known and not fixed here.**
-- The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/shell/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
+- The bridge's `token-saved` line still says `bridge token saved. turn the bridge on in the menu to connect`. It lives in `src/session/useBridge.ts`, which slice 2 does not touch; at the home the switch is in the wire sheet (`w`).
 - The look pass (11 Dec): see "Feel-check notes" below.
 
 **Feel-check notes** (the look pass on the built preview, 11 Dec, at 1440×900 and 1280×720; seen, not fixed here, for the chief to route). Fixed in the final pass, so gone from this list: the report plan's ticks (now the home's `[x]` / `[ ]` in ink, still real checkboxes), the review cutting a task's name (its quiet meta gives way first), and the draft's missing stems (dashed until filed).
