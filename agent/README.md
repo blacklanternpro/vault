@@ -191,8 +191,9 @@ With "Local agent bridge" on, the app (`src/model/bridge.ts`, `src/shell/useBrid
 2. polls `GET /doc` and remembers the `rev` it last saw;
 3. on a local change, `PUT /doc` with `base` = that rev;
 4. on `409`, merges with the envelope in the response and puts again with its `rev`;
-5. shows `GET /inbox` items as a notice per report and `DELETE /inbox/<id>`s
-   them once read;
+5. shows `GET /inbox` items as a line each in `inbox/` (at `/classic/`, a
+   notice) and `DELETE /inbox/<id>`s each once it is applied or dismissed
+   (`/classic/`: once read);
 6. optionally reads `GET /events?since=<lastSeen>` for "since last time".
 
 ## The MCP server (`vault-agent mcp`)

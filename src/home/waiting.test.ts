@@ -7,7 +7,7 @@ import { runShell } from '../model/shell'
 import type { Doc } from '../model/types'
 import { push } from '../model/verbs'
 import { actionForKey, perform, type Ctx } from './actions'
-import { waitingOf } from './waiting'
+import { inboxLines, lineName } from './inbox'
 import { performCall, previewCall } from './commands'
 import { INITIAL_UI, type Ui } from './state'
 
@@ -24,11 +24,12 @@ function doc(): Doc {
   d = push(d, { folder: 'brand', agreed: false, tasks: [{ title: 'Favicon', subtasks: ['draw it'] }] }, NOW).doc
   return addDraft(d, parseTree('site/\n  HERO\n  NAV')!).doc
 }
+const waitingOf = (d: Doc) => inboxLines(d, []).filter((l) => l.kind !== 'draft')
 const [DUE, NEXT, BRAND] = ['ask-2-due', 'ask-2-next', 'push-brand']
 
 describe('what waits in inbox/', () => {
   it('lists asks, then proposals, by name; i goes to the first', () => {
-    expect(waitingOf(doc()).map((x) => [x.id, x.name])).toEqual([[DUE, 'SITE REDESIGN due'], [NEXT, 'SITE REDESIGN next'], [BRAND, 'brand/']])
+    expect(waitingOf(doc()).map((x) => [x.id, lineName(x)])).toEqual([[DUE, 'SITE REDESIGN due'], [NEXT, 'SITE REDESIGN next'], [BRAND, 'brand/']])
     expect(perform('jump-inbox', ctx(doc())).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'draft', id: DUE }])
   })
 
@@ -49,7 +50,7 @@ describe('what waits in inbox/', () => {
     const no = perform('drop', ctx(doc(), { draft: BRAND }))
     expect(no.doc!.nodes).toEqual(doc().nodes)
     expect(no.say!.text).toBe('dropped. undo')
-    expect(no.ui).toEqual([{ type: 'draft', id: NEXT }])
+    expect(no.ui).toEqual([{ type: 'draft', id: no.doc!.notes.at(-1)!.id }])
     expect(perform('take', ctx(doc()), { text: BRAND }).say!.text).toBe('took it: brand/ · 2 rows · undo')
   })
 

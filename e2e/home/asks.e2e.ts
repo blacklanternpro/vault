@@ -29,7 +29,7 @@ test.beforeEach(async ({ context, page }) => {
 })
 
 test('a change waits on its own line; y keeps it, Ctrl+Z asks again, n drops it', async ({ page }) => {
-  await expect(page.getByRole('button', { name: 'Go to the inbox, changes waiting', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Go to the inbox, 3 waiting', exact: true })).toBeVisible()
   await page.keyboard.press('i')
   await expect(item(page, 'ask-20-due')).toHaveText(/TENANT PORTAL_?· due 24 dec 2030 → 30 dec 2030/)
   await expect(item(page, 'ask-20-due')).toHaveAttribute('data-cursor', '')
@@ -80,4 +80,32 @@ test('it is no note of his: /classic/ does not show it', async ({ page }) => {
   await page.goto('/classic/')
   await expect(page.getByTestId('inbox-head')).toBeVisible()
   await expect(page.locator('[data-note-id]')).toHaveCount(0)
+})
+
+test('one inbox: changes for a yes, then reports, then drafts; the spine counts them; the keys walk down as each is answered', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    if (!sessionStorage.getItem('left')) localStorage.setItem('vault:inbox', JSON.stringify([{ taskId: 4, at: 1_700_000_000_000, text: '- [x] motion pass' }]))
+    sessionStorage.setItem('left', '1')
+    const env = JSON.parse(localStorage.getItem('vault:doc')!)
+    if (env.doc.notes.length === 3) env.doc.notes.splice(1, 1, { id: 'draft-a', date: '12.22.26', text: 'site/\n  HERO\n    copy' })
+    localStorage.setItem('vault:doc', JSON.stringify(env))
+  })
+  await page.reload()
+  const inbox = page.locator('[data-inbox]')
+  await expect(page.getByRole('button', { name: 'Go to the inbox, 4 waiting', exact: true })).toBeVisible()
+  await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'board')
+  // Tucked, a change cannot say what it is, so it takes no answer: a click opens the directory on it.
+  await item(page, 'ask-20-due').hover()
+  await expect(page.getByRole('button', { name: 'Yes to TENANT PORTAL due' })).toBeHidden()
+  await item(page, 'ask-20-due').getByText('TENANT PORTAL').click()
+  await expect(page.getByTestId('home')).toHaveAttribute('data-face', 'tree')
+  await expect(item(page, 'ask-20-due')).toHaveAttribute('data-cursor', '')
+  expect(await inbox.evaluateAll((els) => els.map((el) => el.getAttribute('data-inbox')))).toEqual(['ask', 'proposal', 'report', 'draft'])
+  const on = page.locator('[data-inbox]:has([data-cursor])')
+  for (const [key, next] of [['y', 'proposal'], ['n', 'report'], ['x', 'draft']]) {
+    await page.keyboard.press(key)
+    await expect(on).toHaveAttribute('data-inbox', next)
+  }
+  await page.keyboard.press('x')
+  await expect(page.getByRole('button', { name: 'Go to the inbox', exact: true })).toBeVisible()
 })

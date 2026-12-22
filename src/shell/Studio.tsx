@@ -171,15 +171,19 @@ export function Studio() {
 
   /* ------------------------------------------------------------ persistence */
 
-  useEffect(() => {
-    if (holdSave) return
-    const json = JSON.stringify(doc)
-    if (json === lastSaved.current) return
-    const ok = save(doc)
+  /** Saves the board unless it is what is on disk already. True when it is on disk. */
+  const write = useCallback((d: Doc): boolean => {
+    const json = JSON.stringify(d)
+    if (json === lastSaved.current) return true
+    const ok = save(d) !== false
     if (ok) lastSaved.current = json
     setSaveFailed(!ok)
     if (ok) setSavedAt(Date.now())
-  }, [doc, holdSave])
+    return ok
+  }, [])
+  useEffect(() => {
+    if (!holdSave) write(doc)
+  }, [doc, holdSave, write])
 
   const { replace, adopt } = history
   useEffect(
@@ -237,14 +241,15 @@ export function Studio() {
   const bridge = useBridge({
     doc,
     live: history.ref,
+    saved: () => !holdSave && write(history.ref.current),
     // The bridge's copy (taken or merged) is one undo step: Ctrl+Z puts back what you had, and earlier undo stays.
     // Over the never-saved sample it simply replaces it (no step back to the sample).
     adopt: (d, how) => {
       lastSaved.current = ''
-      if (how.undoable) history.replace(d)
-      else history.adopt(d)
       const moved = how.remapped
-      if (!moved?.size) return
+      const back = how.undoable ? history.receive(d, moved) : undefined
+      if (!back) history.adopt(d)
+      if (!moved?.size) return back
       // Both sides minted the same new id; yours moved. Follow it wherever the shell holds it.
       const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
       setOpenId(to)
@@ -254,6 +259,7 @@ export function Studio() {
       setEditing((e) => (e && moved.has(e.id) ? { ...e, id: moved.get(e.id)! } : e))
       setDraft((d) => (d && d.where !== 'board' && d.parent != null && moved.has(d.parent) ? { ...d, parent: moved.get(d.parent)! } : d))
       if (clock.session && moved.has(clock.session.id)) clock.start(moved.get(clock.session.id)!, clock.session.startedAt)
+      return back
     },
     // "restore mine": your board as it was before that, as one undoable change (pushed on the next contact).
     restore: (d) => {

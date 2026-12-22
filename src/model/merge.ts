@@ -256,7 +256,13 @@ export function countChanges(a: Doc, b: Doc): number {
   return n
 }
 
-function remapIds(doc: Doc, map: Map<number, number>): Doc {
+/** The doc with rows' ids moved (old → new) and every reference to them; the same doc when it holds none of them. */
+export function moveIds(doc: Doc, map: ReadonlyMap<number, number>): Doc {
+  if (!map.size || !(doc.nodes.some((n) => map.has(n.id)) || doc.events.some((e) => e.node !== undefined && map.has(e.node)))) return doc
+  return sanitizeDoc(remapIds(doc, map))
+}
+
+function remapIds(doc: Doc, map: ReadonlyMap<number, number>): Doc {
   const to = (id: number | null | undefined) => (id != null && map.has(id) ? map.get(id)! : id)
   return {
     ...doc,

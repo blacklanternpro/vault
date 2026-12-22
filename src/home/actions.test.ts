@@ -12,6 +12,7 @@ import type { Doc } from '../model/types'
 import { matchReport, parseReport } from '../model/report'
 import { ACTIONS, BATCH, LATER, actionForKey, batches, menuFor, perform, performBatch, wireLine, type Ctx, type Target, type WireState } from './actions'
 import type { Session } from '../model/session'
+import { reportKey, type Report } from './inbox'
 import { INITIAL_UI, type Say, type Ui } from './state'
 
 /*
@@ -1303,5 +1304,54 @@ describe('the report paste', () => {
     const keys = rows.map((r) => (r.kind === 'leftOff' ? 'leftOff' : `${r.kind}:${r.title}`))
     expect(keys).toEqual(['tick:Create wireframes', 'add:QA pass'])
     expect(new Set(keys).size).toBe(keys.length)
+  })
+})
+
+describe('reports waiting in inbox/', () => {
+  const report = (taskId: number | undefined, text: string, at = NOW - 7_200_000): Report => {
+    const r = { at, text, ...(taskId !== undefined && { taskId }) }
+    return { key: reportKey(r), ...r }
+  }
+  const a = report(2, '- [x] Create wireframes\n- [ ] QA pass')
+  const lost = report(999, 'the words', NOW - 1000)
+  const on = (reports: readonly Report[], ui: Partial<Ui> = {}, doc = seedDoc()): Ctx => ({ ...ctx(doc, { zone: 'tree', face: 'tree', ...ui }), reports: () => reports })
+  const rowsOf = (doc: Doc, r: Report) => matchReport(doc, 2, parseReport(r.text)).rows
+
+  it('i goes to the first; on it Enter opens and x dismisses, and neither touches a row', () => {
+    expect(perform('jump-inbox', on([a, lost])).ui).toEqual([{ type: 'face', face: 'tree' }, { type: 'draft', id: a.key }])
+    const c = on([a, lost], { draft: a.key, marks: [8] })
+    expect([actionForKey(key('Enter'), c)?.id, actionForKey(key('x'), c)?.id, actionForKey(key('m'), c)?.id]).toEqual(['open-report', 'dismiss-report', undefined])
+    // One that is gone has no keys of its own.
+    expect(actionForKey(key('Enter'), on([], { draft: a.key }))).toBeUndefined()
+  })
+
+  it('open-report: the sheet on its task; with no task, on the words alone', () => {
+    expect(perform('open-report', on([a], { draft: a.key })).ui).toEqual([{ type: 'draft', id: a.key }, { type: 'sheet', sheet: { kind: 'report', id: 2, report: a.key } }])
+    expect(perform('open-report', on([a, lost]), { text: lost.key }).ui).toEqual([{ type: 'draft', id: lost.key }, { type: 'sheet', sheet: { kind: 'report', id: null, report: lost.key } }])
+  })
+
+  it('dismiss-report: off the inbox, the board as it was, the keys on the next line', () => {
+    const out = perform('dismiss-report', on([a, lost], { draft: a.key }))
+    expect(out).toEqual({ answered: a, say: { text: 'report dismissed. put it back', code: 0 }, ui: [{ type: 'sheet', sheet: null }, { type: 'draft', id: lost.key }] })
+    expect(perform('dismiss-report', on([a, lost], { draft: null }), { text: a.key }).ui).toEqual([{ type: 'sheet', sheet: null }])
+  })
+
+  it('applied, it is answered with one change of the board; again, it is refused and changes nothing', () => {
+    const doc = seedDoc()
+    const out = perform('report', on([a], {}, doc), { id: 2, rows: rowsOf(doc, a), report: a.key })
+    expect(out.answered).toEqual(a)
+    expect(out.say!.text).toBe('report: 1 ticked, 1 added')
+    expect(childrenOf(out.doc!, 2).filter((n) => n.title === 'QA pass')).toHaveLength(1)
+    // Another tab, or a second press: no longer waiting.
+    const again = perform('report', on([], {}, out.doc!), { id: 2, rows: rowsOf(doc, a), report: a.key })
+    expect(again).toEqual({ say: { text: 'that report is no longer waiting.', code: 1 }, ui: [{ type: 'sheet', sheet: null }] })
+    // Still listed (the save was refused, the helper came back): its plan is empty by then.
+    expect(rowsOf(out.doc!, a)).toEqual([])
+    expect(perform('report', on([a], {}, out.doc!), { id: 2, rows: [], report: a.key }).answered).toBeUndefined()
+  })
+
+  it('a pasted report answers nothing waiting', () => {
+    const doc = seedDoc()
+    expect(perform('report', on([a], {}, doc), { id: 2, rows: rowsOf(doc, a) }).answered).toBeUndefined()
   })
 })

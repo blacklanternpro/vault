@@ -1,3 +1,4 @@
+import { BRIDGE_BASE_KEY } from './bridge.js'
 import { sanitizeDoc } from './doc.js'
 import { looksLikeSpeck, parseLegacy } from './legacy.js'
 import { seedDoc } from './seed.js'
@@ -104,7 +105,7 @@ export function listBackups(): Backup[] {
   }
 }
 
-/** Newest snapshot time, kept under its own tiny key so the every-save check never parses the snapshots. */
+/** When the last snapshot was taken, kept under its own tiny key so the every-save check never parses the snapshots. */
 const BACKUP_AT_KEY = 'vault:backups:at'
 
 /** What the newest snapshot's time was last written as (`vault:backups:at`), or null: the key a cache of the list can hang on. */
@@ -164,15 +165,16 @@ function latestSnapshotAt(s: Storage): number | null {
   }
 }
 
-/** Writes the list, thinned until it fits. True when some had to go for room. */
-function writeBackups(s: Storage, list: Backup[]): boolean {
+/** Writes the list, thinned until it fits; `at` is when the last one was taken. Says what was kept, and whether some had to go for room. */
+function writeBackups(s: Storage, list: Backup[], at: number): { kept: Backup[]; trimmed: boolean } {
   let keep = keepSnapshots(list, Date.now())
   let trimmed = false
   while (keep.length) {
     try {
       s.setItem(BACKUP_KEY, JSON.stringify(keep))
-      s.setItem(BACKUP_AT_KEY, String(keep[0].at))
-      return trimmed
+      // When one was last taken, not the first one's own time: after the clock was put back, that one is still to come.
+      s.setItem(BACKUP_AT_KEY, String(at))
+      return { kept: keep, trimmed }
     } catch {
       // Out of room: thin the snapshots and try again.
       keep = thin(keep)
@@ -181,26 +183,44 @@ function writeBackups(s: Storage, list: Backup[]): boolean {
   }
   s.removeItem(BACKUP_KEY)
   s.removeItem(BACKUP_AT_KEY)
-  return trimmed
+  return { kept: [], trimmed }
+}
+
+function putBack(s: Storage, [list, at]: [string | null, string | null]): void {
+  try {
+    if (list != null) s.setItem(BACKUP_KEY, list)
+    if (at != null) s.setItem(BACKUP_AT_KEY, at)
+  } catch {
+    /* another tab took the room meanwhile */
+  }
 }
 
 /**
  * Snapshots are the one thing of ours that can give way when storage is full.
  * Thins them by half (then half again) until `attempt` succeeds, and says
- * whether it had to. False if even with no snapshots left it does not.
+ * whether it had to. False, with the snapshots as they were, if even with
+ * none left it does not.
  */
 function makeRoom(s: Storage, attempt: () => void): SaveResult {
   // Read only once it is out of room: reading means parsing every snapshot, and most saves fit.
   let list: Backup[] | null = null
+  /** The snapshots as they were: put back when even their room is not enough, or a refused save would cost them too. */
+  let was: [string | null, string | null] = [null, null]
   for (;;) {
     try {
       attempt()
       return list ? 'trimmed' : true
     } catch {
-      list ??= listBackups()
-      if (!list.length) return false
+      if (!list) {
+        list = listBackups()
+        was = [s.getItem(BACKUP_KEY), s.getItem(BACKUP_AT_KEY)]
+      }
+      if (!list.length) {
+        putBack(s, was)
+        return false
+      }
       list = thin(list)
-      writeBackups(s, list)
+      writeBackups(s, list, Number(was[1]) || (list[0]?.at ?? 0))
     }
   }
 }
@@ -221,13 +241,15 @@ function takeSnapshot(doc: Doc, force = false): { newest: boolean; trimmed: bool
   if (!s || doc.nodes.length + doc.notes.length === 0) return no
   const at = latestSnapshotAt(s)
   // The every-save path: decided from one tiny key, without parsing the snapshots.
-  if (!force && at != null && Date.now() - at < BACKUP_EVERY_MS) return no
+  // A last one still to come means the clock was put back: due, or there would be none until then.
+  const since = at == null ? Infinity : Date.now() - at
+  if (!force && since >= 0 && since < BACKUP_EVERY_MS) return no
   const list = listBackups()
   const latest = list[0]
   if (latest && JSON.stringify(latest.doc) === JSON.stringify(doc)) return { newest: true, trimmed: false }
   const now = Date.now()
-  const trimmed = writeBackups(s, [{ at: now, doc }, ...list])
-  return { newest: s.getItem(BACKUP_AT_KEY) === String(now), trimmed }
+  const { kept, trimmed } = writeBackups(s, [{ at: now, doc }, ...list], now)
+  return { newest: kept.some((b) => b.at === now), trimmed }
 }
 
 /* -------------------------------------------------------------- load / save */
@@ -249,8 +271,12 @@ export function load(): LoadResult {
       snapshot(doc)
       return { doc, origin: 'saved' }
     } catch {
+      // What was agreed with the bridge goes with the board it was agreed on: against it, the older board loaded here would read as an edit, and be pushed over the bridge's good copy.
+      s.removeItem(BRIDGE_BASE_KEY)
       // Never overwrite what we could not read: park it (making room if we must), then fall back to the newest snapshot.
-      const latest = listBackups()[0]
+      const list = listBackups()
+      // One dated in the future was taken before the clock was put back, so it is not the newest.
+      const latest = list.find((b) => b.at <= Date.now()) ?? list[0]
       const parked = makeRoom(s, () => s.setItem(`vault:unreadable:${Date.now()}`, raw))
       const kept = parked
         ? 'The unreadable copy has been kept aside.'
@@ -363,15 +389,38 @@ export function askToPersist(): void {
   }
 }
 
+/** The board in a saved text, or null when there is none or it cannot be read. */
+function readable(raw: string | null): Doc | null {
+  try {
+    return raw == null ? null : readDoc(raw)
+  } catch {
+    return null
+  }
+}
+
+/** The board on disk now, or null when there is none to read. */
+export function onDisk(): Doc | null {
+  try {
+    return readable(storage()?.getItem(DOC_KEY) ?? null)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Around another tab's save, for `planTab`: what was on disk before it, and
+ * what is there now if someone has saved since. Read only when asked: most
+ * saves need neither.
+ */
+export type SavedAround = { before: () => Doc | null; since: () => Doc | null }
+
 /** Calls back when another tab saves, with the doc it saved. */
-export function subscribe(onChange: (doc: Doc) => void): () => void {
+export function subscribe(onChange: (doc: Doc, around: SavedAround) => void): () => void {
   const handler = (e: StorageEvent) => {
     if (e.key !== DOC_KEY || e.newValue == null) return
-    try {
-      onChange(readDoc(e.newValue))
-    } catch {
-      /* the other tab wrote something we cannot read; keep what we have */
-    }
+    // What we cannot read is not taken: keep what we have.
+    const doc = readable(e.newValue)
+    if (doc) onChange(doc, { before: () => readable(e.oldValue), since: () => (storage()?.getItem(DOC_KEY) === e.newValue ? null : onDisk()) })
   }
   window.addEventListener('storage', handler)
   return () => window.removeEventListener('storage', handler)

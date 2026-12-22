@@ -138,7 +138,7 @@ body {
   box-shadow: 0 0 0 1.5px #aeb3bc;
 }
 
-/* A draft waits in inbox/. */
+/* Something waits in inbox/. */
 .spine-dot {
   position: absolute;
   top: 6px;

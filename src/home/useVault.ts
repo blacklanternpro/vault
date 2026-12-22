@@ -4,19 +4,22 @@ import { sameDoc } from '../model/merge'
 import { bookSession, followSession, type Session } from '../model/session'
 import { reviewOffer } from '../model/review'
 import { runShell, type ShellResult } from '../model/shell'
-import { askToPersist, backupsStamp, listBackups, load, noteExport, save, snapshot, subscribe, writeSeen, type Backup } from '../model/store'
+import { askToPersist, backupsStamp, listBackups, load, noteExport, onDisk, readDoc, save, snapshot, subscribe, writeSeen, type Backup, type SavedAround } from '../model/store'
+import { planTab } from '../model/tabs'
 import type { Doc } from '../model/types'
 import { downloadText } from '../shell/clipboard'
 import { useBridge } from '../shell/useBridge'
 import { useHistory } from '../shell/useHistory'
 import { useSession } from '../shell/useSession'
 import { isoToday } from '../shell/time'
-import { batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
+import { REPORT_GONE, batches, perform, performBatch, wireLine, type Ctx, type Outcome, type Target, type WireState } from './actions'
 import { setClock } from './Clock'
 import { performCall, previewCall } from './commands'
+import { inboxLines, lineName, type InboxLine } from './inbox'
 import { setMarks } from './marks'
 import { readLine, type Reading } from '../model/prompt'
 import { INITIAL_UI, reduce, type Say, type Ui, type UiEvent } from './state'
+import { useReports } from './useReports'
 
 /*
  * The home's session: the doc (with its undo history, its save and the other
@@ -53,6 +56,8 @@ export type Vault = {
   held: { text: string; act: { label: string; run: () => void } } | null
   /** The PC helper's bridge as the wire sheet tells it (whether a token is saved, never the token). */
   wire: WireState
+  /** What waits in inbox/, top down: the reports agents left, then the drafts. */
+  inbox: readonly InboxLine[]
 }
 
 export const VaultContext = createContext<Vault | null>(null)
@@ -210,22 +215,23 @@ export function useVaultSession(): Vault {
   /* ---------------------------------------------------------- persistence */
 
   const trimSaid = useRef(false)
-  /** Saves the board unless it is what is on disk already, and says what the person should know about it. */
+  /** Saves the board unless it is what is on disk already, and says what the person should know about it. True when it is on disk. */
   const write = useCallback(
-    (d: Doc) => {
+    (d: Doc): boolean => {
       const json = JSON.stringify(d)
-      if (json === lastSaved.current) return
+      if (json === lastSaved.current) return true
       const saved = save(d)
       if (!saved) {
         send({ type: 'say', say: { text: 'not saved: this browser refused the write. export now', code: 1 } })
-        return
+        return false
       }
       lastSaved.current = json
       // An untouched sample is never written, so the first save is of a board worth keeping.
       askToPersist()
-      if (saved !== 'trimmed' || trimSaid.current) return
+      if (saved !== 'trimmed' || trimSaid.current) return true
       trimSaid.current = true
       send({ type: 'say', say: { text: 'snapshots trimmed to fit. export now', code: 1 } })
+      return true
     },
     [send],
   )
@@ -234,18 +240,61 @@ export function useVaultSession(): Vault {
     if (!holdSave) write(doc)
   }, [doc, holdSave, write])
 
-  const { adopt, amend } = history
-  useEffect(
-    () =>
-      subscribe((remote) => {
-        // Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change.
-        adopt(remote)
-        // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
-        const now = history.ref.current
-        lastSaved.current = JSON.stringify(highId(now) > highId(remote) ? remote : now)
-      }),
-    [adopt, history.ref],
+  /**
+   * Both sides minted the same new id and yours moved: whatever holds it here
+   * follows, in the same pass as the board. The clocked task's clock goes with
+   * it, from the same start.
+   */
+  const followIds = useCallback(
+    (moved: ReadonlyMap<number, number> | undefined) => {
+      if (!moved?.size) return
+      const was = clockRef.current
+      const clock = followSession(was, moved)
+      if (clock !== was) setSession(clock)
+      send({ type: 'moved', ids: moved })
+    },
+    [send, setSession],
   )
+
+  const { adopt, amend } = history
+  useEffect(() => {
+    /** Another tab's change is not this tab's to undo, so it does not go on this tab's undo stack. The board already on screen is no change. */
+    const show = (doc: Doc) => {
+      adopt(doc)
+      // On disk now: this board. Only an id counter of ours that is ahead of theirs is still to be written.
+      const now = history.ref.current
+      lastSaved.current = JSON.stringify(highId(now) > highId(doc) ? doc : now)
+    }
+    const heard = (remote: Doc, around: SavedAround) => {
+      const mine = history.ref.current
+      // A board whose saving is held was never this tab's to put on disk.
+      const unsaved = !holdSave && JSON.stringify(mine) !== lastSaved.current
+      const since = around.since()
+      const plan = planTab({ mine, unsaved, theirs: remote, before: unsaved || since ? around.before() : null, since })
+      if (plan.act === 'wait') return
+      if (plan.doc === remote) {
+        show(remote)
+        return followIds(plan.moved)
+      }
+      // Two saves at once: this tab puts them together, and the other takes that.
+      if (plan.clash) snapshot(remote, true)
+      adopt(plan.doc)
+      followIds(plan.moved)
+      lastSaved.current = ''
+      if (!holdSave) write(history.ref.current)
+    }
+    const stop = subscribe(heard)
+    // Brought back by the Back button, a page was told nothing of what was saved while it was away.
+    const onShow = (e: PageTransitionEvent) => {
+      const saved = e.persisted && !holdSave ? onDisk() : null
+      if (saved) heard(saved, { before: () => (lastSaved.current ? readDoc(lastSaved.current) : null), since: () => null })
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      stop()
+      window.removeEventListener('pageshow', onShow)
+    }
+  }, [adopt, followIds, history.ref, holdSave, write])
 
   /* -------------------------------------------------------- last seen */
   /*
@@ -276,31 +325,14 @@ export function useVaultSession(): Vault {
   const bridge = useBridge({
     doc,
     live: history.ref,
+    saved: () => !holdSave && write(history.ref.current),
     // The bridge's copy is one undo step; over the never-saved sample it simply replaces it.
     adopt: (d, how) => {
       lastSaved.current = ''
-      if (how.undoable) history.replace(d)
-      else history.adopt(d)
-      const moved = how.remapped
-      if (!moved?.size) return
-      // The clocked task's id moved too: the clock goes with it, from the same start.
-      const was = clockRef.current
-      const clock = followSession(was, moved)
-      if (clock !== was) setSession(clock)
-      // Both sides minted the same new id; yours moved. Follow it wherever the ui holds it.
-      const to = (id: number | null) => (id != null && moved.has(id) ? moved.get(id)! : id)
-      const cur = uiRef.current
-      if (cur.cursor !== to(cur.cursor)) send({ type: 'cursor', id: to(cur.cursor) })
-      if (cur.open != null && cur.open !== to(cur.open)) send({ type: 'open', id: to(cur.open) })
-      if (cur.cwd !== to(cur.cwd)) send({ type: 'cwd', id: to(cur.cwd), doc: d })
-      const e = cur.edit
-      if (e) {
-        if (e.kind === 'new') {
-          const parent = to(e.parent)
-          const before = to(e.before)
-          if (parent !== e.parent || before !== e.before) send({ type: 'edit', edit: { ...e, parent, before } })
-        } else if (moved.has(e.id)) send({ type: 'edit', edit: { ...e, id: moved.get(e.id)! } })
-      }
+      const back = how.undoable ? history.receive(d, how.remapped) : undefined
+      if (!back) history.adopt(d)
+      followIds(how.remapped)
+      return back
     },
     // Yours is back: the offer is answered.
     restore: (d) => {
@@ -336,6 +368,11 @@ export function useVaultSession(): Vault {
   const settingsRef = useRef(settings)
   settingsRef.current = settings
 
+  /* ------------------------------------------------- reports in inbox/ */
+
+  const { reports, current: reportsNow, answer, putBack } = useReports(bridge.inbox, bridge.dismissInbox)
+  const inbox = useMemo(() => inboxLines(doc, reports), [doc, reports])
+
   /** The say `wire on` put up (`bridge connecting · HOST`): once the bridge has answered, or not, it is brought up to date. */
   const connecting = useRef<Say | null>(null)
   useEffect(() => {
@@ -348,8 +385,15 @@ export function useVaultSession(): Vault {
 
   /* ------------------------------------------------------------- settle */
 
-  // Whatever points at a row that went (deleted, undone, another writer) is dropped.
-  useEffect(() => send({ type: 'settle', doc }), [doc, send])
+  // Whatever points at a row or a report that went (deleted, undone, answered in another tab, another writer) is dropped.
+  useEffect(() => {
+    const { sheet } = uiRef.current
+    const keys = reports.map((r) => r.key)
+    // Its sheet is open and it was answered elsewhere: the sheet closes, and says why.
+    const gone = sheet?.kind === 'report' && sheet.report !== undefined && !keys.includes(sheet.report)
+    send({ type: 'settle', doc, reports: keys })
+    if (gone) send({ type: 'say', say: { text: REPORT_GONE, code: 0 } })
+  }, [doc, reports, send])
   // A clock on a task that is no longer there has nothing to run for: stopped, nothing booked (as the old board does).
   useEffect(() => {
     if (session && !byId(doc, session.id)) setSession(null)
@@ -359,8 +403,8 @@ export function useVaultSession(): Vault {
 
   const { commit, undo, redo, replace } = history
   const ctx = useCallback(
-    (): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current, clock: clockRef.current }),
-    [history.ref, today],
+    (): Ctx => ({ doc: history.ref.current, ui: uiRef.current, today, now: Date.now(), snaps, wire: wireRef.current, clock: clockRef.current, reports: reportsNow }),
+    [history.ref, reportsNow, today],
   )
 
   /** Puts a doc on the undo stack; true when it changed anything. */
@@ -447,6 +491,8 @@ export function useVaultSession(): Vault {
       if (out.booked) amend(out.booked)
       const changed = out.swap ? swap(out.doc) : put(out.doc)
       if (out.clock !== undefined) setSession(out.clock)
+      // Applied: only once the board that holds it is on disk (until then it waits on, and a second apply finds it all already there). Dismissed: at once.
+      if (out.answered && (!changed || (!holdSave && write(history.ref.current)))) answer(out.answered)
       out.ui?.forEach(send)
       if (out.wire) {
         setSettings({ ...settingsRef.current, enabled: out.wire === 'on' })
@@ -464,9 +510,15 @@ export function useVaultSession(): Vault {
         return
       }
       if (out.open) follow(out.open)
+      if (out.answered && !changed && out.say) {
+        const report = out.answered
+        const run = () => send({ type: 'say', say: putBack(report) ? null : { text: 'not saved: this browser refused the write. export now', code: 1 } })
+        send({ type: 'say', say: { ...out.say, act: { label: 'put it back', run } } })
+        return
+      }
       if (out.say) send({ type: 'say', say: changed ? sayWithUndo(out.say, history.ref.current) : out.say })
     },
-    [amend, back, copyThenSay, history.ref, put, sayWithUndo, send, setSession, setSettings, swap],
+    [amend, answer, back, copyThenSay, history.ref, holdSave, put, putBack, sayWithUndo, send, setSession, setSettings, swap, write],
   )
 
   /** While rows are marked, a BATCH action from a key, or aimed at a marked row, acts on every marked row. */
@@ -494,10 +546,13 @@ export function useVaultSession(): Vault {
     }
   }, [run, send])
 
+  /** The reports by the names `inbox/NAME` gives them, for the shell. */
+  const waitingIn = useCallback((c: Ctx) => inboxLines(c.doc, c.reports?.() ?? []).flatMap((l) => (l.kind === 'report' ? [{ id: l.id, name: lineName(l) }] : [])), [])
+
   const exec = useCallback(
     (line: string) => {
       const c = ctx()
-      const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true })
+      const r: ShellResult = runShell(line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, waiting: waitingIn(c) })
       // A line that changes the board is done by the registry, exactly as by key or mouse; one that names a marked row, on every marked row (performCall).
       if (r.call) {
         const out = performCall(r.call, c)
@@ -531,16 +586,16 @@ export function useVaultSession(): Vault {
       const say: Say = { text: r.text, code: r.code }
       send({ type: 'say', say: changed ? sayWithUndo(say, now) : say })
     },
-    [apply, back, copyThenSay, ctx, history.ref, put, sayWithUndo, send],
+    [apply, back, copyThenSay, ctx, history.ref, put, sayWithUndo, send, waitingIn],
   )
 
   /** The prompt line's reading: a command's hint is what the registry would say. */
-  const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, preview: (call) => previewCall(call, c) }), [])
-  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`), the wire (`wire on`) and the clock (`clock stop`) are all it depends on.
+  const readOf = useCallback((c: Ctx): Reading => readLine(c.ui.line, { doc: c.doc, cwd: c.ui.cwd, now: new Date(c.now), home: true, waiting: waitingIn(c), preview: (call) => previewCall(call, c) }), [waitingIn])
+  // Read from the latest ui and doc: the line, the folder, the board, the offer (`restore mine`), the marks (a command on a marked row runs on them all), the clip (`put`), the wire (`wire on`), the clock (`clock stop`) and the reports (`open inbox/NAME`) are all it depends on.
   const { line, cwd, offer, marks, clip } = ui
   const reading = useMemo(
-    () => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire, clock: session }),
-    [readOf, doc, line, cwd, offer, marks, clip, today, wire, session],
+    () => readOf({ doc, ui: { ...uiRef.current, line, cwd, offer, marks, clip }, today, now: Date.now(), snaps, wire, clock: session, reports: () => reports }),
+    [readOf, doc, line, cwd, offer, marks, clip, today, wire, session, reports],
   )
   const read = useCallback(() => readOf(ctx()), [readOf, ctx])
 
@@ -548,7 +603,7 @@ export function useVaultSession(): Vault {
   const held = useMemo(() => (holdSave ? { text: "not saving: the saved board couldn't be read or set aside. export first", act: { label: 'save over it', run: () => setHoldSave(false) } } : null), [holdSave])
 
   return useMemo(
-    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire }),
-    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire],
+    () => ({ doc, ui, today, run, exec, send, canUndo: history.canUndo, canRedo: history.canRedo, ctx, snaps, reading, read, held, wire, inbox }),
+    [doc, ui, today, run, exec, send, history.canUndo, history.canRedo, ctx, reading, read, held, wire, inbox],
   )
 }

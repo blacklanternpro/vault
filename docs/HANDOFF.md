@@ -54,12 +54,12 @@ The design Jake approved is [`docs/superpowers/specs/2026-12-10-vault-core-desig
 - **Paste a tree, inbox drafts, copy as tree.** `Ctrl+V` of any list makes a draft in `inbox/` (`m` files it, `x` drops it, `i` jumps there; nothing in it runs); `E` / `export --tree` copies the board as a tree.
 - **The session clock.** `s` / `clock PATH`, `clock stop`: a green dot and the time on the row and card, a dot on the spine's `_`; the stop books it to `spent` (rounded to the second, as `/classic/` books it) as one undo step. Deleting the task it runs on (or its folder) books the time first and stops it (`clock off`); undo brings the task back with its time.
 - **Time by folder and the weekly review.** `T` / `time nov`, `W` / `review`, in the sheet.
-- **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step.
+- **The report paste.** `R` / the task card's `paste report`: paste, see the plan, untick, apply as one undo step. A report an agent posts to the PC helper waits as a line in `inbox/` (22 Dec) until it is applied or dismissed, and stays on the helper until then.
 - Letter keys typed with Shift match by the typed character, and a verb refuses words it does not take, so a search stays a search.
 
 **`/classic/` is kept**, untouched (no file under `src/shell/` or `src/index.css` changed in slice 2), reading and writing the same saved board, until Jake says kill it.
 
-**What still waits.** Night (`theme`, Phase 4); in `inbox/`, Phase 3 (the Wire): proposals (`take`, `drop`), captured lines and filing one (`file-line`) — the home's `inbox/` shows drafts only, so a plain note written at `/classic/` shows there and not at the home; `saved 21:14` and `saving` on the prompt line (VOICE gives them their place; neither is built at the home); the phone. **Phase 3:** the Wire, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail icon in the spine.
+**What still waits.** Night (`theme`, Phase 4); in `inbox/`, Phase 3 (the Wire): captured lines and filing one (`file-line`) — the home's `inbox/` shows changes for a yes, reports and drafts only, so a plain note written at `/classic/` shows there and not at the home; `saved 21:14` and `saving` on the prompt line (VOICE gives them their place; neither is built at the home); the phone. **Phase 3:** the Wire, the folder mapping for the Cowork link. **Phase 4:** night, the dotted "waits on" connector, the trail icon in the spine.
 
 **Calls slice 2 made that Jake can reverse at the feel check.**
 - **Drafts live as notes** (id `draft-…`, the draft as tree text), so the save file, the helper and `/classic/` carry them like any note; at `/classic/` a draft shows as a note.

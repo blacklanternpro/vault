@@ -59,7 +59,7 @@ test('a pasted list waits in inbox/ as a draft; m files it; Ctrl+Z brings the dr
   expect(stems).toEqual(Array(4).fill('dashed dashed rgb(123, 128, 138)'))
   // The inbox icon carries a dot while a draft waits, and its name says so.
   await expect(page.locator('.spine-dot')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Go to the inbox, drafts waiting', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Go to the inbox, 1 waiting', exact: true })).toBeVisible()
   await expect.poll(() => count(page)).toBe(31)
 
   await page.keyboard.press('m')

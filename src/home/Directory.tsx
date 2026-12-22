@@ -1,14 +1,12 @@
 import { memo, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import { byId, childrenOf, isCard, kindOf, projectOf, searchPaths, tonightOf } from '../model/doc'
-import { draftStats, draftsOf, type Draft } from '../model/draft'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
-import { AskItem } from './Asks'
-import { waitingOf } from './waiting'
 import { useClock } from './Clock'
 import { columnsOf, wordsOf } from './columns'
-import { draggedDraft, draggedId, endDrag, startDraftDrag } from './drag'
+import { draggedDraft, draggedId, endDrag } from './drag'
+import { InboxItem } from './InboxLines'
 import { Field, Row, type Acts, type RowKind } from './Row'
 import type { Ui } from './state'
 import { useVault } from './useVault'
@@ -282,92 +280,8 @@ const draftDrop = (run: Acts['run'], parent: number | null) => ({
   },
 })
 
-/** How many of a draft's lines show under its head; the rest are counted. */
-const PREVIEW = 8
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
-
-type DraftLine = Draft['lines'][number]
-type Stem = { line: DraftLine; at: number; kids: Stem[] }
-
-/** A draft's lines as a tree: each line under the nearest line above it at a lower level. */
-function stemsOf(lines: readonly DraftLine[]): Stem[] {
-  const top: Stem[] = []
-  const open: Array<{ level: number; kids: Stem[] }> = [{ level: -1, kids: top }]
-  lines.forEach((line, at) => {
-    while (open[open.length - 1].level >= line.level) open.pop()
-    const stem: Stem = { line, at, kids: [] }
-    open[open.length - 1].kids.push(stem)
-    open.push({ level: line.level, kids: stem.kids })
-  })
-  return top
-}
-
-/** A draft's lines on the directory's stems, dashed (`┆ ├╌╌ └╌╌`): not filed yet. */
-function DraftStems({ stems }: { stems: Stem[] }) {
-  return stems.map((s, i) => (
-    <div key={s.at} className={'dr-c dr-pc' + (i === stems.length - 1 ? ' l' : '')}>
-      <div className="dr-pl">
-        {s.line.done === undefined ? '' : s.line.done ? '[x] ' : '[ ] '}
-        {s.line.text}
-      </div>
-      {s.kids.length > 0 && <DraftStems stems={s.kids} />}
-    </div>
-  ))
-}
-
-/**
- * A draft waiting in inbox/: its head (the name, what it holds, a hover `x`;
- * dragged onto a folder or `+ new folder` it files there; reverse video while
- * the keys are on it), then its first lines, quiet, with their ticks, on
- * dashed stems until it is filed. Drawn by the Directory itself on every
- * pass, so it follows the draft and `ui.draft`.
- */
-function DraftItem({ id, draft, on, acts }: { id: string; draft: Draft; on: boolean; acts: Acts }) {
-  const { run, send } = acts
-  const stats = draftStats(draft)
-  const more = draft.lines.length - PREVIEW
-  return (
-    <div className="dr-dh">
-      <span
-        className="dr-row"
-        data-testid={`draft-${id}`}
-        data-cursor={on ? '' : undefined}
-        draggable
-        onDragStart={(e) => {
-          startDraftDrag(e, id)
-          e.currentTarget.setAttribute('data-dragging', '')
-        }}
-        onDragEnd={(e) => {
-          e.currentTarget.removeAttribute('data-dragging')
-          endDrag()
-        }}
-        // A click anywhere on the head puts the keys on the draft (its x drops it instead); the name is the keyboard's way in.
-        onClick={(e) => {
-          if (!(e.target instanceof Element && e.target.closest('.dr-handles'))) send({ type: 'draft', id })
-        }}
-      >
-        <button type="button" className={on ? 'dr-name live dr-cur' : 'dr-name live'} data-part="name">
-          {draft.name}/{on && <span className="dr-cc">_</span>}
-        </button>
-        <em className="dr-meta">
-          {count(stats.tasks, 'task')} · {count(stats.lines, 'line')} · drag onto a folder
-        </em>
-        <span className="dr-handles">
-          <button type="button" className="dr-handle live" aria-label={`Discard the draft ${draft.name}`} onClick={() => run('discard-draft', { text: id })}>
-            x
-          </button>
-        </span>
-      </span>
-      <div className="dr-pv">
-        <DraftStems stems={stemsOf(draft.lines.slice(0, PREVIEW))} />
-        {more > 0 && <div className="dr-pl dr-pm">… {more} more</div>}
-      </div>
-    </div>
-  )
-}
-
 export function Directory() {
-  const { doc, ui, today, run, send, ctx, reading } = useVault()
+  const { doc, ui, today, run, send, ctx, reading, inbox } = useVault()
   const acts = useMemo<Acts>(() => ({ run, send, ctx }), [run, send, ctx])
 
   // Subtasks live in the folded column: a new one started while tucked opens the directory first.
@@ -387,8 +301,6 @@ export function Directory() {
   const path = useMemo(() => new Set(ui.cursor != null ? pathTo(doc, ui.cursor) : []), [doc, ui.cursor])
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
   const revs = useRevs(doc)
-  const drafts = useMemo(() => draftsOf(doc), [doc])
-  const waits = useMemo(() => waitingOf(doc), [doc])
   // Counted from the names, once per change of the board (columns.ts): no line is measured on the page.
   const clocked = useClock()?.id ?? null
   const columns = useMemo(() => columnsOf(doc, { folded, dusted: ui.dusted, clocked, now: dateOf(today), today }), [doc, folded, ui.dusted, clocked, today])
@@ -462,15 +374,10 @@ export function Directory() {
                       <i />
                     </span>
                     <div className="dr-kids">
-                      {waits.map((w, i) => (
-                        <div key={w.id} className={itemCls(i, waits.length + drafts.length, -1)}>
-                          <AskItem item={w} on={ui.draft === w.id} now={t.now.getTime()} acts={acts} />
-                        </div>
-                      ))}
-                      {drafts.length || waits.length ? (
-                        drafts.map((d, i) => (
-                          <div key={d.id} className={itemCls(waits.length + i, waits.length + drafts.length, -1)}>
-                            <DraftItem id={d.id} draft={d.draft} on={ui.draft === d.id} acts={acts} />
+                      {inbox.length ? (
+                        inbox.map((line, i) => (
+                          <div key={line.id} className={itemCls(i, inbox.length, -1)}>
+                            <InboxItem line={line} on={ui.draft === line.id} acts={acts} />
                           </div>
                         ))
                       ) : (

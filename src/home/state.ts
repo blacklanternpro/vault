@@ -21,8 +21,8 @@ export type Edit =
 
 export type Say = { text: string; code: 0 | 1 | 127; act?: { label: string; run: () => void } }
 
-/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card. */
-export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number }
+/** What the one slide-in sheet shows (src/home/Sheet.tsx). `month` is `YYYY-MM`; `id` is the report's card; `report` names the one waiting in inbox/ that it shows (`id` null: it has no task), absent for a pasted one. */
+export type SheetView = { kind: 'settings' } | { kind: 'snapshots' } | { kind: 'wire' } | { kind: 'time'; month: string } | { kind: 'review' } | { kind: 'report'; id: number | null; report?: string }
 
 export type Ui = {
   face: Face
@@ -32,6 +32,8 @@ export type Ui = {
   cwd: number | null
   /** The task card that is open. */
   open: number | null
+  /** Which opening of the card this is: another number for another task, the same when only the open task's id moved, so what is being typed in it stays. */
+  card: number
   folded: readonly number[]
   dusted: boolean
   edit: Edit | null
@@ -56,7 +58,7 @@ export type Ui = {
   marks: readonly number[]
   /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
   clip: Clip | null
-  /** What in inbox/ the keys are on (its note id), a draft (`x` drops it, `m` files it) or what waits for a yes (`y`, `n`): never with a cursor row. */
+  /** The line in inbox/ the keys are on (a note's id, or a report's key: inbox.ts): never with a cursor row; `y` and `n` answer a change, `Enter` opens a report, `m` files a draft, `x` drops either. */
   draft: string | null
   /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
   filing: string | null
@@ -68,6 +70,7 @@ export const INITIAL_UI: Ui = {
   cursor: null,
   cwd: null,
   open: null,
+  card: 0,
   folded: [],
   dusted: false,
   edit: null,
@@ -91,6 +94,8 @@ export type UiEvent =
   /** With `doc`, an id that is not a folder is ignored. */
   | { type: 'cwd'; id: number | null; doc?: Doc }
   | { type: 'open'; id: number | null }
+  /** A merge moved ids of yours (old → new): whatever points at those rows follows. */
+  | { type: 'moved'; ids: ReadonlyMap<number, number> }
   | { type: 'fold'; id: number; folded: boolean }
   | { type: 'dusted'; show: boolean }
   | { type: 'edit'; edit: Edit | null }
@@ -120,8 +125,8 @@ export type UiEvent =
    * Later tasks add what else it drops.
    */
   | { type: 'reset' }
-  /** The doc changed (any writer): drop whatever points at a row that is gone. */
-  | { type: 'settle'; doc: Doc }
+  /** The doc or the reports waiting (`reports`, by key) changed: drop whatever points at a row, a draft or a report that is gone. */
+  | { type: 'settle'; doc: Doc; reports?: readonly string[] }
   /** Back out one level: confirm or menu → edit → picker (or filing) → task card or sheet → marks → line → cwd. */
   | { type: 'escape' }
 
@@ -139,7 +144,9 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
       if (e.id != null && e.doc && !isFolder(e.doc, e.id)) return ui
       return { ...ui, cwd: e.id }
     case 'open':
-      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
+      return e.id == null ? { ...ui, open: null, zone: ui.face } : { ...ui, open: e.id, card: e.id === ui.open ? ui.card : ui.card + 1, cursor: e.id, zone: 'drawer', sheet: null, draft: null }
+    case 'moved':
+      return follow(ui, e.ids)
     case 'fold': {
       const has = ui.folded.includes(e.id)
       if (has === e.folded) return ui
@@ -176,7 +183,7 @@ export function reduce(ui: Ui, e: UiEvent): Ui {
     case 'reset':
       return { ...ui, cursor: null, open: null, cwd: null, edit: null, picker: null, confirm: null, menu: null, sheet: null, offer: null, marks: [], draft: null, filing: null, zone: ui.face }
     case 'settle':
-      return settle(ui, e.doc)
+      return settle(ui, e.doc, e.reports ?? [])
     case 'escape':
       return escape(ui)
   }
@@ -193,13 +200,31 @@ function escape(ui: Ui): Ui {
   return ui
 }
 
+function follow(ui: Ui, ids: ReadonlyMap<number, number>): Ui {
+  const to = <T extends number | null>(id: T) => (id == null ? id : (ids.get(id) ?? id)) as T
+  const { edit, menu, confirm, sheet } = ui
+  return {
+    ...ui,
+    cursor: to(ui.cursor),
+    cwd: to(ui.cwd),
+    open: to(ui.open),
+    picker: to(ui.picker),
+    folded: ui.folded.map(to),
+    marks: ui.marks.map(to),
+    edit: edit && (edit.kind === 'new' ? { ...edit, parent: to(edit.parent), before: to(edit.before) } : { ...edit, id: to(edit.id) }),
+    menu: menu && { ...menu, id: to(menu.id) },
+    confirm: confirm && { ...confirm, id: to(confirm.id) },
+    sheet: sheet?.kind === 'report' ? { ...sheet, id: to(sheet.id) } : sheet,
+  }
+}
+
 /** The rows an edit hangs on; the edit goes when any of them does. */
 function editAnchors(edit: Edit): number[] {
   if (edit.kind !== 'new') return [edit.id]
   return [edit.parent, edit.before].filter((id): id is number => id != null)
 }
 
-function settle(ui: Ui, doc: Doc): Ui {
+function settle(ui: Ui, doc: Doc, reports: readonly string[]): Ui {
   const has = (id: number) => byId(doc, id) !== undefined
   const next: Ui = { ...ui }
   let changed = false
@@ -217,13 +242,14 @@ function settle(ui: Ui, doc: Doc): Ui {
   if (ui.picker != null && !has(ui.picker)) drop('picker', null)
   if (ui.confirm && !has(ui.confirm.id)) drop('confirm', null)
   if (ui.menu && ui.menu.id != null && !has(ui.menu.id)) drop('menu', null)
-  if (ui.sheet?.kind === 'report' && !has(ui.sheet.id)) drop('sheet', null)
+  // A waiting report outlives its task (the sheet then shows its words), but not its own answer.
+  if (ui.sheet?.kind === 'report' && !(ui.sheet.report ? reports.includes(ui.sheet.report) : ui.sheet.id != null && has(ui.sheet.id))) drop('sheet', null)
   const folded = ui.folded.filter(has)
   if (folded.length !== ui.folded.length) drop('folded', folded)
   const marks = ui.marks.filter(has)
   if (marks.length !== ui.marks.length) drop('marks', marks)
   const note = (id: string) => doc.notes.some((n) => n.id === id)
-  if (ui.draft != null && !note(ui.draft)) drop('draft', null)
+  if (ui.draft != null && !note(ui.draft) && !reports.includes(ui.draft)) drop('draft', null)
   if (ui.filing != null && !note(ui.filing)) drop('filing', null)
   return changed ? next : ui
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { BlobPreconditionFailedError, del, get, list, put } from '@vercel/blob'
-import { sanitizeDoc } from '../src/model/doc.js'
+import { highId, sanitizeDoc, withSeq } from '../src/model/doc.js'
 import type { Doc } from '../src/model/types.js'
 
 /*
@@ -196,7 +196,8 @@ export async function readBoard(s: FileStore): Promise<Board & { etag: string | 
 async function save(s: FileStore, from: Loaded, doc: Doc, how: { writer: Writer; mark: string; now: number; rev?: number; keep?: boolean }): Promise<number> {
   const { writer, mark, now, rev = from.rev + 1 } = how
   const marks = [...from.marks, mark].slice(-KEEP_MARKS)
-  const text = JSON.stringify({ rev, savedAt: now, writer, marks, doc: sanitizeDoc(doc) })
+  // The id counter never goes down, whatever copy is written over it.
+  const text = JSON.stringify({ rev, savedAt: now, writer, marks, doc: withSeq(sanitizeDoc(doc), highId(from.doc)) })
   if (Buffer.byteLength(text) > MAX_BOARD_BYTES) throw new BoardTooBigError('the board is over 4 MB')
   const due = from.etag !== null && (how.keep ?? (from.writer !== writer || Math.floor(from.savedAt / HOUR) !== Math.floor(now / HOUR)))
   if (due) await archive(s, from)

@@ -101,7 +101,7 @@ function noteText(draft: Draft): string {
  * elsewhere (the old board shows drafts among its notes) is read as any paste
  * is, and failing that each line is a task.
  */
-function readDraft(text: string): Draft {
+export function readDraft(text: string): Draft {
   const raw = nonBlank(text)
   const [head] = raw
   // Only what can be kept is read; the rest is counted, never parsed.
