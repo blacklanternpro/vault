@@ -46,6 +46,7 @@ import { treeText } from '../model/tree'
 import { LANE_LABEL, type Doc, type EventKind, type Lane, type Node } from '../model/types'
 import { dueDate } from '../shell/time'
 import type { BridgeStatus } from '../shell/useBridge'
+import { answer, onWaiting, waitingOf } from './waiting'
 import { keyName, matches, type KeyLike } from './keys'
 import type { Edit, Say, Ui, UiEvent } from './state'
 
@@ -1054,9 +1055,9 @@ const draftNote = (ctx: Ctx, t: Target) => {
   return id == null ? undefined : ctx.doc.notes.find((n) => n.id === id && isDraft(n))
 }
 
-/** `i`: the directory opens and the keys go to the first draft waiting (or to none). */
+/** `i`: the directory opens and the keys go to the first thing waiting (or to none). */
 function jumpInbox(ctx: Ctx): Outcome {
-  return { ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: ctx.doc.notes.find(isDraft)?.id ?? null }] }
+  return { ui: [{ type: 'face', face: 'tree' }, { type: 'draft', id: waitingOf(ctx.doc)[0]?.id ?? ctx.doc.notes.find(isDraft)?.id ?? null }] }
 }
 
 /**
@@ -1416,7 +1417,7 @@ const kind = (ctx: Ctx, id: number | null) => (row(ctx, id) ? kindOf(ctx.doc, id
 const inCard = (ctx: Ctx, key: string | undefined) => key !== undefined && ctx.ui.zone === 'drawer'
 const treeRow: When = (ctx, id) => onTree(ctx.ui) && anyRow(ctx, id)
 /** The keys are on a draft that is still there. */
-const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft)
+const onDraft: When = (ctx) => ctx.ui.draft != null && ctx.doc.notes.some((n) => n.id === ctx.ui.draft && isDraft(n))
 const toLane =
   (lane: Lane): When =>
   (ctx, id) => {
@@ -1539,6 +1540,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'paste-tree', keys: ['Ctrl+V'], focus: 'any', label: 'paste a tree', when: always, run: pasteTree },
   { id: 'file-draft', keys: ['m'], focus: 'inbox', label: 'file', when: onDraft, run: fileDraftRun },
   { id: 'discard-draft', keys: ['x'], focus: 'inbox', label: 'discard', when: onDraft, run: discardDraft },
+  { id: 'take', keys: ['y'], focus: 'inbox', label: 'yes', when: onWaiting, run: answer(true) },
+  { id: 'drop', keys: ['n'], focus: 'inbox', label: 'no', when: onWaiting, run: answer(false) },
   {
     id: 'export-tree',
     keys: ['E'],
@@ -1559,15 +1562,11 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'restore-mine', keys: ['M'], focus: 'notice', label: 'restore mine', when: offersMine, run: restoreMine },
 ]
 
-/** Table ids up to P3 the home has not built: filing a captured line, taking and dropping a proposal (all P3, the Wire). */
-export const LATER: readonly string[] = [
-  'file-line',
-  'take',
-  'drop',
-]
+/** Table ids up to P3 the home has not built: filing a captured line (P3, the Wire). */
+export const LATER: readonly string[] = ['file-line']
 
 /** Not row actions: they move the cursor, open an input, or answer something already asked. */
-const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft'])
+const NOT_IN_MENU = new Set(['cursor-move', 'cursor-lane', 'capture', 'drawer-close', 'rm-r-folder', 'reorder', 'pivot', 'find', 'palette', 'prompt', 'context-menu', 'undo', 'redo', 'ls-a', 'settings', 'export-file', 'import-file', 'snapshots', 'wire', 'restore-mine', 'timesheet', 'review', 'jump-inbox', 'file-draft', 'discard-draft', 'take', 'drop'])
 
 /** Runs one action. The target row defaults to the cursor. */
 export function perform(id: string, ctx: Ctx, t: Target = {}): Outcome {

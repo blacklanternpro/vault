@@ -4,6 +4,8 @@ import { draftStats, draftsOf, type Draft } from '../model/draft'
 import { pathTo } from '../model/nest'
 import type { Doc, Lane, Node } from '../model/types'
 import { dateOf } from '../shell/time'
+import { AskItem } from './Asks'
+import { waitingOf } from './waiting'
 import { useClock } from './Clock'
 import { columnsOf, wordsOf } from './columns'
 import { draggedDraft, draggedId, endDrag, startDraftDrag } from './drag'
@@ -386,6 +388,7 @@ export function Directory() {
   const folded = useMemo(() => new Set(ui.folded), [ui.folded])
   const revs = useRevs(doc)
   const drafts = useMemo(() => draftsOf(doc), [doc])
+  const waits = useMemo(() => waitingOf(doc), [doc])
   // Counted from the names, once per change of the board (columns.ts): no line is measured on the page.
   const clocked = useClock()?.id ?? null
   const columns = useMemo(() => columnsOf(doc, { folded, dusted: ui.dusted, clocked, now: dateOf(today), today }), [doc, folded, ui.dusted, clocked, today])
@@ -459,9 +462,14 @@ export function Directory() {
                       <i />
                     </span>
                     <div className="dr-kids">
-                      {drafts.length ? (
+                      {waits.map((w, i) => (
+                        <div key={w.id} className={itemCls(i, waits.length + drafts.length, -1)}>
+                          <AskItem item={w} on={ui.draft === w.id} now={t.now.getTime()} acts={acts} />
+                        </div>
+                      ))}
+                      {drafts.length || waits.length ? (
                         drafts.map((d, i) => (
-                          <div key={d.id} className={itemCls(i, drafts.length, -1)}>
+                          <div key={d.id} className={itemCls(waits.length + i, waits.length + drafts.length, -1)}>
                             <DraftItem id={d.id} draft={d.draft} on={ui.draft === d.id} acts={acts} />
                           </div>
                         ))

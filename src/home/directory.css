@@ -326,6 +326,8 @@
 [data-face='board'] .dr-foot { padding-left: 20px; }
 
 /* A draft in inbox/: its head is a line (the x shows on hover or focus); its first lines sit quietly under it, on the stems, dashed until filed. */
+/* As wide as its words, so the handles hang at their end and not past the pane's edge. */
+.dr-dh > .dr-row { width: max-content; max-width: calc(100% - 64px); }
 .dr-dh .dr-handles { opacity: 0; }
 .dr-dh:hover .dr-handles,
 .dr-dh:focus-within .dr-handles { opacity: 1; }
@@ -333,8 +335,14 @@
 .dr-pc::before { border-top-style: dashed; }
 .dr-pc::after { border-left-style: dashed; }
 .dr-pl { overflow: hidden; text-overflow: ellipsis; }
+.dr-pw { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-pm { padding-left: 20px; }
 [data-face='board'] .dr-pv { display: none; }
+
+/* No hover to show them: they always show, so a tap never lands on an answer nobody could see. */
+@media (hover: none), (max-width: 899.98px) {
+  .dr-dh .dr-handles { opacity: 1; }
+}
 
 /* ----------------------------------------------------- drag and drop */
 
@@ -377,5 +385,6 @@
 
   /* The handles sit at the pane's edge, over the end of the line, as they do tucked. */
   .dr-handles { left: auto; right: 0; box-shadow: -8px 0 8px -2px var(--sheet); }
+  .dr-dh > .dr-row { width: auto; max-width: none; padding-right: 60px; }
   .dr-foot { padding-left: 20px; }
 }

@@ -207,8 +207,8 @@ JSON text block, and `structuredContent`):
 | `vault_tick` | `id`, `subtask` | marks an open subtask done (title match: case-insensitive, Levenshtein ≤ 2, or prefix; or its id) |
 | `vault_add_subtask` | `id`, `title`, `done?` | adds a line; refuses an exact duplicate |
 | `vault_set_status` | `id`, `status` | `pending`, `rnd`, `active`, `done`, `dusted` |
-| `vault_set_next` | `id`, `next` | the one next action; `""` clears |
-| `vault_left_off` | `id`, `text` | where work stopped; `""` clears |
+| `vault_set_next` | `id`, `next` | the one next action; `""` clears. Written by the person: waits for their yes |
+| `vault_left_off` | `id`, `text` | where work stopped; `""` clears. Written by the person: waits for their yes |
 | `vault_add_link` | `id`, `url`, `label?` | http(s) only; label defaults to the host |
 | `vault_report` | `id`, `report` | parses a markdown report and applies it in one write; files it in the inbox |
 | `vault_create_task` | `project`, `title`, `status?`, `next?`, `due?` | a new card; `due` is `YYYY-MM-DD` |

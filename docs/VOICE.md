@@ -181,12 +181,16 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- |
 | claude-marker | `←`, named `Claude wrote this` (the same words on hover) | a row Claude wrote and Jake hasn't touched | row end; after the folder on a card (`card-by`); after the name and each subtask in the task card |
 | push-landed | `← claude pushed 4 rows → harbour/` | an asked write lands (rows type in) | prompt line |
-| receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` | what "vault it" answers in the chat, and the trail line for the push | Claude's reply; trail (mono) |
-| proposal | `← claude · tick "wireframes" in SITE REDESIGN · y n` | an automatic write waits in `inbox/` | `inbox/` row |
+| receipt | `→ harbour/ · NETWORK MAP · 4 subtasks · due Fri` · `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes` · `→ harbour/ · OLD SITE (done) · reopening waits for your yes` · `→ harbour/ · PRESS KIT +2 more · 1 new task · 3 changes wait for your yes` · `→ harbour/ · PRESS KIT · nothing new` | what "vault it" answers in the chat: what changed, then what waits (`src/model/verbs.ts`). More than two tasks: the first and how many more. A finished task says so in brackets | Claude's reply |
+| receipt-waits | `→ inbox/ · harbour/ · ALT TEXT · 2 subtasks · waits for your yes` | Claude pushed something nobody asked for: none of it is on the board | Claude's reply |
+| ask | `NETWORK MAP · due 24 dec → 30 jan` · `NETWORK MAP · next call petra → none` · `OLD SITE · done → active` | Claude wants to change a field Jake filled, clear it, or reopen something finished. A long text shows its first 40 characters, and more under the line while the keys are on it | `inbox/` row, `y` `n` on hover or focus |
+| proposal | `harbour/ · 5 rows`, its lines under it: `ALT TEXT · r&d · due 25 dec`, `[ ] home` | a tree Claude noticed unprompted waits whole: the folder it is for, the rows it would make | `inbox/` row, `y` `n` |
+| field-words | `due` · `start` · `next` · `description` · `prompt` · `left off` · `reopening` | the field a change is about | receipts, `inbox/` rows, the names `take` and `drop` go by |
 | proposal-report | `← claude · report for SITE REDESIGN: 2 ticked, 1 added · y n` | a report arrives | `inbox/` row (was `1 report waiting for X — Review`) |
-| take | `took it: [x] wireframes` | `y` on a proposal | prompt line |
-| drop-proposal | `dropped. undo` | `n` on a proposal | prompt line |
-| take-all | `took 5 proposals` | `take all` | prompt line |
+| take | `took it: NETWORK MAP · due 30 jan · undo` · `took it: harbour/ · 5 rows · undo` | `y` on what waits, `take NAME` | prompt line |
+| drop-proposal | `dropped. undo` · `dropped 3. undo` | `n` on what waits, `drop NAME`; `drop all` | prompt line |
+| take-all | `took 5. undo` | `take all` | prompt line |
+| nothing-waiting | `nothing waiting.` · `nothing waiting by that name.` · `which one? NETWORK MAP due, NETWORK MAP next` | `take` or `drop` with nothing there, no such name, or several that start so | prompt output |
 | pasted | `pasted a tree → inbox/ · 9 lines` · `pasted a tree → inbox/ · 1 line` | Ctrl+V of a tree (not your own yank, which is a put), `paste` on the prompt line, right-click → paste a tree: the lines the draft holds | prompt line |
 | pasted-cut | `pasted a tree → inbox/ · 500 lines · 1500 cut` | a paste past 500 lines: the draft keeps the first 500 and says how many it left off | prompt line |
 | no-paste | `no clipboard access. press ctrl+v instead` | `paste` on the prompt line, or right-click → paste a tree, when the browser will not give the clipboard | prompt line |
@@ -340,7 +344,7 @@ Sentence case, as the paragraph below says. "Code today" is the string in `src/h
 | spine: the `_` mark | `Go to the top of the vault` | same |
 | spine: the `_` mark while a clock runs | `Go to the running clock` (and the clock's dot on the mark, drawn and hidden from screen readers) | same |
 | spine: find | `Find` | same |
-| spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
+| spine: inbox | `Go to the inbox`; while a draft waits, `Go to the inbox, drafts waiting`, or only changes of Claude's, `Go to the inbox, changes waiting` (and a small dot on the icon, drawn and hidden from screen readers) | same |
 | spine: tonight | `Go to tonight` | same |
 | spine: dusted | `Show or hide what was dusted` | same |
 | spine: keys | `Keys and man pages` | same |
@@ -396,6 +400,7 @@ Drawn words are lower-case mono, as the mock draws them. Names (`aria-label`) ar
 | claude mark on a row | `←` in blue | `Claude wrote this` | directory row, after its last word |
 | row handles | `+` · `x` | `New row` · `Delete NAV RESTRUCTURE` | directory row, on hover |
 | a draft in inbox/ | its head `site/` (reverse video while the keys are on it), its meta (`draft-meta`), `x` on hover or focus; under it its first eight lines, quiet, with their ticks, then `draft-more` | the head is the draft's name; the `x` is `Discard the draft site` | directory, `inbox/` |
+| a change in inbox/ | the task (reverse video while the keys are on it), then the `ask` or `proposal` words; `y` and `n` on hover or focus | `Yes to NETWORK MAP due` · `No to NETWORK MAP due` · `Yes to harbour/` | directory, `inbox/` |
 | tick box | `[x]` · `[ ]` | `wireframes` (the subtask's name; `aria-checked` carries ticked or not, so the glyph is never read out) | directory subtask |
 | ghost row | `_` | `New row` | directory, under a folder or the cursor's task |
 | new-folder ghost | `+ new folder` | same | directory foot |

@@ -56,7 +56,7 @@ export type Ui = {
   marks: readonly number[]
   /** What was yanked last, for `p` and `P`: copies to make, never ids, so it outlives the rows it came from. */
   clip: Clip | null
-  /** The draft in inbox/ the keys are on (its note id): never with a cursor row; `x` drops it, `m` files it. */
+  /** What in inbox/ the keys are on (its note id), a draft (`x` drops it, `m` files it) or what waits for a yes (`y`, `n`): never with a cursor row. */
   draft: string | null
   /** The draft `m` is filing: the filing picker is open on it (a picker level, as `picker` is). */
   filing: string | null
