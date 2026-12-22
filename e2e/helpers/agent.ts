@@ -32,7 +32,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const TSX = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx')
 const CLI = path.join(ROOT, 'agent', 'src', 'cli.ts')
 const SERVE = path.join(ROOT, 'e2e', 'helpers', 'serve-agent.ts')
-export const APP_ORIGINS = ['http://localhost:4174', 'http://127.0.0.1:4174']
+export const APP_ORIGINS = [`http://localhost:${process.env.E2E_PORT ?? 4174}`, 'http://127.0.0.1:4174']
 
 export type Agent = {
   /** Base URL of the bridge, e.g. http://127.0.0.1:41234 */

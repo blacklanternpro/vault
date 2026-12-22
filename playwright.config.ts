@@ -18,6 +18,9 @@ const RACES = ['**/two-writers.e2e.ts', '**/bridge.e2e.ts']
 // One id per run, inherited by the workers, so the perf harness can fold results across a worker restart.
 process.env.PERF_RUN_ID ??= String(Date.now())
 
+/** Another checkout testing at the same time sets its own port, so neither reuses the other's build. */
+const PORT = Number(process.env.E2E_PORT ?? 4174)
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -25,7 +28,7 @@ export default defineConfig({
   retries: CI ? 1 : 0,
   reporter: CI ? [['list'], ['github'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:4174',
+    baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1440, height: 900 },
     trace: CI ? 'retain-on-failure' : 'off',
   },
@@ -37,8 +40,8 @@ export default defineConfig({
     { name: 'perf', testMatch: 'perf/**/*.perf.ts', fullyParallel: false, retries: 0, timeout: 180_000 },
   ],
   webServer: {
-    command: 'npm run build && npx vite preview --port 4174 --strictPort',
-    port: 4174,
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    port: PORT,
     reuseExistingServer: !CI,
     timeout: 120_000,
   },
