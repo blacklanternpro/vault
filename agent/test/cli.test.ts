@@ -91,7 +91,7 @@ describe('vault-agent', () => {
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
     if (process.platform !== 'win32') expect(fs.statSync(tokenFile).mode & 0o777).toBe(0o600)
     expect(banner).toContain(`token:    ${tokenFile} (new)`)
-    expect(banner).toContain('origins:  http://localhost:5173, http://localhost:4173, http://127.0.0.1:5173, http://127.0.0.1:4173, https://vault.example.app\n')
+    expect(banner).toContain('origins:  http://localhost:5173, http://localhost:4173, http://localhost:5180, http://127.0.0.1:5173, http://127.0.0.1:4173, http://127.0.0.1:5180, https://vault.example.app\n')
     expect(banner).not.toContain(LIVE_SITE_ORIGIN)
     expect(banner).toContain('max body: 5 MiB')
     expect(banner).toContain(`    http://localhost:5173/#bridge-token=${token}\n`)
@@ -175,9 +175,9 @@ describe('resolveFile', () => {
 
 describe('resolveOrigins and parseSize', () => {
   it('the local servers first, then VAULT_ORIGINS, then --origin; deduplicated; never the live site by default', () => {
-    expect(resolveOrigins([], {})).toEqual(['http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:5173', 'http://127.0.0.1:4173'])
+    expect(resolveOrigins([], {})).toEqual(['http://localhost:5173', 'http://localhost:4173', 'http://localhost:5180', 'http://127.0.0.1:5173', 'http://127.0.0.1:4173', 'http://127.0.0.1:5180'])
     expect(resolveOrigins([], {})).not.toContain(LIVE_SITE_ORIGIN)
-    expect(resolveOrigins(['https://a.example/', 'http://localhost:5173'], { VAULT_ORIGINS: ' https://B.example ,,https://a.example' }).slice(4)).toEqual(['https://B.example', 'https://a.example'])
+    expect(resolveOrigins(['https://a.example/', 'http://localhost:5173'], { VAULT_ORIGINS: ' https://B.example ,,https://a.example' }).slice(6)).toEqual(['https://B.example', 'https://a.example'])
   })
 
   it('reads bytes and k/m suffixes', () => {

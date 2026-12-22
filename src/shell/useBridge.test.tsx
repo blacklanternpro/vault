@@ -41,6 +41,8 @@ function fakeAgent(doc: Doc, rev: number, inbox: Item[] = [], token = 'tok') {
     token,
     /** What `/health` says the helper's board format is; undefined is the helper from before it said. */
     schema: DOC_SCHEMA as number | undefined,
+    /** True for a helper that does not let this page's address in. */
+    refuses: false,
     agent(fn: (d: Doc) => Doc) {
       s.doc = sanitizeDoc(fn(s.doc))
       s.rev += 1
@@ -51,6 +53,11 @@ function fakeAgent(doc: Doc, rev: number, inbox: Item[] = [], token = 'tok') {
     const method = init?.method ?? 'GET'
     const authed = new Headers(init?.headers).get('authorization') === `Bearer ${s.token}`
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (s.refuses) {
+      // As a browser tells it: a request with a token fails its preflight; only a bare /health can be read.
+      if (u.pathname !== '/health' || new Headers(init?.headers).has('authorization')) throw new TypeError('Failed to fetch')
+      return json(403, { ok: false, refused: 'origin' })
+    }
     if (u.pathname === '/health') return json(200, { app: 'vault-agent', version: 1, ...(s.schema === undefined ? {} : { schema: s.schema }), authorized: authed })
     if (!authed) return json(401, { error: 'run vault-agent token' })
     if (u.pathname === '/doc' && method === 'GET') return json(200, { app: 'vault', version: 1, savedAt: 1, rev: s.rev, doc: s.doc })
@@ -332,6 +339,23 @@ describe('useBridge', () => {
     expect(h.bridge.status).toBe('offline')
     expect(h.toasts[0]).toMatchObject({ text: 'bridge refused: vault-agent is older than this page. restart it from the latest code', notice: true })
     expect(agent.puts).toEqual([])
+  })
+
+  it('a refused address: says which address to start the helper with, once, and nothing is sent', async () => {
+    writeBridgeSettings({ enabled: true, url: URL_, token: 'tok' })
+    const agent = fakeAgent(board(), 1)
+    agent.refuses = true
+    const h = mount(board())
+    await until(() => h.toasts.length > 0)
+    expect(h.bridge.status).toBe('refused')
+    expect(h.toasts[0]).toMatchObject({ text: `bridge refused this address. start it with --origin ${window.location.origin}`, notice: true })
+    await h.bridge.syncNow()
+    expect(h.toasts).toHaveLength(1)
+    expect(agent.puts).toEqual([])
+    // Started again with the flag: on.
+    agent.refuses = false
+    await h.bridge.syncNow()
+    await until(() => h.bridge.status === 'online')
   })
 
   it('a missing token: offline, and says how to get one', async () => {

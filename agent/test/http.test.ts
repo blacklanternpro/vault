@@ -194,6 +194,38 @@ describe('CORS and origins (audit 5)', () => {
     }
   })
 
+  it('a refused page on this machine may read that it was refused, from GET /health, and nothing else', async () => {
+    for (const Origin of ['http://localhost:5199', 'http://127.0.0.1:8080', 'http://[::1]:3000', 'https://localhost']) {
+      for (const auth of [null, TOKEN]) {
+        const r = await call('GET', '/health', undefined, { Origin }, auth)
+        expect(r.status).toBe(403)
+        expect(r.body).toEqual({ ok: false, refused: 'origin' })
+        expect(r.headers.get('access-control-allow-origin')).toBe(Origin)
+        expect(r.headers.get('vary')).toBe('Origin')
+        expect(r.headers.get('access-control-allow-headers')).toBeNull()
+        expect(r.headers.get('access-control-allow-methods')).toBeNull()
+      }
+      // Everything else is refused as before: no preflight, no route, nothing a page can read.
+      for (const [method, path] of [['OPTIONS', '/health'], ['OPTIONS', '/doc'], ['POST', '/health'], ['GET', '/'], ['GET', '/doc'], ['GET', '/inbox'], ['GET', '/events'], ['GET', '/health/x']]) {
+        const r = await call(method, path, undefined, { Origin })
+        expect(r.status, `${method} ${path}`).toBe(403)
+        expect((r.body as { error: string }).error).toContain(`--origin ${Origin}`)
+        expect(r.headers.get('access-control-allow-origin'), `${method} ${path}`).toBeNull()
+      }
+    }
+  })
+
+  it('a refused page anywhere else learns nothing from /health', async () => {
+    for (const Origin of ['http://evil.example', 'null', 'http://localhost.evil.example', 'http://evil.example#localhost', 'http://localhost@evil.example', 'http://127.0.0.1.evil.example:5173', LIVE_SITE_ORIGIN]) {
+      const r = await call('GET', '/health', undefined, { Origin })
+      expect(r.status, Origin).toBe(403)
+      expect(r.body, Origin).toHaveProperty('error')
+      expect(r.headers.get('access-control-allow-origin'), Origin).toBeNull()
+    }
+    // The Host check still comes first (DNS rebinding).
+    expect((await raw({ path: '/health', headers: { Host: `evil.example:${bridge.port}`, Origin: 'http://localhost:5199' } })).status).toBe(421)
+  })
+
   it('an allowed origin with a trailing slash is the same origin', async () => {
     const ok = await call('GET', '/doc', undefined, { Origin: 'https://vault.example.app/' })
     expect(ok.status).toBe(200)

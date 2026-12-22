@@ -116,15 +116,16 @@ test('ticking and adding a subtask in the card shows at once in the directory', 
   await expect(drawer(page).getByText('kerning', { exact: true })).toBeVisible()
 })
 
-test('open in cowork copies the thin brief and the grill-me text and leaves the link to the root; it never sends', async ({ page }) => {
+test('open in cowork copies the full brief and the grill-me text and leaves the link to the root; it never sends', async ({ page }) => {
   await page.goto('/')
   await card(page, 4).click()
   await expect(page.getByTestId('drawer-brief')).toContainText('Task: harbour/NETWORK MAP')
   await page.getByRole('button', { name: 'open in cowork' }).click()
   await expect(page.getByTestId('say')).toHaveText('copied. opening cowork. you press send.')
   const text = await clip(page)
-  expect(text.startsWith('Task: harbour/')).toBe(true)
-  expect(text.endsWith(GRILL.split('\n').at(-1)!)).toBe(true)
+  expect(text.startsWith('# NETWORK MAP\n')).toBe(true)
+  expect(text).toContain('- [ ] motion pass')
+  expect(text.endsWith(`\n\n${GRILL}`)).toBe(true)
   await expect(page.getByTestId('home')).toHaveAttribute('data-last-link', /^claude:\/\/cowork\/new\?q=/)
 
   await page.getByRole('button', { name: 'copy as brief' }).click()

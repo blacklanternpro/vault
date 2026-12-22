@@ -395,7 +395,7 @@ describe('move, focus, pivot, prompt', () => {
 describe('copying', () => {
   it('cowork copies the text and opens the link', () => {
     const doc = seedDoc()
-    const text = coworkText(doc, 8)
+    const text = coworkText(doc, 8, NOW)
     expect(perform('cowork', ctx(doc), { id: 8 })).toEqual({ copy: text, open: coworkLink(text), say: { text: 'copied. opening cowork. you press send.', code: 0 } })
   })
   it('copy-prompt copies the saved prompt, or says there is none', () => {
@@ -646,6 +646,7 @@ describe('the wire', () => {
     expect(status({ on: true, status: 'online', token: true })).toBe('bridge on · localhost:7331 · token saved')
     expect(status({ on: true, status: 'connecting', url: 'http://127.0.0.1:41234', token: true })).toBe('bridge connecting · 127.0.0.1:41234 · token saved')
     expect(status({ on: true, status: 'offline' })).toBe('bridge offline · working locally · no token. run vault-agent token (or serve) for the link')
+    expect(wireLine({ on: true, status: 'refused', url: 'http://localhost:7331', token: true })).toMatch(/^bridge refused this address\. start it with --origin /)
     expect(wireLine({ on: false, status: 'off', url: 'http://localhost:7331', token: true })).toBe('bridge off · local only')
   })
 })

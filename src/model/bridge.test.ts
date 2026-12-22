@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BridgeAuthError, bridgeHealth, intakeBridgeToken, newer, ping, pullDoc, pullInbox, pushDoc, readBridgeBase, readBridgeSettings, removeInbox, splitBridgeToken, writeBridgeBase, writeBridgeSettings } from './bridge'
+import { BridgeAuthError, addressRefused, bridgeHealth, intakeBridgeToken, newer, ping, pullDoc, pullInbox, pushDoc, readBridgeBase, readBridgeSettings, removeInbox, splitBridgeToken, writeBridgeBase, writeBridgeSettings } from './bridge'
 import { DOC_SCHEMA, addNode } from './doc'
 import { sameDoc } from './merge'
 import { seedDoc } from './seed'
@@ -143,6 +143,31 @@ describe('bridge client', () => {
     // Something else answering /health makes no claim either way.
     body = { ok: true }
     expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: true })
+  })
+
+  it('tells a refused address from a dead bridge, with or without a token', async () => {
+    const no = { ok: false, refused: 'origin' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => respond(403, no))
+    expect(await bridgeHealth('http://x')).toEqual({ up: true, authorized: false, refused: true })
+    // With a token the browser asks first (a preflight), the helper says no, and the page sees only a failure:
+    // a second, bare ask can be read. It never carries the token.
+    const asked: Array<string | null> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const auth = new Headers(init?.headers).get('authorization')
+      asked.push(auth)
+      return auth ? Promise.reject(new TypeError('Failed to fetch')) : respond(403, no)
+    })
+    expect(await bridgeHealth({ url: 'http://x', token: 't' })).toEqual({ up: true, authorized: false, refused: true })
+    expect(asked).toEqual(['Bearer t', null])
+    // The bare ask answered as usual (the first was a hiccup): not a verdict on the token. Down until the next contact.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) =>
+      new Headers(init?.headers).get('authorization') ? Promise.reject(new TypeError('Failed to fetch')) : respond(200, { app: 'vault-agent', schema: DOC_SCHEMA, authorized: false }),
+    )
+    expect(await bridgeHealth({ url: 'http://x', token: 't' })).toEqual({ up: false, authorized: false })
+  })
+
+  it('names the address to start the helper with', () => {
+    expect(addressRefused('http://localhost:5199')).toBe('bridge refused this address. start it with --origin http://localhost:5199')
   })
 
   it('a refused token reads as an auth failure, not a dead bridge', async () => {

@@ -6,8 +6,8 @@ export const DEFAULT_PORT = 7331
 export const DEFAULT_HOST = '127.0.0.1'
 /** The live site. Not allowed by default (audit 5): start the bridge with `--origin` and this to let it in. */
 export const LIVE_SITE_ORIGIN = 'https://vault-lilac-six.vercel.app'
-/** The Vite dev server and `vite preview`, by both names the browser may use for them. Nothing remote. */
-export const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:5173', 'http://127.0.0.1:4173']
+/** The Vite dev server, `vite preview` and the board as run from the PC (5180), by both names the browser may use for them. Nothing remote. */
+export const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://localhost:4173', 'http://localhost:5180', 'http://127.0.0.1:5173', 'http://127.0.0.1:4173', 'http://127.0.0.1:5180']
 /**
  * The largest request body the bridge reads. A 1,000-item board with long
  * bodies on every item and a full 2,000-event trail serialises to about

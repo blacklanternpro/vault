@@ -43,7 +43,7 @@ type TopBarProps = {
   onToggleTheme?: () => void
   /* --- agent bridge (optional) --- */
   bridgeOn?: boolean
-  bridgeStatus?: 'off' | 'connecting' | 'online' | 'offline'
+  bridgeStatus?: 'off' | 'connecting' | 'online' | 'offline' | 'refused'
   onToggleBridge?: () => void
   /* Hellish directory: the palette under the one input, filter chips, the saved stamp, the shortcut sheet. */
   doc: Doc

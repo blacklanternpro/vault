@@ -207,6 +207,7 @@ The prompt line keeps one message at a time; a newer one replaces it. A message 
 | --- | --- | --- | --- | --- |
 | bridge-on | `bridge on · localhost:7331` | the local helper answers | prompt line; the wire sheet's state line | `Agent bridge connected` |
 | bridge-offline | `bridge offline · working locally` | the local helper stopped answering | prompt line; the wire sheet's state line | `Agent bridge isn't answering; working locally` |
+| bridge-refused | `bridge refused this address. start it with --origin http://localhost:5199` (the address this page is open at) | the helper answers, but was not started for this address | notice; the wire sheet's state line; `wire status` | `bridge offline · working locally` |
 | bridge-off | `bridge off · local only` | the bridge is switched off (`wire off`, the switch) | prompt line; the wire sheet's state line | — |
 | bridge-connecting | `bridge connecting · localhost:7331` | switched on, not answered yet | the prompt line (`wire on`, the switch; brought up to date once the bridge answers or doesn't); the wire sheet's state line; `wire status` | — |
 | token-state | `token saved` · `no token. run vault-agent token (or serve) for the link` | whether a token is saved, never the token | the wire sheet, under the state line; `wire status` | — |
@@ -407,7 +408,7 @@ The card is dark glass over the board and speaks the board's sans (Manrope): a b
 | a link | its label, underlined | the label | links |
 | remove a link | `x` (on hover or focus) | `Remove the link repo` | links |
 | add a link | `+ add a link` (the plus is drawn, not said) | `add a link`; the field: `New link` | links, foot |
-| the brief | the thin brief (`Task: harbour/NETWORK MAP` …) | — | handoff |
+| the brief | the thin brief (`Task: harbour/NETWORK MAP` …), a summary; the buttons copy the full one | — | handoff |
 | buttons | `open in cowork` · `copy as brief` · `start clock` · `stop clock` (the clock on this task or not) · `paste report`: one outlined family, none louder than the rest | same | handoff |
 | no prompt | `no prompt yet.` (the empty prompt field) | — | prompt |
 | copy the prompt | `copy` | same | prompt, once one is saved |

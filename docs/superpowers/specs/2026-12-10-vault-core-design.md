@@ -196,6 +196,8 @@ Stop when nothing important is open. Then write the kickoff
 prompt for the agent that will build this, and save it to the card.
 ```
 
+**Changed 22 Dec, until the connector exists:** the text carries the full brief (description, dates, every subtask, links, next, left off, trail) instead of the thin one, and no longer asks Claude to read the card in VAULT or save to it, since it can't. The finished prompt comes back as one block to paste into the card. The words are `GRILL` in `src/model/cowork.ts`; steps 2, 5 and 6 above describe the connector's version.
+
 The thin brief rides along in case the connector is switched off in that session. The link cannot place the session inside a Claude Project, so Jake moves it if he wants it there. On the phone the button copies the text, until testing shows the Android app accepts the link.
 
 ### Coming back

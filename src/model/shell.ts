@@ -384,7 +384,7 @@ export const HOME_HELP = [
   'link path URL [LABEL]  add a link · unlink path LINK takes one off (its url or label)',
   'tonight path       on or off tonight (three at most)',
   'brief path         copy the task as a brief',
-  'cowork path        copy a thin brief + grill-me, open it in cowork',
+  'cowork path        copy the brief + grill-me, open it in cowork',
   'body path "TEXT"   the description · prompt path "TEXT" saves a prompt, prompt path copies it',
   'fold path          fold a folder · unfold path opens it',
   'grep WORD          filter the tree to rows that hold WORD',
@@ -555,7 +555,7 @@ function exec(line: string, ctx: ShellContext): Out {
       const hit = row(rest, 'cowork')
       if (!hit.ok) return fail(hit.error)
       if (!isCard(doc, hit.node)) return fail(`${name(hit.node)} is a line inside a task; cowork takes a task`)
-      const text = coworkText(doc, hit.node.id)
+      const text = coworkText(doc, hit.node.id, ctx.now?.getTime())
       return { ok: true, text: 'copied. opening cowork. you press send.', effect: { kind: 'copy', text, open: coworkLink(text) } }
     }
     case 'prompt': {

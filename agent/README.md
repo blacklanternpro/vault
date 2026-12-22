@@ -86,7 +86,7 @@ per allowed origin:
 vault-agent bridge on http://127.0.0.1:7331
   file:     C:\Users\you\.vault\vault.json
   token:    C:\Users\you\.vault\bridge-token (new)
-  origins:  http://localhost:5173, http://localhost:4173, http://127.0.0.1:5173, http://127.0.0.1:4173
+  origins:  http://localhost:5173, http://localhost:4173, http://localhost:5180, http://127.0.0.1:5173, http://127.0.0.1:4173, http://127.0.0.1:5180
   max body: 5 MiB
   open the app with its token (one of):
     http://localhost:5173/#bridge-token=<43 characters>
@@ -143,7 +143,10 @@ allowed by default (audit 5). Now only the local dev and preview servers are.
 To use the bridge from the live site, start it with
 `--origin <app url>` (repeatable; `VAULT_ORIGINS`
 takes a comma-separated list too). A page from any other origin gets `403`
-whose error names the exact `--origin` flag to add, and no CORS headers.
+whose error names the exact `--origin` flag to add, and no CORS headers. One
+exception, so the app can say "refused" instead of "offline": a refused page on
+this machine (`localhost`, `127.0.0.1` or `[::1]`, any port) may read
+`{ ok: false, refused: 'origin' }` from `GET /health`, and nothing else.
 Chrome's Private Network Access preflight (a public https page asking to reach
 localhost) is answered only for allowed origins. Requests without an `Origin`
 (curl, scripts) skip this check but still need the token.

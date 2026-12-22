@@ -1,24 +1,22 @@
+import { briefOf, type BriefOptions } from './brief'
 import { byId, progressOf, projectOf } from './doc'
 import type { Doc } from './types'
 
 /*
- * The "open in cowork" button: a thin brief of a task plus a fixed grill-me
- * instruction, and a link that prefills a new Cowork chat with it. VAULT only
- * produces the text and the link; the person opens it and presses send.
+ * The "open in cowork" button: the full brief of a task plus a fixed grill-me
+ * instruction, and a link that prefills a new Cowork chat with it. The text
+ * stands on its own: until the connector exists, Claude cannot read a card or
+ * save to one, so nothing in it says to. VAULT only produces the text and the
+ * link; the person opens it and presses send.
  */
 
 /** The most characters the prefilled text may hold. */
 export const COWORK_MAX = 14000
 
-export const GRILL = [
-  'Read the full card in VAULT first. Then grill me: one question',
-  'at a time, on anything a builder would otherwise have to guess',
-  '(the goal, what done looks like, constraints, what not to touch).',
-  'Stop when nothing important is open. Then write the kickoff',
-  'prompt for the agent that will build this, and save it to the card.',
-].join('\n')
+export const GRILL =
+  'Grill me on this: one question at a time, on anything a builder would otherwise have to guess (the goal, what done looks like, constraints, what not to touch). Stop when nothing important is open. Then write the kickoff prompt for the agent that will build this, in one block I can paste back into the card.'
 
-/** The task in a few lines; a line with nothing to say is left out. */
+/** The task in a few lines, as the card shows it above its handoff buttons; a line with nothing to say is left out. */
 export function thinBrief(doc: Doc, id: number): string {
   const node = byId(doc, id)
   if (!node) return ''
@@ -33,14 +31,27 @@ export function thinBrief(doc: Doc, id: number): string {
   return lines.join('\n')
 }
 
-/** The thin brief, then the grill-me text. A long brief is cut; the instruction never is. */
-export function coworkText(doc: Doc, id: number): string {
+/** The first `max` characters. Never half a surrogate pair: a lone half would make encodeURIComponent throw. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text
+  const at = Math.max(0, max)
+  return text.slice(0, at > 0 && /[\uD800-\uDBFF]/.test(text[at - 1]) ? at - 1 : at)
+}
+
+/**
+ * The full brief, then the grill-me text. Past the cap the trail goes first,
+ * then the end of the description (`…`), and only then the end of the brief;
+ * the instruction is never cut.
+ */
+export function coworkText(doc: Doc, id: number, now = Date.now()): string {
   const tail = `\n\n${GRILL}`
-  const brief = thinBrief(doc, id)
-  let cut = Math.max(0, COWORK_MAX - tail.length)
-  // Never split a surrogate pair: a lone half would make encodeURIComponent throw.
-  if (cut > 0 && cut < brief.length && /[\uD800-\uDBFF]/.test(brief[cut - 1])) cut -= 1
-  return brief.slice(0, cut) + tail
+  const room = COWORK_MAX - tail.length
+  const write = (opts: BriefOptions) => briefOf(doc, id, now, { report: false, ...opts }).trimEnd()
+  let brief = write({})
+  if (brief.length > room) brief = write({ trail: false })
+  const body = byId(doc, id)?.body?.trim()
+  if (brief.length > room && body) brief = write({ trail: false, body: `${cut(body, body.length - (brief.length - room) - 1)}…` })
+  return cut(brief, room) + tail
 }
 
 export function coworkLink(text: string): string {
