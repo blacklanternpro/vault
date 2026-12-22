@@ -506,14 +506,15 @@ function land(b: Open, tree: Tree, madeAt: number): { folder: Node; landed: Land
  * Files a tree under one folder. Agreed in chat, it lands: what is missing is
  * made, blanks are filled, a lane is set, and a change to what Jake filled
  * waits. Not agreed, nothing lands: the whole tree waits in inbox/. The same
- * push again changes nothing. `signer` opens each trail line.
+ * push again changes nothing. `signer` opens each trail line; `today` is any
+ * time on Jake's day, for a server whose own day may be another.
  */
-export function push(doc: Doc, sent: PushTree, at: number, signer: string = 'claude'): { doc: Doc; receipt: Receipt } {
+export function push(doc: Doc, sent: PushTree, at: number, signer: string = 'claude', today: Date = new Date(at)): { doc: Doc; receipt: Receipt } {
   const tree = readTree(sent)
   const b = open(doc, at, signer)
   const { folder, landed, waiting, refused } = land(b, tree, at)
   // Only a plain yes lands it; and what the board already says needs no yes.
-  if (sent.agreed === true || !b.changed) return { doc: close(b), receipt: { text: receiptText(folder.title, landed, waiting, refused, b), landed, waiting, refused, proposal: null } }
+  if (sent.agreed === true || !b.changed) return { doc: close(b), receipt: { text: receiptText(folder.title, landed, waiting, refused, { doc: b.doc, was: doc, today }), landed, waiting, refused, proposal: null } }
   const line = (tasks: readonly Task[], ...said: string[]) => ['→ inbox/', `${folderName(tree.folder)}/`, names(tasks.map((t) => t.title.toUpperCase())), ...said].join(' · ')
   const tasks = notRefused(doc, tree)
   if (!tasks.length) return { doc, receipt: { text: line(tree.tasks, 'already turned down'), landed: [], waiting: [], refused: [], proposal: null } }
@@ -672,7 +673,7 @@ export function findRow(doc: Doc, ref: string): Found<Node> {
 }
 
 /** `applyReport` on the row `ref` names, with the line Claude answers with. */
-export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: string = 'claude'): { doc: Doc; receipt: Receipt } {
+export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: string = 'claude', today: Date = new Date(at)): { doc: Doc; receipt: Receipt } {
   const found = findRow(doc, ref)
   if (found.ambiguous) throw new VerbError(`'${ref}' could be ${found.ambiguous.map(label).join(' or ')}; use the id`)
   if (!found.hit) throw new VerbError(`No task matches '${ref}'${found.closest ? `; closest: ${label(found.closest)}` : ''}`)
@@ -680,8 +681,21 @@ export function report(doc: Doc, ref: string, r: ReportIn, at: number, signer: s
   const out = applyReport(doc, node.id, r, at, signer)
   const fields = (['leftOff', 'prompt'] as const).filter((f) => out[f] === 'done')
   const landed: Landed = { id: node.id, title: node.title, created: false, fields, subtasks: { added: out.added.length, ticked: out.ticked.length } }
-  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, out.refused, { doc: out.doc, was: doc, at }, out.doc === doc ? undefined : 'noted')
+  const text = receiptText(projectOf(doc, node.id)!.title, [landed], out.waiting, out.refused, { doc: out.doc, was: doc, today }, out.doc === doc ? undefined : 'noted')
   return { doc: out.doc, receipt: { text, landed: [landed], waiting: out.waiting, refused: out.refused, proposal: null } }
+}
+
+/**
+ * A folder's done tasks to dusted, logged: only ever because Jake asked. A done
+ * line inside a task stays as it is, pulled onto the board or not.
+ */
+export function tidy(doc: Doc, folder: string, at: number, signer: string = 'claude'): { doc: Doc; text: string; dusted: number } {
+  const b = open(doc, at, signer)
+  const home = findFolder(b.doc, folder)
+  if (!home) throw new VerbError(`No folder is called '${oneLine(folder).slice(0, 80)}'. The folders: ${projectsOf(doc).map((p) => folderName(p.title)).join(', ') || 'none yet'}`)
+  const done = childrenOf(b.doc, home.id).filter((n) => n.status === 'done')
+  for (const node of done) writeLane(b, node, 'dusted')
+  return { doc: close(b), text: `→ ${folderName(home.title)}/ · ${done.length ? `${done.length} dusted` : 'nothing to dust'}`, dusted: done.length }
 }
 
 /* ------------------------------------------------------------------ receipts */
@@ -693,19 +707,19 @@ const names = (titles: readonly string[]) => (titles.length <= 2 ? titles.join('
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** `Fri` within the next days, else `30 Jan` (with the year when it is another). Never `today`: the server's day may not be Jake's. */
-function dayWord(due: string, at: number): string {
-  const days = daysUntil(due, new Date(at))
+/** `Fri` within the next days, else `30 Jan` (with the year when it is another). */
+function dayWord(due: string, today: Date): string {
+  const days = daysUntil(due, today)
   const d = new Date(due + 'T00:00:00')
   if (days >= 0 && days < 6) return WEEKDAY[d.getDay()]
   const day = `${d.getDate()} ${MONTH[d.getMonth()]}`
-  return d.getFullYear() === new Date(at).getFullYear() ? day : `${day} ${d.getFullYear()}`
+  return d.getFullYear() === today.getFullYear() ? day : `${day} ${d.getFullYear()}`
 }
 
 const listed = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`)
 
 /** `→ harbour/ · NETWORK MAP · 2 subtasks added · due waits for your yes`: what changed, then what waits, then what he said no to before. */
-function receiptText(folder: string, landed: readonly Landed[], waiting: readonly Waiting[], refused: readonly Waiting[], b: Pick<Open, 'doc' | 'was' | 'at'>, quiet = 'nothing new'): string {
+function receiptText(folder: string, landed: readonly Landed[], waiting: readonly Waiting[], refused: readonly Waiting[], b: { doc: Doc; was: Doc; today: Date }, quiet = 'nothing new'): string {
   const parts: string[] = []
   const added = landed.reduce((n, t) => n + t.subtasks.added, 0)
   const ticked = landed.reduce((n, t) => n + t.subtasks.ticked, 0)
@@ -716,7 +730,7 @@ function receiptText(folder: string, landed: readonly Landed[], waiting: readonl
   if (ticked) parts.push(`${ticked} ticked`)
   const has = (field: AskField) => landed.filter((t) => t.fields.includes(field))
   const dues = has('due').flatMap((t) => byId(b.doc, t.id)?.due ?? []).sort()
-  if (dues.length) parts.push(`due ${dayWord(dues[0], b.at)}`)
+  if (dues.length) parts.push(`due ${dayWord(dues[0], b.today)}`)
   const moved = has('status')
   if (moved.length) parts.push(landed.length > 1 ? `${moved.length} moved` : LANE_LABEL[byId(b.doc, moved[0].id)!.status as Lane].toLowerCase())
   if (!fresh) for (const field of TEXT_FIELDS) if (field !== 'due' && has(field).length) parts.push(`${FIELD_WORD[field]} set`)

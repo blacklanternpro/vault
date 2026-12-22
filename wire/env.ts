@@ -9,7 +9,13 @@ import { BlobFileStore, type FileStore } from './store.js'
  *   VAULT_SECRET           signs the tokens, 32 characters or more; changing it signs everyone out
  *   VAULT_ORIGIN           the public address, https://…, no path
  *   BLOB_READ_WRITE_TOKEN  the private Blob store; Vercel sets it
+ *
+ * And one that may be left out:
+ *
+ *   VAULT_TZ               the time zone Jake's day is in, Australia/Perth if not given
  */
+
+export const HOME_TZ = 'Australia/Perth'
 
 /** Everything a route needs. Tests build their own, on a MemoryStore. */
 export type Wire = {
@@ -17,6 +23,8 @@ export type Wire = {
   passphrase: string
   keys: Keys
   store: FileStore
+  /** Jake's time zone; HOME_TZ when absent. The server's own is UTC, and there it is still yesterday until 8 in the morning. */
+  tz?: string
   /** The clock, in ms. */
   now?: () => number
   /** Fetches a client's metadata document. */
@@ -37,12 +45,28 @@ function originFrom(value: string): string | null {
   }
 }
 
+/** The zone, if this runtime knows it: a mistyped one falls back to home, never to the server's own. */
+function zoneFrom(value: string | undefined): string {
+  try {
+    return value ? new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone : HOME_TZ
+  } catch {
+    return HOME_TZ
+  }
+}
+
+/** Noon of the day it is for Jake, in this process's own time: what the model's day counting reads. */
+export function hisToday(wire: Wire): Date {
+  const parts = new Intl.DateTimeFormat('en', { timeZone: wire.tz ?? HOME_TZ, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(wire.now?.() ?? Date.now())
+  const of = (type: string) => Number(parts.find((p) => p.type === type)!.value)
+  return new Date(of('year'), of('month') - 1, of('day'), 12)
+}
+
 /** Null when anything is missing or too short. It never says which. */
 export function openWire(env: Record<string, string | undefined> = process.env): Wire | null {
   const { VAULT_PASSPHRASE: passphrase = '', VAULT_SECRET: secret = '', VAULT_ORIGIN = '', BLOB_READ_WRITE_TOKEN: token = '' } = env
   const origin = originFrom(VAULT_ORIGIN)
   if (passphrase.length < MIN_PASSPHRASE || secret.length < MIN_SECRET || !origin || !token) return null
-  return { origin, passphrase, keys: deriveKeys(secret), store: new BlobFileStore(token) }
+  return { origin, passphrase, keys: deriveKeys(secret), store: new BlobFileStore(token), tz: zoneFrom(env.VAULT_TZ) }
 }
 
 export function notSetUp(): Response {

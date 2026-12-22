@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addNode, byId, childrenOf, claim, logEvent, removeNode, sanitizeDoc, setStatus, trailOf, updateNode } from './doc'
 import { merge } from './merge'
 import type { Doc, Lane, Node } from './types'
-import { answerAsk, applyReport, asksOf, isOwnNote, mayFill, proposalsOf, push, readCard, report, statusOf, writeOne, type AskField, type PushTask, type PushTree } from './verbs'
+import { answerAsk, applyReport, asksOf, tidy, isOwnNote, mayFill, proposalsOf, push, readCard, report, statusOf, writeOne, type AskField, type PushTask, type PushTree } from './verbs'
 
 /** 22 Dec 2026, a Tuesday, at noon. */
 const AT = new Date(2026, 11, 22, 12).getTime()
@@ -417,6 +417,19 @@ describe('report and single fields', () => {
     expect(byId(answer(out.doc, 'next', true), 2)!.next).toBeUndefined()
     expect(writeOne(board(), 6, 'next', '', AT)).toMatchObject({ how: 'done', waiting: [] })
     expect(() => writeOne(board(), 1, 'next', 'x', AT)).toThrow('No task #1')
+  })
+})
+
+describe('tidy', () => {
+  it('dusts a folder’s done tasks and nothing else', () => {
+    const doc = setStatus(board(), 6, 'active')
+    const out = tidy(doc, 'Harbour/', AT)
+    expect(out.text).toBe('→ harbour/ · 1 dusted')
+    expect(out.doc.nodes.map((n) => n.status)).toEqual(doc.nodes.map((n) => (n.id === 7 ? 'dusted' : n.status)))
+    expect(trailOf(out.doc, 7)[0].text).toBe('claude: moved to DUSTED')
+    const again = tidy(out.doc, 'harbour', AT)
+    expect([again.doc, again.text]).toEqual([out.doc, '→ harbour/ · nothing to dust'])
+    expect(() => tidy(doc, 'harbuor', AT)).toThrow("No folder is called 'harbuor'. The folders: harbour, kiln")
   })
 })
 
